@@ -1,0 +1,47 @@
+"""Can a strategy see the future? Scramble every price after a day; no decision up to that day may move."""
+import numpy as np
+import pandas as pd
+
+from argus.strategy import Strategy
+from argus.walk import walk_forward
+
+
+class Planted(Strategy):
+    """Cheats on purpose, to prove the test works."""
+    id, number, name, kind, description = "planted", "000", "Planted leak", "Test", "Knows tomorrow's price."
+
+    def position(self, prices, setting):
+        return (prices.Close.shift(-1) > prices.Close).astype(float)
+
+    def holding(self, setting):
+        return "Tomorrow is higher."
+
+    def cash(self, setting):
+        return "Tomorrow isn't higher."
+
+
+def scramble(prices: pd.DataFrame, after: int, seed: int, push: float) -> pd.DataFrame:
+    """Everything after a day goes wild, and `push` times higher overall."""
+    rng, out, rest = np.random.default_rng(seed), prices.copy(), len(prices) - after - 1
+    walk = push * np.exp(np.cumsum(rng.normal(0, 0.05, rest)))[:, None]
+    out.iloc[after + 1:, :4] = out.iloc[after + 1:, :4].to_numpy() * walk
+    out.iloc[after + 1:, 4] = out.iloc[after + 1:, 4].to_numpy() * rng.uniform(0.2, 5, rest)
+    return out
+
+
+def leak(prices: pd.DataFrame, strategy: Strategy, asset) -> str | None:
+    """The first day a decision moved, or None. Uses the last four years, to stay quick."""
+    prices = prices.iloc[-4 * asset.days:]
+    honest, train, step = walk_forward(prices, strategy, asset), 2 * asset.days, asset.days // 4
+    # One day in every block, at its start, a third in, or two thirds in, with the future sent up and then down.
+    # A gentle push isn't enough: a strategy that averages in the future only changes its mind if the average really moves.
+    for n, start in enumerate(range(train, len(prices) - 3, step)):
+        end = min(start + step, len(prices))
+        cut = start + (end - start) * (n % 3) // 3
+        day = prices.index[cut]
+        for push in (20, 1 / 20):
+            again = walk_forward(scramble(prices.iloc[:end], cut, n, push), strategy, asset).loc[:day]
+            moved = (again != honest.loc[:day]).any(axis=1)
+            if moved.any():
+                return f"its decision for {moved.index[moved][0].date()} changed when only later prices did"
+    return None
