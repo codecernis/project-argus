@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from argus import prices
+from argus import luck, prices
 from argus.assets import ASSETS
 from argus.files import home, write_json
 from argus.strategy import FOLDER, find
@@ -48,6 +48,7 @@ def entry(df: pd.DataFrame, strategy, asset) -> dict:
         "settings": [[str(d.date()), s] for d, s in changed.items() if s],
         "latest": {"decided": str(out.index[-1].date()), "position": round(float(last.position), 4), "reason": str(last.reason)},
         "measures": measures(sim.returns, asset.days) | {"invested": float(sim.held.mean()), "trades": sim.trades},
+        "luck": luck.beats(df, sim, asset.cost, asset.days),
     }
 
 

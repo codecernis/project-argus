@@ -13,13 +13,15 @@ def walk_forward(prices: pd.DataFrame, strategy, asset) -> pd.DataFrame:
     train, step, n = 2 * asset.days, asset.days // 4, len(prices)
     if n <= train + 2:
         raise ValueError("needs more than two years of prices")
-    blocks = []
-    for start in range(train, n, step):
-        first, end = max(0, start - train - WARM_UP + 1), min(start + step, n)
-        model = strategy.fit(prices.iloc[first:start + 1], train, asset)
-        decided = strategy.decide(prices.iloc[first:end], model).iloc[start - first:]
-        blocks.append(checked(decided))
-    return pd.concat(blocks)
+    return pd.concat([block(prices, strategy, asset, start) for start in range(train, n, step)])
+
+
+def block(prices: pd.DataFrame, strategy, asset, start: int) -> pd.DataFrame:
+    """Learn at the close of day `start`, then decide for that day and the rest of its three months."""
+    train = 2 * asset.days
+    first, end = max(0, start - train - WARM_UP + 1), start + asset.days // 4
+    model = strategy.fit(prices.iloc[first:start + 1], train, asset)
+    return checked(strategy.decide(prices.iloc[first:end], model).iloc[start - first:])
 
 
 def checked(decided: pd.DataFrame) -> pd.DataFrame:

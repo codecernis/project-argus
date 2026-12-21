@@ -11,6 +11,11 @@ from argus.walk import measures, simulate
 FOLDER = Path(__file__).resolve().parents[2] / "strategies"
 
 
+def days_in_year(prices: pd.DataFrame) -> int:
+    """365 for something that trades at weekends, 252 for a fund."""
+    return 365 if (prices.index.day_of_week >= 5).any() else 252
+
+
 class Strategy:
     """One entry in the pokedex. Set the facts, then write position(), holding() and cash()."""
     id = number = name = kind = description = ""

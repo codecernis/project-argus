@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 from argus.strategy import Strategy
-from argus.walk import walk_forward
+from argus.walk import block
 
 
 class Planted(Strategy):
@@ -32,16 +32,18 @@ def scramble(prices: pd.DataFrame, after: int, seed: int, push: float) -> pd.Dat
 def leak(prices: pd.DataFrame, strategy: Strategy, asset) -> str | None:
     """The first day a decision moved, or None. Uses the last four years, to stay quick."""
     prices = prices.iloc[-4 * asset.days:]
-    honest, train, step = walk_forward(prices, strategy, asset), 2 * asset.days, asset.days // 4
+    train, step = 2 * asset.days, asset.days // 4
     # One day in every block, at its start, a third in, or two thirds in, with the future sent up and then down.
     # A gentle push isn't enough: a strategy that averages in the future only changes its mind if the average really moves.
     for n, start in enumerate(range(train, len(prices) - 3, step)):
         end = min(start + step, len(prices))
         cut = start + (end - start) * (n % 3) // 3
         day = prices.index[cut]
+        # Earlier blocks end before the cut, so they are never handed anything after it.
+        honest = block(prices, strategy, asset, start).loc[:day]
         for push in (20, 1 / 20):
-            again = walk_forward(scramble(prices.iloc[:end], cut, n, push), strategy, asset).loc[:day]
-            moved = (again != honest.loc[:day]).any(axis=1)
+            again = block(scramble(prices.iloc[:end], cut, n, push), strategy, asset, start).loc[:day]
+            moved = (again != honest).any(axis=1)
             if moved.any():
                 return f"its decision for {moved.index[moved][0].date()} changed when only later prices did"
     return None

@@ -4,7 +4,12 @@ version = "4.0.0a1"
 description = "A local pokedex of trading strategies"
 requires-python = ">=3.14"
 license = "MIT"
-dependencies = ["numpy", "pandas", "yfinance"]
+dependencies = [
+    "numpy",
+    "pandas",
+    "scikit-learn>=1.10.0",
+    "yfinance",
+]
 
 [project.scripts]
 argus = "argus.cli:main"
