@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Run every test: the Python engine, then the app's Swift core.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+uv run --frozen python -m unittest -q
+# The Command Line Tools ship Swift Testing's macros outside the default plugin path.
+plugins="$(xcode-select -p)/usr/lib/swift/host/plugins/testing"
+flags=()
+[[ -d "$plugins" ]] && flags=(-Xswiftc -plugin-path -Xswiftc "$plugins")
+swift test --package-path app "${flags[@]}" "$@"
