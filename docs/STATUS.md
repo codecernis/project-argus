@@ -33,3 +33,4 @@ The old Bitcoin backtester is at the tag `v3.3-bitcoin`.
 | 2026-12-21 | Strategies, luck check and app built, on Kyle's word to run through without stopping |
 | 2026-12-22 | Three agents checked the outcome: the numbers matched an independent rebuild, and 17 faults were found and fixed over two rounds ([CHECKS.md](../CHECKS.md)) |
 | 2026-12-22 | On Kyle's word: `feat/app` merged into `main` |
+| 2026-12-22 | Replayed on top of the renamed history on GitHub (another session renamed the old commits on 2026-12-21). Same files, new commit ids; the working branches are gone because `main` holds all of it |
