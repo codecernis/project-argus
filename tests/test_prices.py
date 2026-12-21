@@ -164,7 +164,8 @@ class Refresh(Home):
         self.assertEqual(len(report.problems), 11)
         self.assertFalse(report.changed)
         self.assertEqual(prices.latest().fingerprint, before)
-        self.assertIn("no network", prices.latest().problems["SPY"])
+        self.assertEqual(set(report.problems.values()), {prices.OFFLINE})
+        self.assertEqual(prices.latest().problems["SPY"], prices.OFFLINE)
 
     def test_first_refresh_with_one_asset_failing(self):
         self.feed["USO"] = OSError("gone")

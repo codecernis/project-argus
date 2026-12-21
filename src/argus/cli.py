@@ -37,13 +37,16 @@ def say(text: str) -> None:
 
 def refresh(args, folder, download, workers) -> int:
     report = prices.refresh(download, accept=args.accept)
-    for ticker, problem in report.problems.items():
+    offline = set(report.problems.values()) == {prices.OFFLINE}
+    if offline:
+        say(f"Nothing new: {prices.OFFLINE}")
+    for ticker, problem in ({} if offline else report.problems).items():
         say(f"{ticker}: kept the last good copy. {problem}")
     saved = prices.latest()
     if saved is None:
         say("No prices could be saved.")
         return 1
-    say(f"{'New prices saved' if report.changed else 'No new prices'}. {len(saved.through)} assets, up to {max(saved.through.values())}.")
+    say(f"{'New prices saved' if report.changed else 'No new prices'}. {len(saved.through)} assets, up to {' or '.join(sorted(set(saved.through.values())))}.")
     return 1 if len(report.problems) == len(ASSETS) else 0
 
 

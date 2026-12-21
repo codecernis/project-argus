@@ -176,6 +176,7 @@ class Commands(Runs):
         with mock.patch(f"{__name__}.feed", lambda **_: mock.Mock(side_effect=OSError("no network"))):
             code, out = self.main("refresh")
         self.assertEqual(code, 1)
+        self.assertEqual(out.count("\n"), 2, out)
 
     def test_new_makes_a_strategy_that_runs(self):
         self.main("refresh")

@@ -1,6 +1,7 @@
 """Prices: download, drop unfinished days, refuse bad data, keep the last good copy."""
 import hashlib
 import json
+import logging
 import os
 import shutil
 from concurrent.futures import ThreadPoolExecutor
@@ -20,10 +21,12 @@ COLUMNS = PRICES + ["Volume", "Dividends", "Splits"]
 NEW_YORK = ZoneInfo("America/New_York")
 SETTLED = time(17, 0)       # an hour after New York closes
 KEEP = 10
+OFFLINE = "couldn't download anything from Yahoo; is the network on?"
 
 
 def yahoo(ticker: str) -> pd.DataFrame:
     import yfinance
+    logging.getLogger("yfinance").setLevel(logging.CRITICAL)      # it guesses "delisted" when the network is off
     yfinance.set_tz_cache_location(str(home() / "cache"))
     df = yfinance.Ticker(ticker).history(period="max", interval="1d", auto_adjust=False, actions=True, raise_errors=True)
     df.index = df.index.tz_localize(None).normalize()
@@ -136,6 +139,8 @@ def refresh(download=yahoo, now: datetime | None = None, accept=()) -> Report:
     with ThreadPoolExecutor(4) as pool:
         fetched = dict(zip(ASSETS, pool.map(fetch, ASSETS)))
 
+    if all(isinstance(got, str) for got in fetched.values()):
+        fetched = dict.fromkeys(fetched, OFFLINE)
     good, bad = {}, {}
     for ticker, new in fetched.items():
         old = last.load(ticker) if last and ticker in last.through else None

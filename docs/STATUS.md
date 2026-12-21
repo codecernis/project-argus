@@ -4,10 +4,16 @@ Read this first.
 
 ## Now
 
-`main` is still the old Bitcoin backtester (v3.3). Argus is being redesigned as a local pokedex of trading strategies. The design is approved, and the engine (step 1 of 3) is next: [design](superpowers/specs/2026-12-21-argus-strategy-pokedex-design.md), on the unmerged branch `docs/argus-v4-design`.
+Argus is being rebuilt as a local pokedex of trading strategies: [design](superpowers/specs/2026-12-21-argus-strategy-pokedex-design.md), [proof](../PROOF.md), [decisions](../DECISIONS.md).
+
+**Step 1 of 3, the engine, is built** on the unmerged, unpushed branch `feat/engine`. `argus refresh`, `run`, `check` and `new` work on all 11 assets with two strategies. Run them with `uv run argus ...`.
+
+`main` is still the old Bitcoin backtester, also tagged `v3.3-bitcoin`.
 
 ## Open
 
+- Kyle: look over step 1, then say go for step 2 (the other five strategies and the luck check).
+- Step 3 is the app. The README still describes the old Argus until then.
 - The prototype (engine, app, `FINDINGS.md`) is throwaway and is not in this repo. It sits beside this clone, in the Claude session's folder.
 - Trading costs are guesses, and prices haven't been compared with a second source.
 
@@ -23,3 +29,4 @@ Read this first.
 | --- | --- |
 | 2026-02-26 | v3.3, the Bitcoin backtester |
 | 2026-12-21 | Yahoo data trial, throwaway prototype, and this design |
+| 2026-12-21 | Design approved. Engine planned and built on `feat/engine` |

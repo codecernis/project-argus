@@ -44,32 +44,32 @@
 
 **Interfaces, produces:** `Asset(ticker, name, days, cost)`, `ASSETS: dict[str, Asset]`, `home() -> Path`; `closed(df, asset, now) -> df`; `problems(new, old) -> list[str]`; `adjust(df) -> df` (Open High Low Close Volume); `refresh(download, now, accept=()) -> Report(problems: dict, changed: bool)`; `latest() -> PriceSet | None` with `.fingerprint`, `.through`, `.problems`, `.load(ticker)`.
 
-- [ ] Tests, then code, for: a row for today dropped at 15:00 New York and kept at 18:00; Bitcoin's current UTC day dropped; each refusal in the spec has its own test (duplicate day, missing price, zero price, high below close, low above open, fewer days, 8-day gap, 6 old closes changed by 1%); the same change with a new split passes; 5 changed closes pass; a refused asset keeps its last good file and records the problem; `accept` takes it; a failed download of one asset leaves the others updated; unchanged prices make no new set; only 10 sets kept; `adjust` turns a 1.00 dividend on a 100 close into a 0.99 factor before that day.
-- [ ] Commit `feat: prices with checks and a last good copy`
+- [x] Tests, then code, for: a row for today dropped at 15:00 New York and kept at 18:00; Bitcoin's current UTC day dropped; each refusal in the spec has its own test (duplicate day, missing price, zero price, high below close, low above open, fewer days, 8-day gap, 6 old closes changed by 1%); the same change with a new split passes; 5 changed closes pass; a refused asset keeps its last good file and records the problem; `accept` takes it; a failed download of one asset leaves the others updated; unchanged prices make no new set; only 10 sets kept; `adjust` turns a 1.00 dividend on a 100 close into a 0.99 factor before that day.
+- [x] Commit `feat: prices with checks and a last good copy`
 
 ### Task 2: Walk-forward core
 
 **Produces:** `walk_forward(prices, strategy, asset) -> DataFrame[position, reason, setting]`; `simulate(prices, position, cost) -> Sim(returns, held, trades)`; `measures(returns, days) -> dict[risk, money, annual, drop]`.
 
-- [ ] Tests, then code, for: `fit` never receives a row after the decision day; the first decision is on day `2*days`; blocks are `days//4` long; a position decided on day N earns open N+1 to open N+2; holding with no costs equals last open / first open; a 0.04 change is skipped and 0.04 to 0 is not; cost charged on the size of the change; hand-worked measures for returns +10%, -50%, +20%.
-- [ ] Commit `feat: walk-forward core`
+- [x] Tests, then code, for: `fit` never receives a row after the decision day; the first decision is on day `2*days`; blocks are `days//4` long; a position decided on day N earns open N+1 to open N+2; holding with no costs equals last open / first open; a 0.04 change is skipped and 0.04 to 0 is not; cost charged on the size of the change; hand-worked measures for returns +10%, -50%, +20%.
+- [x] Commit `feat: walk-forward core`
 
 ### Task 3: Strategies
 
 **Produces:** `Strategy` with `id number name kind description settings`, `position(prices, setting) -> Series`, `holding(setting) -> str`, `cash(setting) -> str`, and overridable `fit(past, rows, asset)` and `decide(prices, model)`; `find(folder) -> (list[Strategy], dict[file, error])`.
 
-- [ ] Tests, then code, for: both real strategies found; a file with a syntax error, one with a missing name, and a repeated id are reported by file name while the rest load; files starting `_` ignored; the default `fit` picks the setting with the best past return for risk; a position with a gap or above 1 raises a clear error; moving average cross is in when 10-day is above 50-day.
-- [ ] Commit `feat: strategies as single files`
+- [x] Tests, then code, for: both real strategies found; a file with a syntax error, one with a missing name, and a repeated id are reported by file name while the rest load; files starting `_` ignored; the default `fit` picks the setting with the best past return for risk; a position with a gap or above 1 raises a clear error; moving average cross is in when 10-day is above 50-day.
+- [x] Commit `feat: strategies as single files`
 
 ### Task 4: Results and commands
 
 **Produces:** `run(strategy=None, asset=None) -> RunReport`; `results/<TICKER>.json`; `results/index.json`; `check() -> bool`; `main(argv) -> int`.
 
-- [ ] Tests, then code, for: two runs give identical bytes apart from `ran`; a strategy that crashes on one asset is reported and the rest are written; `--strategy` replaces only that entry when prices are unchanged and re-runs all of them when they aren't; a crash while writing leaves the old file; no prices gives exit code 1 and "Run argus refresh first"; `check` passes both strategies and catches a planted leak; `new "Golden cross"` writes `strategies/golden_cross.py` with the next number, which then loads and runs, and refuses to overwrite.
-- [ ] Remove the old engine, tag its last commit `v3.3-bitcoin`.
-- [ ] Commit `feat: argus commands`
+- [x] Tests, then code, for: two runs give identical bytes apart from `ran`; a strategy that crashes on one asset is reported and the rest are written; `--strategy` replaces only that entry when prices are unchanged and re-runs all of them when they aren't; a crash while writing leaves the old file; no prices gives exit code 1 and "Run argus refresh first"; `check` passes both strategies and catches a planted leak; `new "Golden cross"` writes `strategies/golden_cross.py` with the next number, which then loads and runs, and refuses to overwrite.
+- [x] Remove the old engine, tag its last commit `v3.3-bitcoin`.
+- [x] Commit `feat: argus commands`
 
 ### Task 5: Proof
 
-- [ ] Real refresh and run, timed. Compare moving average cross with the prototype's numbers. Run `argus check`. Turn the network off for a refresh and confirm the last copy is used.
-- [ ] Record in `PROOF.md`, `DECISIONS.md`, `docs/STATUS.md`. Commit.
+- [x] Real refresh and run, timed. Compare moving average cross with the prototype's numbers. Run `argus check`. Turn the network off for a refresh and confirm the last copy is used.
+- [x] Record in `PROOF.md`, `DECISIONS.md`, `docs/STATUS.md`. Commit.
