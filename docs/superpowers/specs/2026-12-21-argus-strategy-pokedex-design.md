@@ -1,6 +1,6 @@
 # Argus: a local pokedex of trading strategies
 
-Status: **draft, waiting for Kyle's approval.** Nothing is built from it yet.
+Status: **approved by Kyle on 2026-12-21.**
 
 ## Why
 
@@ -28,6 +28,7 @@ It has failed, even if it runs, if a strategy can see the future, if a result ca
 - Assets: big ETFs and commodities, one price a day. Keeping Bitcoin was Claude's suggestion; he saw it in the prototype and didn't object.
 - Rank by any of the three measures. No blended score.
 - Main screen layout as in the prototype.
+- Strategy settings change only through Claude, at Kyle's request, never in the app. Each change is logged in `DECISIONS.md` with its reason written before the new result is seen, and the old result kept beside the new one.
 
 ## Approaches considered
 
