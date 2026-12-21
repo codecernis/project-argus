@@ -38,11 +38,23 @@ public struct AssetResults: Decodable, Sendable {
     public let strategies: [String: Entry]
     public let failed: [String: String]
     public var last: Int { dates.count - 1 }
+    /// Every list is as long as the dates, so nothing drawn from it can run off the end.
+    public var whole: Bool {
+        let n = dates.count
+        return n > 2 && price.count == n && hold.count == n && strategies.values.allSatisfy {
+            $0.balance.count == n && $0.held.count == n && !$0.reason.isEmpty && $0.reason.allSatisfy($0.reasons.indices.contains)
+        }
+    }
 }
 
 public struct Status: Decodable, Sendable {
     public let checked: String
     public let problems: [String: String]
+    /// Which prices are saved now. Results from any others are out of date.
+    public let fingerprint: String?
+    public init(checked: String, problems: [String: String], fingerprint: String? = nil) {
+        (self.checked, self.problems, self.fingerprint) = (checked, problems, fingerprint)
+    }
 }
 
 /// Where the engine keeps things.
@@ -57,7 +69,12 @@ public struct Home: Sendable {
         try JSONDecoder().decode(T.self, from: Data(contentsOf: url.appendingPathComponent(path)))
     }
     public func index() throws -> Index { try read("results/index.json") }
-    public func asset(_ ticker: String) throws -> AssetResults { try read("results/\(ticker).json") }
+    public struct Damaged: Error {}
+    public func asset(_ ticker: String) throws -> AssetResults {
+        let found: AssetResults = try read("results/\(ticker).json")
+        guard found.whole else { throw Damaged() }
+        return found
+    }
     public func status() throws -> Status { try read("prices/status.json") }
     public var log: URL { url.appendingPathComponent("engine.log") }
     public var hasResults: Bool { FileManager.default.fileExists(atPath: url.appendingPathComponent("results/index.json").path) }

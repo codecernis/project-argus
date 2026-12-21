@@ -87,7 +87,7 @@ class Problems(unittest.TestCase):
         self.assertEqual(prices.problems(self.new, self.old), [])
 
     def test_a_new_split_explains_changed_closes(self):
-        self.new[["Open", "High", "Low", "Close"]] /= 2
+        self.new.iloc[:-1, :4] /= 2        # the split day already trades at the new price
         self.new.iloc[-1, self.new.columns.get_loc("Splits")] = 2.0
         self.assertEqual(prices.problems(self.new, self.old), [])
 

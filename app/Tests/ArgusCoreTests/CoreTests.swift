@@ -53,17 +53,40 @@ import Testing
 }
 
 @Test func refreshOnceADay() {
-    var utc = Calendar(identifier: .gregorian)
-    utc.timeZone = TimeZone(identifier: "UTC")!
-    let now = ISO8601DateFormatter().date(from: "2026-12-21T15:00:00Z")!
-    func need(_ checked: String, _ problems: [String: String] = [:]) -> Bool {
-        needsRefresh(Status(checked: checked, problems: problems), assets: 2, now: now, calendar: utc)
+    func need(_ checked: String, at now: String = "2026-12-21T15:00:00Z", _ problems: [String: String] = [:]) -> Bool {
+        needsRefresh(Status(checked: checked, problems: problems), assets: 2, now: ISO8601DateFormatter().date(from: now)!)
     }
-    #expect(needsRefresh(nil, assets: 11, now: now))
+    #expect(needsRefresh(nil, assets: 11, now: .now) && need(""))
     #expect(!need("2026-12-21T01:00:00+00:00"))
     #expect(need("2026-12-20T23:00:00+00:00"))
     #expect(!need("2026-12-21T01:00:00+00:00", ["GLD": "bad"]))
     #expect(need("2026-12-21T01:00:00+00:00", ["GLD": offline, "SPY": offline]))
+    // 00:30 in Kuala Lumpur is 16:30 UTC, before New York closes: checking then mustn't use up the morning's refresh.
+    #expect(need("2026-12-21T16:30:00+00:00", at: "2026-12-22T00:30:00Z"))
+}
+
+@Test func unfinishedTestsAreRunAgain() {
+    func index(_ f: String) -> Index { Index(engine: "", ran: "", fingerprint: f, broken: [:], strategies: [], assets: []) }
+    let saved = Status(checked: "", problems: [:], fingerprint: "new")
+    #expect(needsRun(saved, nil) && needsRun(saved, index("old")) && needsRun(saved, index("mixed")))
+    #expect(!needsRun(saved, index("new")) && !needsRun(nil, index("new")))
+}
+
+@Test func damagedResultsAreRefused() throws {
+    func json(dates: Int, held: Int, reason: Int) -> Data {
+        let day = "\"2026-01-01\""
+        func list(_ s: String, _ n: Int) -> String { "[" + Array(repeating: s, count: n).joined(separator: ",") + "]" }
+        return Data("""
+        {"ticker":"X","name":"X","fingerprint":"f","days":252,"dates":\(list(day, dates)),"price":\(list("1", dates)),"hold":\(list("1", dates)),"failed":{},
+         "strategies":{"s":{"balance":\(list("1", dates)),"held":\(list("1", held)),"reasons":["in"],"reason":[0,\(reason)],"luck":null,
+          "latest":{"decided":"2026-01-01","reason":"in","position":1},"measures":{"risk":0,"money":0,"annual":0,"drop":0,"invested":1,"trades":1}}}}
+        """.utf8)
+    }
+    func whole(_ d: Data) throws -> Bool { try JSONDecoder().decode(AssetResults.self, from: d).whole }
+    #expect(try whole(json(dates: 3, held: 3, reason: 0)))
+    #expect(try !whole(json(dates: 3, held: 2, reason: 0)))
+    #expect(try !whole(json(dates: 3, held: 3, reason: 1)))
+    #expect(try !whole(json(dates: 0, held: 0, reason: 0)))
 }
 
 @Test func whatItSays() {

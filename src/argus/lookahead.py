@@ -21,10 +21,14 @@ class Planted(Strategy):
 
 
 def scramble(prices: pd.DataFrame, after: int, seed: int, push: float) -> pd.DataFrame:
-    """Everything after a day goes wild, and `push` times higher overall."""
+    """Everything after a day goes wild, and `push` times higher overall. Each day gets a new shape too:
+    a strategy that only peeks at whether tomorrow closes up would slip past if the old shape survived."""
     rng, out, rest = np.random.default_rng(seed), prices.copy(), len(prices) - after - 1
-    walk = push * np.exp(np.cumsum(rng.normal(0, 0.05, rest)))[:, None]
-    out.iloc[after + 1:, :4] = out.iloc[after + 1:, :4].to_numpy() * walk
+    middle = out.Close.iloc[after + 1:].to_numpy() * push * np.exp(np.cumsum(rng.normal(0, 0.05, rest)))
+    open_, close = (middle * np.exp(rng.normal(0, 0.03, rest)) for _ in range(2))
+    high = np.maximum(open_, close) * np.exp(np.abs(rng.normal(0, 0.03, rest)))
+    low = np.minimum(open_, close) * np.exp(-np.abs(rng.normal(0, 0.03, rest)))
+    out.iloc[after + 1:, :4] = np.column_stack([open_, high, low, close])
     out.iloc[after + 1:, 4] = out.iloc[after + 1:, 4].to_numpy() * rng.uniform(0.2, 5, rest)
     return out
 

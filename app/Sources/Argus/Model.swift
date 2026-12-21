@@ -10,7 +10,7 @@ final class Model: ObservableObject {
     @Published private(set) var status: Status?
     /// The catalogue always shows the whole period, wherever replay had got to.
     @Published var page = Page.catalogue { didSet { if page == .catalogue { pause(); t = last }; save() } }
-    @Published var asset = "SPY" { didSet { if asset != oldValue { pause(); loadAsset(keepDay: false); save() } } }
+    @Published var asset = "SPY" { didSet { if asset != oldValue, !loading { changeAsset(); save() } } }
     @Published var rank = Rank.risk { didSet { save() } }
     @Published var span = Span.all { didSet { resetSpan(); save() } }
     @Published var picks = Picks() { didSet { fixSelection(); save() } }
@@ -30,6 +30,7 @@ final class Model: ObservableObject {
     private var timer: Timer?
     private var loading = true
     private var lastTry: Date?
+    private var stopped = false
 
     /// `store` is nil in tests and captures, so they never touch Kyle's choices.
     init(home: Home, store: UserDefaults?) {
@@ -72,32 +73,40 @@ final class Model: ObservableObject {
     var holding: Sums { file.map { ArgusCore.sums($0.hold, held: nil, from: a, to: t, days: $0.days) } ?? Sums() }
     var notes: [String] { (trouble.map { [$0] } ?? []) + notices(status, index, failed: file?.failed ?? [:]) }
 
+    /// Once something has been shown it stays: if new results can't be read, the old ones do, with a word about it.
     func reload() {
         status = try? home.status()
         guard home.hasResults else { return }
         do {
-            index = try home.index()
-            if !assets.contains(where: { $0.ticker == asset }), let first = assets.first { asset = first.ticker }
-            loadAsset(keepDay: true)
+            let fresh = try home.index()
+            let wanted = fresh.assets.contains { $0.ticker == asset } ? asset : fresh.assets.first?.ticker
+            guard let wanted else { trouble = trouble ?? "No asset could be tested. The log says why."; return }
+            show(try home.asset(wanted), keepDay: wanted == asset)
+            index = fresh
+            if wanted != asset { asset = wanted }
             if !loading { var kept = picks; kept.keep(only: strategies.map(\.id)); if kept != picks { picks = kept } }
         } catch {
-            index = nil
-            file = nil
-            trouble = "The saved results couldn't be read. Refresh now to make new ones."
+            trouble = "The \(file == nil ? "" : "new ")results couldn't be read. Refresh now to make them again."
         }
     }
 
-    private func loadAsset(keepDay: Bool) {
-        let wasAtEnd = file == nil || t >= last, day = t
-        do {
-            file = try home.asset(asset)
-        } catch {
-            file = nil
-            trouble = "The results for \(asset) couldn't be read. Refresh now to make new ones."
-            return
+    private func changeAsset() {
+        guard asset != file?.ticker else { return }
+        pause()
+        do { show(try home.asset(asset), keepDay: false) } catch {
+            trouble = "The results for \(asset) couldn't be read. Refresh now to make them again."
+            if let shown = file?.ticker { asset = shown }
         }
+    }
+
+    private func show(_ new: AssetResults, keepDay: Bool) {
+        let wasAtEnd = file == nil || t >= last, day = t
+        // Everything that points into the lists moves before they change size.
         hover = nil
-        a = span.start(last: last, days: file!.days)
+        a = 0
+        t = 0
+        file = new
+        a = span.start(last: last, days: new.days)
         t = keepDay && !wasAtEnd ? min(max(day, a), last) : last
     }
 
@@ -123,7 +132,7 @@ final class Model: ObservableObject {
 
     func refreshIfNeeded() {
         guard lastTry.map({ Date.now.timeIntervalSince($0) > 600 }) ?? true else { return }       // not on every click while offline
-        if index == nil || needsRefresh(status, assets: assets.count, now: .now) { refresh(asked: false) }
+        if needsRun(status, index) || needsRefresh(status, assets: assets.count, now: .now) { refresh(asked: false) }
     }
 
     func refresh(asked: Bool = true) {
@@ -131,12 +140,16 @@ final class Model: ObservableObject {
         lastTry = .now
         trouble = nil
         working = "Getting prices"
+        stopped = false
+        let before = status?.checked
         Task {
             defer { working = nil; share = nil; reload() }
             do {
                 let reached = try await engine.run(["refresh"]) { _ in } == 0
-                if !reached, !asked, index != nil { return }        // same prices, so the same results
+                if stopped { return }
                 status = try? home.status()
+                if !reached, status?.checked == before { trouble = "The engine stopped before it could check prices. These are the last results."; return }
+                if !reached, !asked, !needsRun(status, index) { return }        // same prices, so the same results
                 guard FileManager.default.fileExists(atPath: home.url.appendingPathComponent("prices/status.json").path) else { trouble = "The engine couldn't save any prices."; return }
                 working = "Testing strategies"
                 var latest = ""
@@ -144,6 +157,7 @@ final class Model: ObservableObject {
                     latest = text
                     if let done = progress(text) { self?.share = done }
                 }
+                if stopped { return }
                 if latest.contains("no prices"), status?.problems.isEmpty == false { return }      // the notice says why
                 if code != 0 { trouble = "The engine stopped before it finished. These are the last results." }
             } catch Engine.Failure.missing(let path) {
@@ -154,7 +168,7 @@ final class Model: ObservableObject {
         }
     }
 
-    func stopEngine() { engine.stop() }
+    func stopEngine() { stopped = true; engine.stop() }
     var hasLog: Bool { FileManager.default.fileExists(atPath: home.log.path) }
     func showLog() { NSWorkspace.shared.open([home.log], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: NSWorkspace.OpenConfiguration()) }
 

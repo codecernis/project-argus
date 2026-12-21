@@ -21,7 +21,7 @@ class A(Strategy):
 '''
 
 
-class Find(unittest.TestCase):
+class Folder(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -30,6 +30,8 @@ class Find(unittest.TestCase):
     def put(self, name, text):
         (self.folder / name).write_text(text)
 
+
+class Find(Folder):
     def test_the_real_ones_load(self):
         found, errors = strategy.find(REAL)
         self.assertEqual(errors, {})

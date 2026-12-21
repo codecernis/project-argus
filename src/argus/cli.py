@@ -44,6 +44,8 @@ def refresh(args, folder, download, workers) -> int:
         say(f"Nothing new: {prices.OFFLINE}")
     for ticker, problem in ({} if offline else report.problems).items():
         say(f"{ticker}: kept the last good copy. {problem}")
+    for ticker, what in report.corrected.items():
+        say(f"{ticker}: {what}. Accepted.")
     saved = prices.latest()
     if saved is None:
         say("No prices could be saved.")

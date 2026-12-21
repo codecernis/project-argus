@@ -28,7 +28,7 @@ def feed(seed=0, only=("SPY", "BTC-USD")):
     return download
 
 
-class Runs(Home):
+class Engine(Home):
     def setUp(self):
         super().setUp()
         folder = tempfile.TemporaryDirectory()
@@ -43,6 +43,8 @@ class Runs(Home):
     def read(self, name):
         return json.loads((files.home() / "results" / f"{name}.json").read_text())
 
+
+class Runs(Engine):
     def test_no_prices(self):
         with self.assertRaisesRegex(results.CannotRun, "Run argus refresh first"):
             self.run_all()
@@ -147,7 +149,7 @@ class LookAhead(unittest.TestCase):
                     self.assertIsNotNone(lookahead.leak(df, s, ASSETS["SPY"]))
 
 
-class Commands(Runs):
+class Commands(Engine):
     def main(self, *argv):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):

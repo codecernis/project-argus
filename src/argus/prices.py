@@ -1,11 +1,13 @@
 """Prices: download, drop unfinished days, refuse bad data, keep the last good copy."""
+import contextlib
+import fcntl
 import hashlib
 import json
 import logging
 import os
 import shutil
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -60,23 +62,44 @@ def broken(df: pd.DataFrame) -> list[str]:
         wrong = (df.High * (1 + slack) < p.max(axis=1)) | (df.Low * (1 - slack) > p.min(axis=1))
         if wrong.any():
             found.append(f"the high or low doesn't fit the open and close on {df.index[wrong][0].date()}")
+    paid = df.Dividends.to_numpy(dtype=float)
+    if not np.isfinite(paid).all() or (paid < 0).any() or (paid > 0.5 * df.Close.shift().bfill().to_numpy()).any():
+        found.append("a dividend is missing, negative or over half the price")
+    if not np.isfinite(df.Splits.to_numpy(dtype=float)).all() or (df.Splits < 0).any():
+        found.append("a split is missing or negative")
     gaps = df.index.to_series().diff() > pd.Timedelta(days=7)
     if gaps.any():
         found.append(f"a gap of over 7 days before {df.index[gaps][0].date()}")
     return found
 
 
+def rescaling(df: pd.DataFrame) -> pd.Series:
+    """How much later splits should have shrunk each day's price."""
+    ratio = df.Splits.where(df.Splits > 0, 1.0)
+    return ratio[::-1].cumprod()[::-1].shift(-1).fillna(1.0)
+
+
+def changes(new: pd.DataFrame, old: pd.DataFrame) -> pd.Series:
+    """How far each old closing price has moved, once new splits are allowed for."""
+    both = new.index.intersection(old.index)
+    expected = old.Close[both] * rescaling(old)[both] / rescaling(new)[both]
+    moved = (new.Close[both] / expected - 1).abs()
+    return moved[moved > 0.005]
+
+
 def suspicious(new: pd.DataFrame, old: pd.DataFrame) -> list[str]:
     """Differences from the last good copy that Yahoo shouldn't make without a reason."""
     if len(new) < len(old):
         return [f"fewer days than last time ({len(new)}, was {len(old)})"]
-    def splits(df):
-        return df.Splits[df.Splits > 0].to_dict()
-    if splits(new) != splits(old):
-        return []
-    both = new.index.intersection(old.index)
-    changed = int(((new.Close[both] / old.Close[both] - 1).abs() > 0.005).sum())
-    return [f"{changed} old closing prices changed, with no split to explain it"] if changed > 5 else []
+    gone = old.index[old.Dividends > 0].difference(new.index[new.Dividends > 0])
+    if len(gone):
+        return [f"the dividend on {gone[0].date()} has vanished"]
+    moved = changes(new, old)
+    if len(moved) > 5 or (moved > 0.2).any():
+        split = new.Splits[new.Splits > 0].to_dict() != old.Splits[old.Splits > 0].to_dict()
+        why = "and they don't fit the new split" if split else "with no split to explain it"
+        return [f"{len(moved)} old closing prices changed, {why}"]
+    return []
 
 
 def problems(new: pd.DataFrame, old: pd.DataFrame | None, accept: bool = False) -> list[str]:
@@ -109,6 +132,7 @@ class PriceSet:
 class Report:
     problems: dict[str, str]
     changed: bool
+    corrected: dict[str, str] = field(default_factory=dict)     # small changes to old prices, accepted
 
 
 def sets() -> list[Path]:
@@ -121,13 +145,31 @@ def latest() -> PriceSet | None:
     if not found:
         return None
     manifest = json.loads((found[-1] / "manifest.json").read_text())
-    status = json.loads((home() / "prices/status.json").read_text())
-    return PriceSet(found[-1], manifest["fingerprint"], manifest["through"], status["problems"], status["checked"])
+    try:
+        status = json.loads((home() / "prices/status.json").read_text())
+        said, checked = dict(status["problems"]), str(status["checked"])
+    except (OSError, ValueError, KeyError, TypeError):
+        said, checked = {}, ""          # lost or damaged: the prices are still good
+    return PriceSet(found[-1], manifest["fingerprint"], manifest["through"], said, checked)
+
+
+@contextlib.contextmanager
+def one_at_a_time():
+    """A second refresh waits for the first. The lock goes when the process does, however it ends."""
+    root = home() / "prices"
+    root.mkdir(parents=True, exist_ok=True)
+    with open(root / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
 
 
 def refresh(download=yahoo, now: datetime | None = None, accept=()) -> Report:
     """Fetch every asset. A bad one keeps its last good copy and doesn't hold up the others."""
-    now = now or datetime.now(timezone.utc)
+    with one_at_a_time():
+        return _refresh(download, now or datetime.now(timezone.utc), accept)
+
+
+def _refresh(download, now: datetime, accept) -> Report:
     last = latest()
 
     def fetch(ticker):
@@ -141,12 +183,14 @@ def refresh(download=yahoo, now: datetime | None = None, accept=()) -> Report:
 
     if all(isinstance(got, str) for got in fetched.values()):
         fetched = dict.fromkeys(fetched, OFFLINE)
-    good, bad = {}, {}
+    good, bad, corrected = {}, {}, {}
     for ticker, new in fetched.items():
         old = last.load(ticker) if last and ticker in last.through else None
         found = [new] if isinstance(new, str) else problems(new, old, ticker in accept)
         if found:
             bad[ticker] = "; ".join(found)
+        elif old is not None and ticker not in accept and len(moved := changes(new, old)):
+            corrected[ticker] = f"{len(moved)} old closing prices changed slightly, by up to {moved.max():.1%}"
         if not found or old is not None:
             good[ticker] = old if found else new
 
@@ -155,20 +199,19 @@ def refresh(download=yahoo, now: datetime | None = None, accept=()) -> Report:
     changed = bool(good) and (last is None or fingerprint != last.fingerprint)
     if changed:
         save(texts, fingerprint, {t: str(df.index[-1].date()) for t, df in good.items()}, now)
-    write_json(home() / "prices/status.json", {"checked": now.isoformat(timespec="seconds"), "problems": bad})
+    write_json(home() / "prices/status.json", {"checked": now.isoformat(timespec="seconds"), "problems": bad, "fingerprint": fingerprint})
     if changed:
         for old_set in sets()[:-KEEP]:
             shutil.rmtree(old_set)
-    return Report(bad, changed)
+    return Report(bad, changed, corrected)
 
 
 def save(texts: dict[str, str], fingerprint: str, through: dict[str, str], now: datetime) -> None:
     root, existing = home() / "prices", sets()
     number = int(existing[-1].name.split("-")[0]) + 1 if existing else 1
-    if not (root / "status.json").exists():
-        write_json(root / "status.json", {"checked": now.isoformat(timespec="seconds"), "problems": {}})
+    for left in root.glob(".new-*"):        # from a refresh that was killed
+        shutil.rmtree(left)
     temp = root / f".new-{os.getpid()}"
-    shutil.rmtree(temp, ignore_errors=True)
     temp.mkdir(parents=True)
     for ticker, text in texts.items():
         (temp / f"{ticker}.csv").write_text(text, encoding="utf-8")

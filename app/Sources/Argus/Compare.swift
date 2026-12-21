@@ -139,7 +139,9 @@ struct Detail: View {
                     }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else { Text("Add a strategy to read about it here.").foregroundStyle(Theme.subtext).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
-        }.card()
+        }
+        .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28) } }      // there's more below
+        .card()
     }
 
     private func title(_ s: StrategyInfo) -> some View {
@@ -158,15 +160,6 @@ struct Detail: View {
                 Text(end ? "Its latest decision, at the close on \(day(e.latest.decided))" : "On this day").font(.system(size: 12)).foregroundStyle(Theme.subtext)
                 Text(end ? explain(e.latest.reason, held: e.latest.position) : explain(e.reasons[e.reason[min(m.t, e.reason.count - 1)]], held: e.held[m.t])).fixedSize(horizontal: false, vertical: true)
             }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.surface, in: .rect(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 12) {
-                    Text("Price, the year up to this day").foregroundStyle(Theme.subtext)
-                    Spacer()
-                    Text("▲ buy")
-                    Text("▼ sell").foregroundStyle(Theme.subtext)
-                }.font(.system(size: 12))
-                TradeChart(price: f.price, held: e.held, from: max(m.a, m.t - f.days), to: m.t, color: Theme.style(s.id, in: m.strategies).color).frame(height: 120)
-            }
             Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 7) {
                 GridRow { Text("").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading); Text("This"); Text("Just holding") }.foregroundStyle(Theme.subtext)
                 row("Return for risk", Rank.risk.text(st), Rank.risk.text(hold), m.rank == .risk)
@@ -176,6 +169,15 @@ struct Detail: View {
                 row("Invested on average", "\(Int((st.invested * 100).rounded()))%", "100%", false)
                 row("Trades", st.trades.formatted(), "1", false)
             }.monospacedDigit()
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 12) {
+                    Text("Price, the year up to this day").foregroundStyle(Theme.subtext)
+                    Spacer()
+                    Text("▲ buy")
+                    Text("▼ sell").foregroundStyle(Theme.subtext)
+                }.font(.system(size: 12))
+                TradeChart(price: f.price, held: e.held, from: max(m.a, m.t - f.days), to: m.t, color: Theme.style(s.id, in: m.strategies).color).frame(height: 120)
+            }
             Divider().overlay(Theme.surface)
             Text("Could it be luck?").fontWeight(.semibold)
             Text(luckText(e.luck, tried: m.strategies.count, assets: m.assets.count)).foregroundStyle(Theme.subtext).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
@@ -192,7 +194,7 @@ struct Detail: View {
                 }
             }
             Text("Trading costs are guesses, and money in cash earns nothing.").font(.system(size: 12)).foregroundStyle(Theme.subtext)
-        }.padding(16)
+        }.padding(16).padding(.bottom, 14)
     }
 
     private func row(_ a: String, _ b: String, _ c: String, _ on: Bool) -> some View {

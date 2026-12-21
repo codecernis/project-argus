@@ -25,11 +25,12 @@ struct Root: View {
             Picker("Page", selection: $m.page) { Text("Strategies").tag(Page.catalogue); Text("Compare").tag(Page.compare) }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             Spacer(minLength: 8)
+            if let through = m.assets.first(where: { $0.ticker == m.asset })?.through { Text("Prices to \(day(through))").foregroundStyle(Theme.subtext) }
             if let working = m.working {
                 if let share = m.share { ProgressView(value: share).frame(width: 90) } else { ProgressView().controlSize(.small) }
                 Text(working).foregroundStyle(Theme.subtext)
+                Button("Stop") { m.stopEngine() }
             } else {
-                if let through = m.assets.first(where: { $0.ticker == m.asset })?.through { Text("Prices to \(day(through))").foregroundStyle(Theme.subtext) }
                 Button("Refresh now") { m.refresh() }
             }
         }.lineLimit(1)

@@ -1,4 +1,5 @@
 """What a strategy is, and how files in strategies/ are found."""
+import hashlib
 import importlib.util
 import inspect
 from pathlib import Path
@@ -20,6 +21,7 @@ class Strategy:
     """One entry in the pokedex. Set the facts, then write position(), holding() and cash()."""
     id = number = name = kind = description = ""
     settings: list = [None]
+    code = ""           # a fingerprint of its file, filled in when it loads
 
     def position(self, prices: pd.DataFrame, setting) -> pd.Series:
         """How much to hold at each close, 0 to 1. Row N may only use rows up to N."""
@@ -62,7 +64,7 @@ def find(folder: Path = FOLDER) -> tuple[list[Strategy], dict[str, str]]:
                 if any(getattr(strategy, fact) == getattr(s, fact) for s in found):
                     raise ValueError(f"its {fact}, {getattr(strategy, fact)}, is already used by another strategy")
             found.append(strategy)
-        except Exception as error:
+        except (Exception, SystemExit) as error:
             errors[path.name] = f"{type(error).__name__}: {error}" if not isinstance(error, ValueError) else str(error)
     return sorted(found, key=lambda s: s.number), errors
 
@@ -79,6 +81,9 @@ def load(path: Path) -> Strategy:
     for fact in ("id", "number", "name", "kind", "description"):
         if not getattr(strategy, fact):
             raise ValueError(f"has no {fact}")
+        if not isinstance(getattr(strategy, fact), str):
+            raise ValueError(f"its {fact} needs quotes around it")
     if not strategy.settings:
         raise ValueError("has no settings; use [None] if there is nothing to choose")
+    strategy.code = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
     return strategy

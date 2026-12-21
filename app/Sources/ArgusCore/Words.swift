@@ -20,10 +20,20 @@ public struct Picks: Equatable, Sendable {
     public mutating func keep(only known: [String]) { ids.removeAll { !known.contains($0) } }
 }
 
-/// Once a day, unless the last try reached nothing.
-public func needsRefresh(_ status: Status?, assets: Int, now: Date, calendar: Calendar = .current) -> Bool {
+/// Once a day, unless the last try reached nothing. The day turns at midnight UTC, 8am in Kuala Lumpur:
+/// by then both New York and Bitcoin have closed. At local midnight New York would still be trading.
+public func needsRefresh(_ status: Status?, assets: Int, now: Date) -> Bool {
     guard let status, let checked = ISO8601DateFormatter().date(from: status.checked) else { return true }
-    return !calendar.isDate(checked, inSameDayAs: now) || status.problems.count >= max(1, assets)
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = .gmt
+    return !utc.isDate(checked, inSameDayAs: now) || status.problems.count >= max(1, assets)
+}
+
+/// True when the tests haven't been run on the saved prices, say because Argus was closed halfway.
+public func needsRun(_ status: Status?, _ index: Index?) -> Bool {
+    guard let index else { return true }
+    guard let saved = status?.fingerprint else { return false }
+    return index.fingerprint != saved
 }
 
 /// What the reader needs to be told, worst first.
