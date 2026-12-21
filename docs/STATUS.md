@@ -12,9 +12,8 @@ The old Bitcoin backtester is at the tag `v3.3-bitcoin`.
 
 ## Open
 
-- Kyle: say where the repo should live. This clone is in a temporary Claude session folder, and the app runs its engine from wherever the repo is.
 - Kyle: a second price source, and a week of use.
-- The prototype (engine, app, `FINDINGS.md`) is throwaway and is not in this repo. It sits beside this clone, in the Claude session's folder.
+- The app runs its engine from the repo at `~/developer/project/argus`. If that folder moves, run `scripts/build-app --install` again.
 - Trading costs are guesses, and prices haven't been compared with a second source.
 
 ## Decisions
@@ -35,3 +34,4 @@ The old Bitcoin backtester is at the tag `v3.3-bitcoin`.
 | 2026-12-22 | On Kyle's word: `feat/app` merged into `main` |
 | 2026-12-22 | Replayed on top of the renamed history on GitHub (another session renamed the old commits on 2026-12-21). Same files, new commit ids; the working branches are gone because `main` holds all of it |
 | 2026-12-22 | On Kyle's word: `main` and the tag `v3.3-bitcoin` pushed |
+| 2026-12-22 | Permanent clone at `~/developer/project/argus`; installed to `~/Applications` and a full first run tested from there |
