@@ -1,0 +1,17 @@
+[project]
+name = "argus"
+version = "4.0.0a1"
+description = "A local pokedex of trading strategies"
+requires-python = ">=3.14"
+license = "MIT"
+dependencies = ["numpy", "pandas", "yfinance"]
+
+[project.scripts]
+argus = "argus.cli:main"
+
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
+
+[tool.uv]
+python-preference = "only-system"
