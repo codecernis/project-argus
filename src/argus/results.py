@@ -75,6 +75,7 @@ def test_asset(ticker: str, only: str | None, folder: Path, ran: str) -> dict[st
     asset, saved = ASSETS[ticker], prices.latest()
     df = prices.adjust(saved.load(ticker))
     if len(df) <= 2 * asset.days + 2:
+        (home() / f"results/{ticker}.json").unlink(missing_ok=True)      # made from prices that are no longer used
         return {"prices": f"needs more than two years of prices, and has {len(df)} days"}
     strategies, _ = find(folder)
     old = previous(ticker, saved.fingerprint) if only else None

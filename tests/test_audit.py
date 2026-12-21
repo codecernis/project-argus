@@ -10,7 +10,7 @@ from argus.assets import ASSETS
 from argus.strategy import Strategy
 from tests.helpers import Home, raw
 from tests.test_results import NOW, Engine, feed
-from tests.test_strategy import GOOD, Folder
+from tests.test_strategy import GOOD, REAL, Folder
 
 
 def peek(rule):
@@ -33,6 +33,15 @@ class QuietLeaks(unittest.TestCase):
         for seed in range(4):
             df = prices.adjust(raw(1100, seed=seed))
             for name, rule in rules.items():
+                with self.subTest(name, seed=seed):
+                    self.assertIsNotNone(lookahead.leak(df, peek(rule), ASSETS["SPY"]))
+
+    def test_a_peek_that_rarely_matters_is_still_caught(self):
+        real = {s.id: s for s in strategy.find(REAL)[0]}
+        for seed in range(6):
+            df = prices.adjust(raw(1100, seed=seed))
+            for name, setting in (("buy_the_dip", 35), ("breakout", (20, 10))):
+                rule = lambda p: (real[name].position(p, setting) > 0) & (p.Close.shift(-1) > p.Close)
                 with self.subTest(name, seed=seed):
                     self.assertIsNotNone(lookahead.leak(df, peek(rule), ASSETS["SPY"]))
 
@@ -73,6 +82,20 @@ class Dividends(unittest.TestCase):
                 self.assertIn("dividend", prices.problems(self.paid(amount), None)[0])
         self.assertEqual(prices.problems(self.paid(1.0), None), [])
 
+    def test_a_dividend_may_move_a_few_days_but_not_change_size(self):
+        old, new = self.paid(1.0), self.paid(0.0)
+        new.iloc[101, new.columns.get_loc("Dividends")] = 1.0
+        self.assertEqual(prices.problems(new, old), [])
+        self.assertIn("dividend", prices.problems(self.paid(10.0), old)[0])
+
+    def test_a_split_must_rescale_dividends_too(self):
+        old, new = self.paid(1.0), self.paid(1.0)
+        new.iloc[:-1, :4] /= 4
+        new.iloc[-1, new.columns.get_loc("Splits")] = 4.0
+        self.assertIn("dividend", prices.problems(new, old)[0])
+        new["Dividends"] /= 4
+        self.assertEqual(prices.problems(new, old), [])
+
     def test_a_dividend_that_vanished(self):
         self.assertIn("dividend", prices.problems(self.paid(0.0), self.paid(1.0))[0])
 
@@ -90,6 +113,16 @@ class Saving(Home):
         report = prices.refresh(changed(1.02), NOW)
         self.assertNotIn("SPY", report.problems)
         self.assertIn("4 old closing prices", report.corrected["SPY"])
+
+    def test_a_wrong_latest_price_can_be_corrected(self):
+        def day(count, factor):
+            def download(ticker):
+                df = feed(only=("SPY",))(ticker).iloc[:count].copy()
+                df.iloc[1000, :4] *= factor
+                return df
+            return download
+        prices.refresh(day(1001, 1.3), NOW)
+        self.assertEqual(prices.refresh(day(1002, 1.0), NOW).problems.get("SPY"), None)
 
     def test_two_refreshes_at_once(self):
         errors = []
@@ -163,3 +196,13 @@ class Stale(Engine):
         self.assertIn("two years", report.failed["SPY"]["prices"])
         self.assertEqual([a["ticker"] for a in self.read("index")["assets"]], ["BTC-USD"])
 
+    def test_history_cut_short_takes_its_old_results_away(self):
+        prices.refresh(feed(), NOW)
+        self.run_all()
+        def short(ticker):
+            return feed()(ticker).iloc[:400] if ticker == "SPY" else feed()(ticker)
+        prices.refresh(short, NOW, accept=["SPY"])
+        self.run_all()
+        index = self.read("index")
+        self.assertEqual([a["ticker"] for a in index["assets"]], ["BTC-USD"])
+        self.assertEqual(index["fingerprint"], prices.latest().fingerprint)

@@ -23,6 +23,7 @@ COLUMNS = PRICES + ["Volume", "Dividends", "Splits"]
 NEW_YORK = ZoneInfo("America/New_York")
 SETTLED = time(17, 0)       # an hour after New York closes
 KEEP = 10
+SETTLING = 5              # the newest days, which Yahoo may still correct
 OFFLINE = "couldn't download anything from Yahoo; is the network on?"
 
 
@@ -87,14 +88,30 @@ def changes(new: pd.DataFrame, old: pd.DataFrame) -> pd.Series:
     return moved[moved > 0.005]
 
 
+def lost_dividend(new: pd.DataFrame, old: pd.DataFrame) -> str | None:
+    """Every settled dividend should still be there: within a few days, and the same size once splits are allowed for."""
+    paid = new.Dividends[new.Dividends > 0]
+    shrink = rescaling(new).reindex(old.index).ffill() / rescaling(old)
+    for day, amount in old.Dividends.iloc[:-SETTLING].items():
+        if amount > 0:
+            near = paid[abs(paid.index - day) <= pd.Timedelta(days=7)]
+            wanted = amount / shrink[day]
+            if near.empty:
+                return f"the dividend on {day.date()} has vanished"
+            if (near - wanted).abs().min() > 0.05 * wanted + 0.005:
+                return f"the dividend on {day.date()} has changed size"
+    return None
+
+
 def suspicious(new: pd.DataFrame, old: pd.DataFrame) -> list[str]:
     """Differences from the last good copy that Yahoo shouldn't make without a reason."""
     if len(new) < len(old):
         return [f"fewer days than last time ({len(new)}, was {len(old)})"]
-    gone = old.index[old.Dividends > 0].difference(new.index[new.Dividends > 0])
-    if len(gone):
-        return [f"the dividend on {gone[0].date()} has vanished"]
-    moved = changes(new, old)
+    lost = lost_dividend(new, old)
+    if lost:
+        return [lost]
+    # The newest few days are still settling. A wrong one must be free to come right again.
+    moved = changes(new, old.iloc[:-SETTLING])
     if len(moved) > 5 or (moved > 0.2).any():
         split = new.Splits[new.Splits > 0].to_dict() != old.Splits[old.Splits > 0].to_dict()
         why = "and they don't fit the new split" if split else "with no split to explain it"

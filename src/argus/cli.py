@@ -4,6 +4,7 @@ import os
 import re
 import signal
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from argus import lookahead, prices, results
@@ -64,32 +65,41 @@ def run(args, folder, download, workers) -> int:
     return 0
 
 
+def check_asset(ticker: str, folder: Path) -> tuple[list[str], int]:
+    """What to say about every strategy on one asset, and how many failed."""
+    saved, said, bad = prices.latest(), [], 0
+    if ticker not in saved.through:
+        return [f"FAIL {ticker} has no prices, so nothing was checked on it"], 1
+    df = prices.adjust(saved.load(ticker))
+    if lookahead.leak(df, lookahead.Planted(), ASSETS[ticker]) is None:
+        said, bad = [f"FAIL the check itself missed a planted leak on {ticker}"], 1
+    for s in find(folder)[0]:
+        try:
+            found = lookahead.leak(df, s, ASSETS[ticker])
+            said.append(f"FAIL {s.id} on {ticker} sees the future: {found}" if found else f"ok   {s.id} on {ticker}")
+        except (Exception, SystemExit) as error:
+            found = "crashed"
+            said.append(f"FAIL {s.id} on {ticker}: it crashed. {type(error).__name__}: {error}")
+        bad += bool(found)
+    return said, bad
+
+
 def check(args, folder, download, workers) -> int:
-    saved = prices.latest()
-    if saved is None:
+    if prices.latest() is None:
         raise results.CannotRun("There are no prices yet. Run argus refresh first.")
-    strategies, broken = find(folder)
+    broken = find(folder)[1]
     for name, problem in broken.items():
         say(f"FAIL {name}: {problem}")
-    bad = len(broken)
-    for ticker in ("SPY", "SLV", "BTC-USD"):
-        if ticker not in saved.through:
-            say(f"FAIL {ticker} has no prices, so nothing was checked on it")
-            bad += 1
-            continue
-        df = prices.adjust(saved.load(ticker))
-        if lookahead.leak(df, lookahead.Planted(), ASSETS[ticker]) is None:
-            say(f"FAIL the check itself missed a planted leak on {ticker}")
-            bad += 1
-        for s in strategies:
-            try:
-                found = lookahead.leak(df, s, ASSETS[ticker])
-            except Exception as error:
-                found = f"it crashed. {type(error).__name__}: {error}"
-                say(f"FAIL {s.id} on {ticker}: {found}")
-            else:
-                say(f"FAIL {s.id} on {ticker} sees the future: {found}" if found else f"ok   {s.id} on {ticker}")
-            bad += bool(found)
+    bad, tickers = len(broken), ("SPY", "SLV", "BTC-USD")
+    if workers == 1:
+        done = [check_asset(t, folder) for t in tickers]
+    else:
+        with ProcessPoolExecutor(len(tickers)) as pool:
+            done = list(pool.map(check_asset, tickers, [folder] * len(tickers)))
+    for said, failed in done:
+        bad += failed
+        for line in said:
+            say(line)
     say("All checks passed, and the planted leak was caught." if not bad else f"{bad} failed.")
     return 1 if bad else 0
 
@@ -118,7 +128,7 @@ def main(argv=None, folder: Path = FOLDER, download=prices.yahoo, workers=None) 
     p.add_argument("--strategy", metavar="ID")
     p.add_argument("--asset", metavar="ID")
     p.set_defaults(go=run)
-    commands.add_parser("check", help="prove no strategy can see the future").set_defaults(go=check)
+    commands.add_parser("check", help="check that no strategy sees the future").set_defaults(go=check)
     p = commands.add_parser("new", help="write a starter strategy file")
     p.add_argument("name")
     p.set_defaults(go=new)

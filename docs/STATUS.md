@@ -31,3 +31,4 @@ Argus is being rebuilt as a local pokedex of trading strategies: [design](superp
 | 2026-12-21 | Yahoo data trial, throwaway prototype, and this design |
 | 2026-12-21 | Design approved. Engine planned and built on `feat/engine` |
 | 2026-12-21 | Strategies, luck check and app built, on Kyle's word to run through without stopping |
+| 2026-12-22 | Three agents checked the outcome: the numbers matched an independent rebuild, and 17 faults were found and fixed over two rounds ([CHECKS.md](../CHECKS.md)) |

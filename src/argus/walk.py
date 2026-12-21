@@ -18,10 +18,15 @@ def walk_forward(prices: pd.DataFrame, strategy, asset) -> pd.DataFrame:
 
 def block(prices: pd.DataFrame, strategy, asset, start: int) -> pd.DataFrame:
     """Learn at the close of day `start`, then decide for that day and the rest of its three months."""
+    first, model = learn(prices, strategy, asset, start)
+    return checked(strategy.decide(prices.iloc[first:start + asset.days // 4], model).iloc[start - first:])
+
+
+def learn(prices: pd.DataFrame, strategy, asset, start: int) -> tuple[int, object]:
+    """The first row the strategy may see, and what it learned by the close of day `start`."""
     train = 2 * asset.days
-    first, end = max(0, start - train - WARM_UP + 1), start + asset.days // 4
-    model = strategy.fit(prices.iloc[first:start + 1], train, asset)
-    return checked(strategy.decide(prices.iloc[first:end], model).iloc[start - first:])
+    first = max(0, start - train - WARM_UP + 1)
+    return first, strategy.fit(prices.iloc[first:start + 1], train, asset)
 
 
 def checked(decided: pd.DataFrame) -> pd.DataFrame:

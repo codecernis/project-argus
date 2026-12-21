@@ -1,9 +1,12 @@
-"""Can a strategy see the future? Scramble every price after a day; no decision up to that day may move."""
+"""Can a strategy see the future? Two tests, over the last four years.
+
+Every day: hide everything after it. The decision for that day must stay the same.
+One day a quarter: scramble everything after it. This catches a strategy that copes quietly when tomorrow is missing."""
 import numpy as np
 import pandas as pd
 
 from argus.strategy import Strategy
-from argus.walk import block
+from argus.walk import block, learn
 
 
 class Planted(Strategy):
@@ -33,8 +36,18 @@ def scramble(prices: pd.DataFrame, after: int, seed: int, push: float) -> pd.Dat
     return out
 
 
+def hidden(prices: pd.DataFrame, strategy: Strategy, asset, start: int, whole: pd.DataFrame) -> pd.Timestamp | None:
+    """Decide each day of a block again with nothing after it to look at."""
+    first, model = learn(prices, strategy, asset, start)
+    for n, day in enumerate(whole.index):
+        alone = strategy.decide(prices.iloc[first:start + n + 1], model).iloc[-1]
+        if (alone[whole.columns] != whole.iloc[n]).any():
+            return day
+    return None
+
+
 def leak(prices: pd.DataFrame, strategy: Strategy, asset) -> str | None:
-    """The first day a decision moved, or None. Uses the last four years, to stay quick."""
+    """The first day a decision moved, or None."""
     prices = prices.iloc[-4 * asset.days:]
     train, step = 2 * asset.days, asset.days // 4
     # One day in every block, at its start, a third in, or two thirds in, with the future sent up and then down.
@@ -44,7 +57,11 @@ def leak(prices: pd.DataFrame, strategy: Strategy, asset) -> str | None:
         cut = start + (end - start) * (n % 3) // 3
         day = prices.index[cut]
         # Earlier blocks end before the cut, so they are never handed anything after it.
-        honest = block(prices, strategy, asset, start).loc[:day]
+        whole = block(prices, strategy, asset, start)
+        blind = hidden(prices, strategy, asset, start, whole)
+        if blind is not None:
+            return f"its decision for {blind.date()} changed when only later prices were hidden"
+        honest = whole.loc[:day]
         for push in (20, 1 / 20):
             again = block(scramble(prices.iloc[:end], cut, n, push), strategy, asset, start).loc[:day]
             moved = (again != honest).any(axis=1)

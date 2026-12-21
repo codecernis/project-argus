@@ -24,13 +24,13 @@ It used to be a Bitcoin bot with a Random Forest and big dreams. That's now entr
 | 006 | Steady risk | Hold less when prices get wild | 6 of 11 |
 | 007 | Argus forest | 200 decision trees vote on it | 2 of 11 |
 
-<sub>*On return for risk, not on money made, on prices up to 18 December 2026.</sub>
+<sub>*On return for risk, not on money made, on prices up to 18 December 2026 (Bitcoin to the 20th).</sub>
 
-Before you quit your job: I also ran each one's trades at 1,000 random times. Out of 66 results, 4 beat 95% of the random versions. Luck alone would give you about 3.
+Before you quit your job: I also slid each one's trades to 1,000 other dates and ran them again. Out of 66 results, 4 beat 95% of the shuffled versions. Luck alone would give you about 3.
 
 ## Why You Can (Mostly) Trust It
 
-- **It can't see the future.** Each strategy learns from the past two years, trades the next three months, then rolls on. `argus check` rewrites the future and makes sure no decision changes. It also plants a cheat, to prove the check works.
+- **It can't see the future.** Each strategy learns from the past two years, trades the next three months, then rolls on. `argus check` hides the future, then rewrites it, and makes sure no decision changes. It also plants a cheat, to prove the check works.
 - **It decides at the close and trades at the next open,** because you can't buy at a price you've only just seen.
 - **It pays costs and collects dividends.**
 - **It refuses bad data.** Missing prices, impossible prices, history that quietly changed. It keeps the last good copy and tells you.
@@ -68,7 +68,7 @@ That writes one file in `strategies/`. Edit it, run `uv run argus check`, then p
 | --- | --- |
 | `uv run argus refresh` | Downloads, checks and saves prices |
 | `uv run argus run` | Tests every strategy on every asset |
-| `uv run argus check` | Proves no strategy can see the future |
+| `uv run argus check` | Checks that no strategy sees the future |
 | `scripts/test` | Runs the Python and Swift tests |
 | `scripts/build-app` | Builds the app into `dist/` |
 

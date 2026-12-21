@@ -10,7 +10,7 @@ A throwaway prototype (forest, three simple rules, a SwiftUI window) was built o
 
 ## What it does
 
-1. **Keeps prices current.** Opening the app refreshes prices, at most once a day, then re-runs the tests. Yesterday's results stay on screen until the new ones are ready.
+1. **Keeps prices current.** Opening the app refreshes prices, at most once a day (the day turns at midnight UTC, 8am in Kuala Lumpur, when New York and Bitcoin have both closed), then re-runs the tests. Yesterday's results stay on screen until the new ones are ready.
 2. **Shows the catalogue.** A grid of every strategy: number, type, one-line description, and results for the chosen asset. Sort by return for risk, money made or worst drop. Tick up to four and compare them.
 3. **Compares.** The prototype's screen: filters, combined chart, one strategy in depth, up to four quarters, replay. With fewer than four ticked, the empty quarters offer "Add a strategy".
 4. **Takes new strategies.** Adding one means adding one Python file. It then appears in the app after the next run, with no other file changed.
@@ -58,12 +58,12 @@ A Python package, `argus`, with versions locked by `uv`. Commands:
 - Download the full history every time, because a split changes old prices.
 - Use closed days only. Funds: up to the last finished New York session. Bitcoin: up to the last finished UTC day.
 - Keep plain prices and dividends, and adjust for dividends ourselves. Yahoo's adjusted closes change by about a millionth between identical requests.
-- Reject a download with duplicate days, missing or non-positive prices, a high below the open or close, a low above them, fewer days than last time, a date gap of over 7 days, or more than 5 old closes changed by over 0.5% with no split to explain it. The last good copy stays in use, and the app names the asset and the date it is stuck at. One bad asset doesn't block the others.
+- Reject a download with duplicate days, missing or non-positive prices, a high below the open or close, a low above them, fewer days than last time, a date gap of over 7 days, a missing, negative or absurd dividend, a dividend that has vanished, or old closes that changed without a split to explain it (more than 5 by over 0.5%, or any by over 20%). The newest 5 days are exempt, so a wrong latest price can be put right. The last good copy stays in use, and the app names the asset and the date it is stuck at. One bad asset doesn't block the others.
 - Yahoo does correct old prices sometimes. Smaller changes are accepted and logged. `argus refresh --accept ASSET` takes a rejected one after Kyle has looked.
 - Each accepted set is a dated copy with a fingerprint. Keep the latest 10.
 
 **The test.** For every strategy on every asset:
-- Pick settings (or train) on the past two years, trade the next three months, roll forward. Up to 300 earlier days are also passed in when they exist, only to warm up the averages. Setting choice is by return for risk after costs.
+- Pick settings (or train) on the past two years, trade the next three months, roll forward. Up to 300 earlier days are also passed in when they exist, only to warm up the averages. Setting choice is by return for risk after costs. A setting that never traded in those two years scores zero, so it beats any that lost money.
 - Fitting is handed only rows up to that day. Deciding on day N may use only rows up to N.
 - Decide at the close, trade at the next open. Position is 0 to 1. Changes under 5 points are skipped, except going to zero.
 - Cash earns nothing. The app says so.
@@ -92,8 +92,8 @@ A strategy that learns, like the forest, supplies its own training step instead 
 | 001 | Buy and hold | Always in. Also the dashed line everywhere | none |
 | 002 | Moving average cross | In while the short average is above the long | 10/50, 20/100, 50/200 days |
 | 003 | Momentum | In while the price is above its price N days ago | 21, 63, 126, 252 |
-| 004 | Breakout | In at a new N-day high, out at a new M-day low | 20/10, 55/20, 100/50 |
-| 005 | Buy the dip | In when RSI falls below N, out above 55 | 25, 30, 35 |
+| 004 | Breakout | In when it closes above every close of the N days before, out when it closes below every close of the M days before | 20/10, 55/20, 100/50 |
+| 005 | Buy the dip | In when 14-day RSI falls below N, out above 55 | 25, 30, 35 |
 | 006 | Steady risk | Holds less when prices get wild: target / 20-day volatility, at most 1 | 10%, 15%, 20% a year |
 | 007 | Argus forest | In when the forest's odds of a win beat the training average | trains itself |
 
