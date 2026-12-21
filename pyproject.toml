@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [project.scripts]
-argus = "argus.cli:main"
+argus = "argus.cli:entry"
 
 [build-system]
 requires = ["uv_build"]

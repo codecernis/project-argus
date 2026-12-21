@@ -1,22 +1,25 @@
 # Proof
 
-Step 1 of 3, the engine. Checked on 2026-12-21.
+All three steps. Checked on 2026-12-21 on Kyle's Mac.
 
-| Claim | Evidence |
+| Done means | Evidence |
 |---|---|
-| The tests pass | `uv run python -m unittest`: 67 tests, OK, about 5 s |
-| Identical prices give identical results | `argus run` twice on real prices: all 12 files identical apart from the run time |
-| No strategy sees the future | `argus check` passes both on SPY, SLV and Bitcoin, and catches the planted leak. The tests also catch a quieter leak on 8 price histories |
-| Holding matches last open / first open | On made-up prices, `test_holding_matches_the_opens`. The prototype did it on all 11 real assets, and the engine's holding matches the prototype's to 0.002% |
-| Matches the prototype | Every balance of moving average cross and holding, on all 11 assets, within 0.002% |
-| Bad downloads are refused | One test per kind, in `tests/test_prices.py` |
-| Today's unfinished day is left out | A real refresh at 10:33 New York time on Monday 21 December saved funds up to Friday the 18th |
-| No network keeps the last good prices | Yahoo blocked: exit 1, one plain message, results still run |
-| Fast enough | Real refresh 4 s, run 3 s, check 2 s, with two strategies |
+| Same prices, same results | `argus run` twice on real prices: result files identical apart from the run time (step 1, two strategies); `test_same_prices_same_bytes`; the forest is seeded, `test_same_seed_same_answer` |
+| No strategy sees the future | `argus check`: all seven pass on SPY, SLV and Bitcoin, and the planted leak is caught. Tests catch a quieter leak on 8 price histories |
+| Holding matches last open / first open | `test_holding_matches_the_opens`, and the prototype's separate sum on all 11 real assets |
+| Each bad download is refused | One test per kind in `tests/test_prices.py`; the last good copy is still used |
+| A strategy is one new file | `argus new`, then a refresh in the app: it appeared as No. 008, and `git status` showed only that file |
+| Refresh and run under 2 minutes | 4 s and 31 s |
+| The app's sums match the engine's | `Argus --check`: 77 results, largest difference 0.000006 |
+| No network | The app opens on the last results and says so. On a first run with no network, it says there are no saved prices yet |
+| Quitting mid-run | No engine process left, `test_stopping_a_run_leaves_nothing_behind` and in the app |
+| Other failures | Engine missing, damaged results file, broken strategy file: each tried in the app, each gives one plain sentence |
+| Screens looked at | 1280x860, 1000x760 and 1000x1300: catalogue, compare with 4, 2, 1 and 0 strategies, replay, one year |
 
-## Not shown yet
+## Not shown
 
-- Whether Yahoo's prices are right. They haven't been compared with a second source.
+- Clicks, hovering and the menus by hand. The screens were set up in code.
+- Whether Yahoo's prices are right. No second source yet, and choosing one needs Kyle.
 - Whether the trading costs are realistic. They're guesses.
-- The forest's running time, the luck check and the app. Those are steps 2 and 3.
-- [ ] Kyle: look over step 1.
+- [ ] Kyle: a week of opening it.
+- [ ] Kyle: choose a second price source for a one-off comparison.

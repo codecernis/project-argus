@@ -22,3 +22,6 @@ Settings change only through Claude, at Kyle's request. Each change gets a row h
 | 2026-12-21 | Breakout uses closing prices, not the day's high and low | One rule for every strategy: decide at the close |
 | 2026-12-21 | The look-ahead check re-runs only the block being tested | Earlier blocks are never handed later prices, and the forest was too slow otherwise |
 | 2026-12-21 | Kyle: run steps 2 and 3 without stopping, then have agents confirm | His words, during step 2. Merging and pushing still need a yes |
+| 2026-12-21 | The catalogue always shows the whole period | Otherwise it kept half-replayed numbers after a visit to Compare |
+| 2026-12-21 | The app isn't installed to ~/Applications yet | It runs the engine from the repo's folder, and this clone sits in a temporary session folder |
+| 2026-12-21 | No notarising and no updater | It runs on Kyle's Mac only |

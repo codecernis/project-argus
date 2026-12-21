@@ -1,45 +1,88 @@
-# Project Argus: Quantitative Market Analysis Pipeline
+# Project Argus
 
-### Project Overview
+A Mac app that collects trading strategies like Pokémon, runs each one through up to 32 years of history, and shows you how badly it would have gone. No live trading. No advice. Mostly humility.
 
-Project Argus is a containerised, machine-learning-driven backtesting engine that watches Bitcoin like a hawk with trust issues. Built on a Walk-Forward Optimization (WFO) framework, it was created for educational purposes and personal research, because nothing says "fun weekend/CNY project" like teaching a computer to lose money more efficiently than you would yourself.
+![Four strategies compared on SPY, with just holding as the dashed line](docs/compare.png)
 
-### Core Philosophy
+## What Is This
 
-Argus exists to solve the "Regime Change" problem. The cruel truth is that your beautifully-tuned 2017 model has no idea that the 2026 market is a completely different animal that eats 2017 models for breakfast. Argus combats this with a rolling training window, ensuring the model is perpetually catching up to current market chaos rather than confidently applying yesterday's wisdom to tomorrow's losses. Is it better to buy and hold instead of using Argus? Spoiler alert, yes.
+Everyone on the internet has a trading strategy. Argus is where I put them to find out which ones work. Each strategy gets a number, a type, a plain description and the same unforgiving test. Tick up to four, press Space, and watch them live through 2008 together.
 
-### The Technology Stack
+It used to be a Bitcoin bot with a Random Forest and big dreams. That's now entry No. 007. It does not win.
 
-* **Language:** Python 3.11
-* **Machine Learning:** Scikit-Learn (Random Forest Classifier, because if one bad decision tree is wrong, surely a whole forest of them will average out to something useful)
-* **Technical Analysis:** `pandas-ta-classic` (RSI, EMA, Bollinger Bands, MACD, ATR a.k.a the full alphabet soup)
-* **Infrastructure:** Docker & Docker Compose (so it fails consistently across all machines)
-* **Data Source:** Yahoo Finance API (`yfinance`) (free, reliable, and appropriately humbling)
+![The catalogue of seven strategies](docs/strategies.png)
 
-### System Architecture and Logic
+## The Collection
 
-1. Feature Engineering: Beyond staring at price charts and crying, Argus uses the Average True Range (ATR) to formally quantify market "chaos" and the MACD Histogram to gauge momentum. This allows the model to distinguish between a healthy trend and a violent fake-out — something human traders have been failing to do since 1637.
-2. Walk-Forward Optimization: The system employs a 365-day rolling training window with a 30-day step size, essentially firing and rehiring its own brain every month. This prevents data leakage and ensures the model isn't still fighting the last war when the next one starts.
-3. Risk-First Backtesting: The backtester dutifully accounts for 0.1% exchange fees and 0.2% round-trip slippage, because ignoring friction costs is how you go from "incredible backtest" to "deeply confusing live results." It then calculates institutional-grade metrics like the Sharpe Ratio and Maximum Drawdown to deliver a dose of realism directly to your optimism.
+| No. | Strategy | The idea | Beat just holding* |
+| --- | --- | --- | --- |
+| 001 | Buy and hold | Do nothing, forever | It *is* just holding |
+| 002 | Moving average cross | Hold while the short average is above the long one | 6 of 11 assets |
+| 003 | Momentum | What went up keeps going up, until it doesn't | 3 of 11 |
+| 004 | Breakout | Buy new highs, sell new lows | 3 of 11 |
+| 005 | Buy the dip | Wait for a crash. Buy it. Regret it | 0 of 11 |
+| 006 | Steady risk | Hold less when prices get wild | 6 of 11 |
+| 007 | Argus forest | 200 decision trees vote on it | 2 of 11 |
 
-### Historical Performance (Simulation)
+<sub>*On return for risk, not on money made, on prices up to 18 December 2026.</sub>
 
-In a decade-long simulation on BTC-USD, two strategies went head-to-head:
+Before you quit your job: I also ran each one's trades at 1,000 random times. Out of 66 results, 4 beat 95% of the random versions. Luck alone would give you about 3.
 
-* **Buy & Hold Strategy:** Achieved significantly higher absolute returns, but only if you were emotionally prepared to watch your portfolio crater 83% at some point and somehow not sell everything in a blind panic at 3am. Most people are not.
-* **Argus Strategy:** Delivered a respectable ~1,000% return while keeping the maximum drawdown to a comparatively civilised 60%. You still lost more than half your money on paper at the worst point, but in crypto terms, that practically counts as stability.
+## Why You Can (Mostly) Trust It
 
-The result is a lower Sharpe Ratio than a simple hold strategy, but a significantly smoother equity curve that is much easier on the human nervous system.
+- **It can't see the future.** Each strategy learns from the past two years, trades the next three months, then rolls on. `argus check` rewrites the future and makes sure no decision changes. It also plants a cheat, to prove the check works.
+- **It decides at the close and trades at the next open,** because you can't buy at a price you've only just seen.
+- **It pays costs and collects dividends.**
+- **It refuses bad data.** Missing prices, impossible prices, history that quietly changed. It keeps the last good copy and tells you.
+- **It keeps the losers.** Hiding them is how backtests lie.
 
-### Installation and Usage
+What it doesn't do: earn interest on cash, know your real trading costs (they're guesses), or check Yahoo's prices against anyone else's.
 
-To run the simulation in a fully isolated environment (so it can't touch anything important), make sure Docker is installed and run:
+## The Assets
+
+SPY, QQQ, IWM, EFA, EEM, TLT, GLD, SLV, USO, DBC and Bitcoin. One price a day, from Yahoo.
+
+These are the big names, and I picked them today, knowing they survived. That flatters every result here.
+
+## Build It
+
+You need an Apple silicon Mac on macOS 15 or newer, Python 3.14, [uv](https://docs.astral.sh/uv/) and Apple's Command Line Tools. Not Xcode. Nobody should need Xcode.
 
 ```bash
-docker compose up --build
-
+scripts/build-app --install
 ```
 
-### Disclaimer
+The app runs the Python engine from this folder, so if you move the folder, build it again. The first launch downloads every price and tests every strategy, which takes about a minute. After that it catches up once a day by itself.
 
-This project is strictly for research and entertainment purposes. It is emphatically not financial advice. If you choose to deploy a live trading bot based on these scripts, please be aware that past performance is not indicative of future results — particularly in an asset class that has, on multiple occasions, moved 20% in a single afternoon because someone famous posted a meme.
+## Add Your Own
+
+```bash
+uv run argus new "My Genius Idea"
+```
+
+That writes one file in `strategies/`. Edit it, run `uv run argus check`, then press **Refresh now** in the app. There's nothing else to change.
+
+## Working On It
+
+| Command | Does |
+| --- | --- |
+| `uv run argus refresh` | Downloads, checks and saves prices |
+| `uv run argus run` | Tests every strategy on every asset |
+| `uv run argus check` | Proves no strategy can see the future |
+| `scripts/test` | Runs the Python and Swift tests |
+| `scripts/build-app` | Builds the app into `dist/` |
+
+- `src/argus/` is the engine (Python). `app/` is the window (SwiftUI). They only talk through files in `~/Library/Application Support/Argus/`.
+- [Design](docs/superpowers/specs/2026-12-21-argus-strategy-pokedex-design.md) · [Status](docs/STATUS.md) · [Proof](PROOF.md) · [Decisions](DECISIONS.md) · [Checks](CHECKS.md)
+
+## Why "Argus"
+
+I name my projects after Greek mythology. Argus was a giant with a hundred eyes who never fully slept, which is also a fair description of people who trade Bitcoin. When he died, his eyes ended up on the peacock's tail. Here, each strategy is an eye. Ninety-three to go.
+
+## Disclaimer
+
+This is for research and entertainment. It is emphatically not financial advice, and past performance is not a promise of anything, especially here.
+
+## Licence
+
+[MIT](LICENSE)

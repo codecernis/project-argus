@@ -6,14 +6,14 @@ Read this first.
 
 Argus is being rebuilt as a local pokedex of trading strategies: [design](superpowers/specs/2026-12-21-argus-strategy-pokedex-design.md), [proof](../PROOF.md), [decisions](../DECISIONS.md).
 
-**Step 1 of 3, the engine, is built** on the unmerged, unpushed branch `feat/engine`. `argus refresh`, `run`, `check` and `new` work on all 11 assets with two strategies. Run them with `uv run argus ...`.
+**All three steps are built:** the engine, seven strategies with a luck check, and the Mac app. They're on unmerged, unpushed branches, each on top of the last: `feat/engine`, `feat/strategies`, `feat/app` (which has everything). Build with `scripts/build-app`, test with `scripts/test`.
 
 `main` is still the old Bitcoin backtester, also tagged `v3.3-bitcoin`.
 
 ## Open
 
-- Kyle: look over step 1, then say go for step 2 (the other five strategies and the luck check).
-- Step 3 is the app. The README still describes the old Argus until then.
+- Kyle: say where the repo should live. This clone is in a temporary Claude session folder, and the app runs its engine from wherever the repo is.
+- Kyle: merge, push, a second price source, and a week of use.
 - The prototype (engine, app, `FINDINGS.md`) is throwaway and is not in this repo. It sits beside this clone, in the Claude session's folder.
 - Trading costs are guesses, and prices haven't been compared with a second source.
 
@@ -30,3 +30,4 @@ Argus is being rebuilt as a local pokedex of trading strategies: [design](superp
 | 2026-02-26 | v3.3, the Bitcoin backtester |
 | 2026-12-21 | Yahoo data trial, throwaway prototype, and this design |
 | 2026-12-21 | Design approved. Engine planned and built on `feat/engine` |
+| 2026-12-21 | Strategies, luck check and app built, on Kyle's word to run through without stopping |

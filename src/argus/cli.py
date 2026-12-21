@@ -1,6 +1,8 @@
 """argus refresh, run, check and new."""
 import argparse
+import os
 import re
+import signal
 import sys
 from pathlib import Path
 
@@ -124,3 +126,11 @@ def main(argv=None, folder: Path = FOLDER, download=prices.yahoo, workers=None) 
     except results.CannotRun as error:
         print(error, file=sys.stderr)
         return 1
+
+
+def entry() -> int:
+    """The `argus` command. Stopping it stops its workers too; result files are swapped in whole, so none is left half written."""
+    if not sys.stdin.isatty():
+        os.setpgrp()
+        signal.signal(signal.SIGTERM, lambda *_: os.killpg(0, signal.SIGKILL))
+    return main()
