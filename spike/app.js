@@ -40,8 +40,8 @@ function splitter(first, changed, ask) {
     cash.textContent = `${left}%`;
     const p = plan(), o = E.outlook(p, ask);
     const facts = [[`Reached ${usd(ask.amount)}`, often(o.reach)], o.short != null && ['When it didn’t, typically', `${usd(o.short)} short`], ['Least it ended with', usd(o.least)], ['Typical worst fall', pct(-o.typical)]].filter(Boolean);
-    const from = ask.days == null ? 'From every month since 1963, left alone. Starts close together share most of the same years, so this is rough. Risk and worst fall are over 10 years.' : `From the ${usd(ask.money)} you have now, over the ${months(ask.days)} left, tried from every month since 1963. Rough. Risk and worst fall are over 10 years.`;
-    sum.replaceChildren($('div', { className: 'facts' }, $('div', {}, $('b', { textContent: 'This split: ' }), tag(o.risk)), facts.map(([n, v]) => $('div', {}, $('div', { className: 'dim', textContent: n }), $('b', { textContent: v })))), $('div', { className: 'dim small', textContent: from + (many === 3 ? ' That’s three strategies, the most you can hold.' : '') }));
+    const from = ask.days == null ? 'From every month since 1963, left alone. Rough, because the starts share many of the same years. Risk and worst fall are over 10 years.' : `From the ${usd(ask.money)} you have now, over the ${months(ask.days)} left, tried from every month since 1963. Rough. Risk and worst fall are over 10 years.`;
+    sum.replaceChildren($('div', { className: 'facts' }, $('div', {}, $('div', { className: 'dim', textContent: 'This split' }), tag(o.risk)), facts.map(([n, v]) => $('div', {}, $('div', { className: 'dim', textContent: n }), $('b', { textContent: v })))), $('div', { className: 'dim small', textContent: from + (many === 3 ? ' That’s three strategies, the most you can hold.' : '') }));
     changed?.(p);
   };
   for (const k of E.RULES) {
@@ -160,7 +160,7 @@ function play(r, plan0) {
     other.hidden = end || (!paused() && (!!timer || r.day === r.start));
     speed.hidden = space.hidden = paused() || end || still.matches;
     const held = E.RULES.filter(k => r.plan0[k] > 0 || r.changes.some(c => c.plan[k] > 0));
-    lanes.replaceChildren(...[...held, r.pots.cash > 1 && 'cash'].filter(Boolean).map(k => $('div', { className: 'lane' }, $('div', {}, $('b', { textContent: k === 'cash' ? 'Cash' : INFO[k][0] }), (r.pots[k] > 1 ? [usd(r.pots[k]), pct(r.pots[k] / v), doing(k)] : ['Not held now']).map(t => $('span', { textContent: t }))), k !== 'cash' && bar(k))), $('div', { className: 'dim small', textContent: 'Dark: shares. Light: bonds. Empty: waiting in cash.' }));
+    lanes.replaceChildren(...[...held, r.pots.cash > 1 && 'cash'].filter(Boolean).map(k => $('div', { className: 'lane' }, $('div', {}, $('b', { textContent: k === 'cash' ? 'Cash' : INFO[k][0] }), (r.pots[k] > 1 ? [usd(r.pots[k]), pct(r.pots[k] / v), doing(k)] : ['Not held now']).map(t => $('span', { textContent: t }))), k !== 'cash' && bar(k))), $('div', { className: 'key' }, [['inshares', 'In shares'], ['inbonds', 'In bonds'], ['incash', 'Waiting in cash']].map(([c, n]) => $('span', { className: `k ${c}` }, n))));
   }
   // Space is Play and Stop only. It never answers a pause.
   document.onkeydown = e => {
