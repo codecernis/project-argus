@@ -132,3 +132,18 @@ test('a strategy is only judged while it was held', () => {
   const h = E.begin(r.start, { hold: 1 }, 0.2, cafe); while (E.advance(h) !== 'end');
   near(E.hurt(h, 'hold').fall, E.worst(h.path), 1e-9, 'whole run');
 });
+test('stat sheet', () => {
+  const s = E.sheet({ hold: 1 }), row = id => s.find(x => x.id === id);
+  assert.deepStrictEqual(s.map(x => [x.id, x.each.length]), [['slide', 3], ['crash', 3], ['rates', 3], ['choppy', 3], ['rise', 3]]);
+  near(row('slide').each[0].v, -0.44, 0.01, '1973-74'); near(row('crash').each[0].v, -0.33, 0.01, '1987'); near(row('rise').each[1].v, 0.227, 0.002, '1990-98 a year');
+  near(row('slide').now, row('slide').each.reduce((a, x) => a + x.v, 0) / 3, 1e-9, 'average');
+  const cash = E.sheet({ cash: 1 }); assert.ok(cash.every(x => x.now > 0));
+  const half = E.sheet({ hold: 0.5, cash: 0.5 })[0].each[0].v; near(half, (row('slide').each[0].v + cash[0].each[0].v) / 2, 1e-9, 'half and half');
+  for (const [id, k] of [['slide', 'hold'], ['crash', 'hold'], ['rates', 'bonds']]) assert.ok(E.sheet({ [k]: 1 }).find(x => x.id === id).each.every(x => x.v < -0.15), id);
+  assert.ok(row('choppy').each.every(x => Math.abs(x.v) < 0.03));
+});
+test('who caused the worst fall', () => {
+  for (const r of [changed(), E.untouched(E.starts(10)[170], { trend: .3, steady: .35, double: .35 }, uni)]) {
+    const b = E.blame(r); near(b.fall, E.worst(r.path), 1e-9, 'fall'); near(Object.values(b.parts).reduce((a, x) => a + x, 0), b.fall, 0.002, 'parts add up');
+  }
+});

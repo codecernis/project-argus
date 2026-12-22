@@ -174,5 +174,32 @@ globalThis.Engine = (() => {
     };
     return { tried: all.length, best: tell(all[0]), within: tell(all.find(keeps)), worst: tell(all.at(-1)), shares: 50000 * hold.at(-1), cash: 50000 * g.at(-1).at(-1) };
   }
-  return { RULES, NEEDS, load, outlook, data: () => D, deal, starts, begin, advance, change, untouched, choices, lane, plainMix, judge, stretches, anyMix, failure, spells, hurt, extremes, total, worst };
+  // Past trouble, picked by what shares and bonds did: the 3 deepest slow falls (over 6 months) and fast ones (under 3),
+  // the 3 deepest bond falls, the 3 choppiest flat spells of 18 months, and the 3 longest rises without a 15% fall.
+  const TROUBLE = {
+    slide: [['1973-01-11', '1974-10-03'], ['2000-09-01', '2002-10-09'], ['2007-10-09', '2009-03-09']],
+    crash: [['1987-08-25', '1987-10-19'], ['1998-07-17', '1998-08-31'], ['2020-02-19', '2020-03-23']],
+    rates: [['1979-07-02', '1980-02-26'], ['1980-06-20', '1981-05-05'], ['2020-08-04', '2023-10-19']],
+    choppy: [['1976-03-16', '1977-09-14'], ['1989-07-17', '1991-01-14'], ['2015-05-08', '2016-11-04']],
+    rise: [['1982-08-12', '1987-08-25'], ['1990-10-11', '1998-07-17'], ['2009-03-09', '2018-09-20']],
+  };
+  const sheet = plan => Object.entries(TROUBLE).map(([id, spans]) => {   // what a split did in each, left alone; a rise is per year
+    const each = spans.map(([from, to]) => {
+      const a = D.dates.indexOf(from), b = D.dates.indexOf(to), end = [...RULES, 'cash'].reduce((v, k) => plan[k] > 0 ? v + plan[k] * grown[k][b] / grown[k][a] : v, 0);
+      return { from, to, v: id === 'rise' ? end ** (252 / (b - a)) - 1 : end - 1 };
+    });
+    return { id, each, now: each.reduce((a, x) => a + x.v, 0) / each.length };
+  });
+  function blame(r) {                                 // how much of a run's worst fall came from each strategy
+    let top = 0, from = 0, low = 0, fall = 0;
+    r.path.forEach((v, i) => { if (v > r.path[top]) top = i; if (v / r.path[top] - 1 < fall) { fall = v / r.path[top] - 1; from = top; low = i; } });
+    const q = begin(r.start, r.plan0 || r.plan, r.limit, r.need, r.money), parts = {};
+    while (q.day < r.start + low) {
+      for (const c of r.changes) if (c.day === q.day) q.pending = c.plan;
+      const before = { ...q.pots }; oneDay(q);
+      if (q.day > r.start + from) for (const k in before) if (before[k]) parts[k] = (parts[k] || 0) + before[k] * (k === 'cash' ? D.cash : D.ret[k])[q.day] / r.path[from];
+    }
+    return { fall, from: r.start + from, low: r.start + low, parts };
+  }
+  return { RULES, NEEDS, load, outlook, data: () => D, deal, starts, begin, advance, change, untouched, choices, lane, plainMix, judge, stretches, anyMix, failure, spells, hurt, extremes, sheet, blame, total, worst };
 })();
