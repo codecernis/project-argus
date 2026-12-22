@@ -1,6 +1,6 @@
 # Argus advisor
 
-Status: **draft, waiting on Kyle's approval.** Nothing built. How we got here: [the notes](../../brainstorm/2026-12-23-portfolio-picker.md).
+Status: **on hold, not approved.** [A review](../../brainstorm/2026-12-23-wrapper-review.md) found the buy range has no edge and most of the rest is a wrapper. Nothing built. How we got here: [the notes](../../brainstorm/2026-12-23-portfolio-picker.md).
 
 ## Why
 
