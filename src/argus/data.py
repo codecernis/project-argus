@@ -42,11 +42,16 @@ class Prices:
 
     @property
     def years(self) -> float:
-        return len(self.frame) / self.market.days
+        return years(self.frame, self.market.days)
 
     @property
     def short(self) -> bool:
         return self.years < 10
+
+
+def years(frame: pd.DataFrame, days: int) -> float:
+    """Rounded down, so nothing says "10.0" of a history that is under ten."""
+    return 10 * len(frame) // days / 10
 
 
 def clean(ticker: str) -> str:
@@ -145,6 +150,18 @@ def filled(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     return whole, f"Left out {count} {'day' if count == 1 else 'days'} with a missing price." if count else None
 
 
+def untraded(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
+    """Without the days nobody traded but the price leapt from the last trade, such as Yahoo's doubled holidays."""
+    traded = frame.Volume > 0
+    if traded.mean() < 0.5:         # indexes, currencies and mutual funds have no volume to go by
+        return frame, None
+    ratio = frame.Close / frame.Close.where(traded).ffill()
+    fake = ((ratio > 1.5) | (ratio < 1 / 1.5)) & ~traded & (frame.Splits == 0)
+    count = int(fake.sum())
+    days = "1 day" if count == 1 else f"{count} days"
+    return frame[~fake], f"Left out {days} when nobody traded but the price jumped." if count else None
+
+
 def huge(frame: pd.DataFrame, kind: str) -> str | None:
     """The biggest one-day move, if it's big enough to be a mistake."""
     ratio = (frame.Close / frame.Close.shift()).where(frame.Splits == 0)
@@ -166,17 +183,17 @@ def widen(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
 
 def build(ticker: str, raw: pd.DataFrame, info: dict) -> Prices:
     whole, missing = filled(raw)
-    frame, cut = usable(whole)
+    real, fakes = untraded(whole)
+    frame, cut = usable(real)
     frame, widened = widen(frame)
     days = days_in_year(frame.index)
     if len(frame) < 5 * days:
-        has = int(10 * len(frame) / days) / 10       # rounded down, so it never says "has 5.0"
-        raise NoData(f"{ticker} needs 5 years of daily prices, and has {has:.1f}.")
+        raise NoData(f"{ticker} needs 5 years of daily prices, and has {years(frame, days)}.")
     kind = info["kind"]
     got = Prices(ticker, info["name"], kind, info["currency"], frame,
-                 [note for note in (cut, missing, huge(frame, kind), widened) if note], Market(days, COSTS.get(kind, 5.0)))
+                 [note for note in (cut, missing, fakes, huge(frame, kind), widened) if note], Market(days, COSTS.get(kind, 5.0)))
     if got.short:
-        got.notes.append(f"Only {int(10 * got.years) / 10:.1f} years of prices, so these results are shaky.")
+        got.notes.append(f"Only {got.years} years of prices, so these results are shaky.")
     if kind == "INDEX":
         got.notes.append(f"{ticker} is an index, which can't be bought, so treat these results as a guide.")
     if kind == "FUTURE":

@@ -65,7 +65,7 @@ def run(ticker: str, folder: Path = FOLDER, download=data.yahoo, now: datetime |
     dates = [str(d.date()) for d in tested[1:]]
     result = {
         "format": FORMAT, "ticker": ticker, "name": p.name, "kind": p.kind, "currency": p.currency,
-        "days": market.days, "cost": market.cost, "years": round(p.years, 1), "short": p.short, "notes": p.notes,
+        "days": market.days, "cost": market.cost, "years": p.years, "short": p.short, "notes": p.notes,
         "from": dates[0], "through": dates[-1], "ran": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
         "dates": dates, "hold": {"balance": balance(hold.returns), "measures": held},
         "strategies": entries, "failed": failed,
