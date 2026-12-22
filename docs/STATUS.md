@@ -4,27 +4,20 @@ Read this first.
 
 ## Now
 
-Argus is being rebuilt as a local pokedex of trading strategies: [design](superpowers/specs/2026-12-21-argus-strategy-pokedex-design.md), [proof](../PROOF.md), [decisions](../DECISIONS.md).
+**Argus 5, a rewrite, is on the unmerged, unpushed branch `rewrite/walk-forward`** in `~/developer/project/argus-brainstorm`. A simple walk-forward engine for any ticker, with a one-screen Mac app: [design](superpowers/specs/2026-12-23-walk-forward-design.md), [plan](superpowers/plans/2026-12-23-walk-forward.md). `main` still holds the strategy pokedex, and the installed app still runs it.
 
-**All three steps are built:** the engine, seven strategies with a luck check, and the Mac app. On `main`, pushed to GitHub on 2026-12-22. Build with `scripts/build-app`, test with `scripts/test`.
+**Works:** engine, app and all tests (`scripts/test`). Tried on 11 real tickers; the look-ahead check passes on SPY, 1155.KL and BTC-USD.
 
-The old Bitcoin backtester is at the tag `v3.3-bitcoin`.
+## Left to do
 
-## Next version (brainstorm)
+1. Two outside checks were started and paused when usage ran out: one rebuilds the numbers without reading the engine, one tries to break it (branch `check/breaker`, no fixes in it). Run them again, and fix what they find.
+2. README, `PROOF.md`, `DECISIONS.md`, `CHECKS.md` and `IDEAS.md` still describe the old version or are missing.
+3. The app says "6.7 years" in one line and "6.6 years" in its note for CL=F. Round both the same way.
+4. Try a live window by hand: typing, Stop, Remove, 900x640.
+5. Ask Kyle before merging. After a merge, run `scripts/build-app --install` from `~/developer/project/argus`.
+6. Tidy up: worktrees in the session's scratchpad, and branches `rewrite/data`, `rewrite/engine`, `rewrite/app`, `check/breaker`.
 
-On the unmerged branch `brainstorm/next`. On 2026-12-23 Kyle set a new direction: **a picker for modern stocks: search and download any ticker, build a portfolio with an amount of money, give each ticker a strategy from the pokedex, and get bull and bear cases on what to look at.** It's an advisor: pick a ticker, get an opinion with checked reasons, and a plan if Kyle buys anyway. **Start with [the wrapper review](brainstorm/2026-12-23-wrapper-review.md),** which put [the draft design](superpowers/specs/2026-12-23-argus-advisor-design.md) on hold and recommends a new centre: remembering why Kyle bought, and whether it's still true. Kyle hasn't decided. Then [the notes behind it](brainstorm/2026-12-23-portfolio-picker.md). The games in `spike/`, [the handover](brainstorm/HANDOVER.md) and [the one-slot draft](brainstorm/2026-12-23-one-slot-draft.md) are earlier tries that showed what Kyle doesn't want. Parked ideas are in [IDEAS.md](../IDEAS.md).
-
-## Open
-
-- Kyle: a second price source, and a week of use.
-- The app runs its engine from the repo at `~/developer/project/argus`. If that folder moves, run `scripts/build-app --install` again.
-- Trading costs are guesses, and prices haven't been compared with a second source.
-
-## Decisions
-
-- SwiftUI app, Python engine, saved files between them. Reasons are in the design.
-- Strategy settings change only through Claude, at Kyle's request, and each change is logged.
-- The forest goes all in or all out. Argus's own sizing left over 96% of the money in cash.
+The earlier brainstorm (games, picker, advisor) is on `brainstorm/next`, unmerged and unpushed.
 
 ## Timeline
 
@@ -58,3 +51,4 @@ On the unmerged branch `brainstorm/next`. On 2026-12-23 Kyle set a new direction
 | 2026-12-23 | Kyle: use Sonnet. It got 60 of 60 on the news test. [Advisor design](superpowers/specs/2026-12-23-argus-advisor-design.md) drafted, waiting on Kyle's approval |
 | 2026-12-23 | Kyle asked if it's just a wrapper. Three agents: mostly yes, and the buy range shows no edge. Design on hold; [recommendation](brainstorm/2026-12-23-wrapper-review.md) waiting on Kyle |
 | 2026-12-23 | Kyle floated scrapping this and building Argus elsewhere, after a review. [Review](brainstorm/2026-12-23-argus-review.md): sound engine, purpose never settled. Nothing scrapped; waiting on Kyle |
+| 2026-12-23 | Kyle chose a simple walk-forward engine for any ticker, as a rewrite of the whole repo, built by several agents. Engine and app built and joined; outside checks and docs still to do |
