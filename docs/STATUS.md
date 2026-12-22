@@ -51,3 +51,4 @@ On the unmerged branch `brainstorm/next`. On 2026-12-23 Kyle set a new direction
 | 2026-12-23 | Kyle dropped the crisis game, both A and B: the tries "confirmed what I don't want". New direction: [a portfolio picker](brainstorm/2026-12-23-portfolio-picker.md) |
 | 2026-12-23 | Kyle refined it: an advisor that gives an opinion on a ticker, what others say, and a plan if they buy anyway |
 | 2026-12-23 | Kyle: Qwen on the Mac collects the facts into files, and Sonnet or Opus writes the recommendation |
+| 2026-12-23 | Kyle picked the Argus app, with a facts file per ticker between Qwen and Claude. Next is a small news test, waiting on a yes |
