@@ -100,6 +100,26 @@ class Days(Home):
         self.assertEqual(got.frame.Volume.iloc[-1], 7.0)
         self.assertEqual(got.notes, ["Only 5.5 years of prices, so these results are shaky."])
 
+    def test_a_jump_on_a_day_nobody_traded_is_left_out(self):
+        df = made(1400)
+        for i in (700, 900, 901):           # Mahindra doubles on 12 holidays, at Yahoo and nowhere else
+            df.iloc[i, df.columns.get_indexer(PRICES)] *= 2
+            df.loc[df.index[i], "Volume"] = 0.0
+        df.loc[df.index[1000], "Volume"] = 0.0      # a quiet day at an ordinary price stays
+        got = self.get(df)
+        self.assertEqual(len(got.frame), 1397)
+        self.assertIn(df.index[1000], got.frame.index)
+        self.assertEqual(got.notes[0], "Left out 3 days when nobody traded but the price jumped.")
+
+    def test_a_jump_stays_when_it_traded_or_the_ticker_never_has_volume(self):
+        for quiet in (False, True):
+            df = made(1400)
+            df.iloc[700, df.columns.get_indexer(PRICES)] *= 2
+            if quiet:
+                df["Volume"] = 0.0          # an index, a currency or a mutual fund
+            with self.subTest(quiet=quiet):
+                self.assertEqual(len(self.get(df, ticker=f"Q{int(quiet)}").frame), 1400)
+
     def test_a_few_weekend_sessions_are_not_365_days(self):
         frame = made(2000)                 # India's exchange opens on the odd Sunday
         days = frame.index.tolist()
@@ -241,6 +261,11 @@ class Length(Home):
         got = self.get(made(1260))
         self.assertEqual((got.years, got.short), (5.0, True))
         self.assertIn("Only 5.0 years of prices, so these results are shaky.", got.notes)
+
+    def test_the_note_and_the_result_say_the_same_years(self):
+        got = self.get(made(1678))          # 6.66: once "6.7" at the top and "6.6" in the note
+        self.assertEqual(got.years, 6.6)
+        self.assertIn("Only 6.6 years of prices, so these results are shaky.", got.notes)
 
     def test_ten_years_is_not_short(self):
         got = self.get(made(2520))
