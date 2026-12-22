@@ -20,6 +20,7 @@ class Asked:
 class Find(unittest.TestCase):
     def tickers(self, *args, **kw):
         kw.setdefault("lookup", Asked())
+        kw.setdefault("listing", Asked([]))
         return [r["ticker"] for r in search.find(*args, **kw)]
 
     def test_known_exchanges_first_and_no_clutter(self):
@@ -36,22 +37,50 @@ class Find(unittest.TestCase):
 
     def test_the_type_is_asked_of_yahoo_and_a_dot_becomes_a_dash(self):
         asked = Asked([])
-        search.find("brk.b", kind="Shares", lookup=asked)
+        search.find("brk.b", kind="Shares", lookup=asked, listing=Asked([]))
         self.assertEqual(asked.calls, [("brk-b", "equity")])
 
     def test_built_in_names_are_found_without_yahoos_wording(self):
         self.assertEqual(self.tickers("ringgit", kind="Currencies", lookup=Asked([])), ["MYR=X", "SGDMYR=X"])
 
-    def test_nothing_typed_lists_the_biggest_or_the_built_in(self):
-        asked = Asked([("LLY", "Lilly", "NYQ", "equity")])
-        self.assertEqual(self.tickers("", "NYSE", biggest=asked), ["LLY"])
-        self.assertEqual(asked.calls, [(["NYQ", "PCX", "ASE"], "equity")])
+    def test_nothing_typed_lists_the_biggest_that_are_old_enough_to_test(self):
+        asked = Asked([("NEW", "Receipt", "NYQ", "equity", 1.2), ("ODD", "No date", "NYQ", "equity", None), ("LLY", "Lilly", "NYQ", "equity", 40.0)])
+        self.assertEqual(self.tickers("", "NYSE", listing=asked), ["LLY"])
+        self.assertEqual(asked.calls, [(("NYQ", "PCX", "ASE"), "equity", 1)])
+
+    def test_a_first_page_of_new_ones_is_read_past(self):
+        def listing(codes, kind, pages):
+            return [("NEW", "New", "KSC", kind, 1.0)] + [("OLD", "Old", "KSC", kind, 9.0)] * (pages > 1)
+        self.assertEqual(self.tickers("", "Korea", "Funds", listing=listing), ["OLD"])
+
+    def test_nothing_typed_lists_the_built_in(self):
         for kind in search.BROWSE:
             self.assertGreater(len(self.tickers("", kind=kind)), 9)
         self.assertIn("BTC-USD", self.tickers(""))
 
+    def test_words_are_looked_for_in_the_whole_exchange(self):
+        listing = Asked([("5243.KL", "Velesto Energy Berhad", "KLS", "equity", 20.0), ("1155.KL", "Malayan Banking Berhad", "KLS", "equity", 26.0)])
+        self.assertEqual(self.tickers("energy vel", "Bursa Malaysia", lookup=Asked([]), listing=listing), ["5243.KL"])
+
+    def test_funds_yahoo_files_under_shares(self):
+        def listing(codes, kind, pages):
+            return [] if kind == "etf" else [("0820EA.KL", "FTSE4Good Bursa Malaysia ETF", "KLS", "equity", 19.0), ("1155.KL", "Maybank", "KLS", "equity", 26.0)]
+        for words in ("", "bursa"):
+            found = search.find(words, "Bursa Malaysia", "Funds", lookup=Asked([]), listing=listing)
+            self.assertEqual([(r["ticker"], r["kind"]) for r in found], [("0820EA.KL", "Funds")])
+
+    def test_funds_include_mutual_funds(self):
+        def lookup(words, kind):
+            return [("VFIAX", "Vanguard 500", "NAS", "mutualfund")] if kind == "mutualfund" else []
+        self.assertEqual(self.tickers("vfiax", kind="Funds", lookup=lookup), ["VFIAX"])
+
+    def test_gold_means_the_metal_before_the_company_called_GOLD(self):
+        gold = Asked([("GOLD", "Gold.com, Inc.", "NYQ", "equity"), ("GLD", "SPDR Gold", "PCX", "etf")])
+        self.assertEqual(self.tickers("gold", lookup=gold)[:3], ["GLD", "GC=F", "GOLD"])
+        self.assertEqual(self.tickers("cat", lookup=Asked([("CAT", "Caterpillar", "NYQ", "equity")]))[0], "CAT")
+
     def test_a_future_is_not_called_after_a_month(self):
-        self.assertEqual(search.find("gold", lookup=Asked())[1], {"ticker": "GC=F", "name": "Gold futures", "exchange": "", "kind": "Commodities"})
+        self.assertEqual(search.find("gold", lookup=Asked([FOUND[4]]))[1], {"ticker": "GC=F", "name": "Gold futures", "exchange": "", "kind": "Commodities"})
 
     def test_each_row_says_where_and_what(self):
         self.assertEqual(search.find("tesla", lookup=Asked())[0], {"ticker": "TSLA", "name": "Tesla, Inc.", "exchange": "Nasdaq", "kind": "Shares"})

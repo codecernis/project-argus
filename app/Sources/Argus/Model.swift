@@ -47,8 +47,17 @@ final class Model: ObservableObject {
     }
 
     var tested: [Listed] { index?.tickers ?? [] }
-    /// What's found, without what the page already lists as tested.
-    var listed: [Found] { words.isEmpty ? found.filter { f in !tested.contains { $0.ticker == f.ticker } } : found }
+    /// Only what the menus are set to is listed, and tested tickers don't say what they are, so any choice hides them.
+    private var plain: Bool { exchange == menus.exchanges[0] && kind == menus.kinds[0] }
+    /// Tested tickers to list above the rest: all of them at first, and the ones that match when the search has nothing.
+    var shownTested: [Listed] {
+        let typed = words.trimmingCharacters(in: .whitespaces)
+        if typed.isEmpty { return plain ? tested : [] }
+        return searchTrouble == nil && !found.isEmpty ? [] : tested.filter { "\($0.ticker) \($0.name)".localizedCaseInsensitiveContains(typed) }
+    }
+    /// What's found, without what's already above it.
+    var listed: [Found] { found.filter { f in !shownTested.contains { $0.ticker == f.ticker } } }
+    func isTested(_ ticker: String) -> Bool { tested.contains { $0.ticker == ticker } }
 
     func choose(exchange: String? = nil, kind: String? = nil) {
         (self.exchange, self.kind) = settled(exchange: exchange ?? self.exchange, kind: kind ?? self.kind, menus: menus, changed: exchange == nil ? .kind : .exchange)
@@ -57,8 +66,10 @@ final class Model: ObservableObject {
 
     private func ask(after pause: Duration) {
         marked = 0
+        trouble = nil
         guard live else { return }
         searching = true
+        asked += 1      // at once, so an answer to what was typed before can't pass for this one
         waiting?.cancel()
         waiting = Task {
             if pause > .zero { try? await Task.sleep(for: pause) }
@@ -68,22 +79,21 @@ final class Model: ObservableObject {
                     guard $0.id == asked else { return }        // an older question's answer
                     (found, searchTrouble, searching) = ($0.found, $0.trouble, false)
                 } ended: { [self] in
-                    if searching { (searching, searchTrouble) = (false, "The search stopped. Type again to restart it.") }
+                    if searching { (found, searching, searchTrouble) = ([], false, "The search stopped. Type again to restart it.") }
                 }
             } catch {
-                (searching, searchTrouble) = (false, explain(error))
+                (found, searching, searchTrouble) = ([], false, explain(error))
                 return
             }
-            asked += 1
             finder.ask(Question(id: asked, words: words, exchange: exchange, kind: kind))
         }
     }
 
     func move(_ by: Int) { marked = min(max(0, marked + by), max(0, listed.count - 1)) }
 
-    /// Return: the marked row, unless the list is still catching up with the typing.
+    /// Return: the marked row, unless nothing is typed or the list is still catching up.
     func enter() {
-        guard !searching, listed.indices.contains(marked) else { return }
+        guard !words.isEmpty, !searching, listed.indices.contains(marked) else { return }
         open(listed[marked])
     }
 
@@ -92,7 +102,7 @@ final class Model: ObservableObject {
     /// The saved result if there is one, otherwise a test.
     func open(_ wanted: Found) {
         trouble = nil
-        if tested.contains(where: { $0.ticker == wanted.ticker }), let saved = try? home.result(wanted.ticker) { show(saved) } else { test(wanted) }
+        if isTested(wanted.ticker), let saved = try? home.result(wanted.ticker) { show(saved) } else { test(wanted) }
     }
 
     private func show(_ found: TickerResult) {
@@ -106,21 +116,29 @@ final class Model: ObservableObject {
     func back() { (page, trouble) = (.search, nil) }
 
     func test(_ wanted: Found) {
+        guard !busy else { return }
         let from = page
         (testing, page) = (wanted, .testing)
-        start(["run", wanted.ticker]) { [self] problem in
+        start(wanted.ticker) { [self] problem in
             reload()
             if let problem { (page, trouble) = (from, problem) }
             else if let fresh = try? home.result(wanted.ticker) { show(fresh) }
             else { (page, trouble) = (from, "The results for \(wanted.ticker) can't be read. Test it again.") }
-        } stopped: { [self] in page = from }
+        } stopped: { [self] in
+            reload()        // it may have finished just as Stop was pressed
+            page = from
+        }
     }
 
     func remove(_ ticker: String) {
-        start(["remove", ticker]) { [self] problem in
-            reload()
-            trouble = problem
-        } stopped: {}
+        Task {      // on its own, so a test can start meanwhile
+            var last = ""
+            do {
+                let code = try await Engine().run(["remove", ticker]) { last = $0 }
+                reload()
+                if code != 0 { trouble = last }
+            } catch { trouble = explain(error) }
+        }
     }
 
     /// What can't be read leaves the list as it was.
@@ -133,13 +151,12 @@ final class Model: ObservableObject {
         return "The engine isn't \(missing.path.isEmpty ? "set" : "at \(missing.path)"). Build Argus again with scripts/build-app."
     }
 
-    private func start(_ arguments: [String], done: @escaping (String?) -> Void, stopped: @escaping () -> Void) {
-        guard !busy else { return }
+    private func start(_ ticker: String, done: @escaping (String?) -> Void, stopped: @escaping () -> Void) {
         (busy, self.stopped, line, trouble) = (true, false, "Starting", nil)
         Task {
             var last = "", problem: String?
             do {
-                let code = try await engine.run(arguments) { last = $0; line = $0 }
+                let code = try await engine.run(["run", ticker]) { last = $0; line = $0 }
                 if code != 0 { problem = last.isEmpty ? "The engine stopped without saying why." : last }
             } catch { problem = explain(error) }
             busy = false

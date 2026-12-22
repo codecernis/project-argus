@@ -4,16 +4,15 @@ Read this first.
 
 ## Now
 
-**Argus 5, a rewrite, is on the unmerged, unpushed branch `rewrite/walk-forward`** in `~/developer/project/argus-brainstorm`. A simple walk-forward engine for any ticker, with a one-screen Mac app: [design](superpowers/specs/2026-12-23-walk-forward-design.md), [plan](superpowers/plans/2026-12-23-walk-forward.md). `main` still holds the strategy pokedex, and the installed app still runs it.
+**Argus 5.1 is on `main`, not pushed, and installed in `~/Applications`.** A walk-forward engine for any ticker, with a Mac app that opens on search and shows a ticker's price since its first day, five strategies over it, and one small chart for each. Designs: [engine](superpowers/specs/2026-12-23-walk-forward-design.md), [window](superpowers/specs/2026-12-23-search-and-price-design.md).
 
-**Works:** everything in the design. Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
+**Works:** everything in both designs. Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
 ## Open
 
-1. **Kyle:** the four window checks at the end of [PROOF.md](../PROOF.md). To try it without merging, open `dist/Argus.app` (rebuild with `scripts/build-app`).
-2. **Kyle:** merge into `main`? The branch also carries all of `brainstorm/next`'s history, none of it pushed.
-3. After a merge, run `scripts/build-app --install` from `~/developer/project/argus`. Until then `~/Applications/Argus.app` is the old version.
-4. Left alone, for Kyle to keep or delete: the old version's `prices/` and `results/` in `~/Library/Application Support/Argus`, and the throwaway pages in `spike/` in this folder, which git ignores.
+1. **Kyle:** the three window checks in [PROOF.md](../PROOF.md).
+2. **Kyle:** push `main` to GitHub? It carries everything since 5.0, and the brainstorm history too.
+3. Left alone, for Kyle to keep or delete: the old version's `prices/`, `results/` and `engine.log` in `~/Library/Application Support/Argus`, the throwaway pages in `spike/` in `~/developer/project/argus-brainstorm`, and the branches `rewrite/walk-forward` and `brainstorm/next`, which `main` now contains.
 
 ## Timeline
 
@@ -50,3 +49,5 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-23 | Kyle asked if it's just a wrapper. Three agents: mostly yes, and the buy range shows no edge. Design on hold; recommendation waiting on Kyle |
 | 2026-12-23 | Kyle floated scrapping this and building Argus elsewhere, after a review. Review: sound engine, purpose never settled. Nothing scrapped; waiting on Kyle |
 | 2026-12-23 | Kyle chose a simple walk-forward engine for any ticker, as a rewrite of the whole repo, built by several agents. Three agents built it; two more checked it. The numbers matched a separate rebuild, and about 20 faults were found and fixed. Finished, waiting on Kyle to try it and say whether to merge |
+| 2026-12-23 | On hearing what 5.0 looked like, Kyle said "not exactly what Im looking for": open on search with menus either side, the overall result on top, the price since inception, five charts below, and one strategy, all or none shown |
+| 2026-12-23 | On Kyle's word, 5.1 built, checked by three agents (speed, ease of use, bugs), fixed, merged into `main` and installed. The forest was dropped. Not pushed |

@@ -1,9 +1,14 @@
 """Finding a ticker: by name, or by browsing an exchange or a type. All of it comes from Yahoo."""
+import functools
 import json
 import logging
 import queue
 import re
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+YEARS = 5           # data.build turns away anything newer
 
 ANY, EVERYTHING = "All exchanges", "Everything"
 # What people call an exchange, and Yahoo's codes for it.
@@ -50,6 +55,9 @@ PLAIN = {ticker: name for names in BROWSE.values() for ticker, name in names}
 # Futures on money, shares and bonds, which aren't commodities.
 FINANCIAL = {"YM=F", "MYM=F", "ZB=F", "ZN=F", "ZF=F", "ZT=F", "UB=F", "TN=F", "ZQ=F", "DX=F"}
 FARMED = {"LE=F", "GF=F", "HE=F", "DC=F"}       # the only commodities on CME, beside its shares and currencies
+US = (*EXCHANGES["NYSE"], *EXCHANGES["Nasdaq"])
+PAGES, ALL = 8, 24  # the 2,000 biggest on an exchange, and everything on the largest
+FUND = re.compile(r"\b(ETF|BeES)\b", re.IGNORECASE)
 OFFLINE = "Couldn't reach Yahoo. Check the network."
 
 
@@ -76,39 +84,66 @@ def lookup(words: str, kind: str) -> list[tuple[str, str, str, str]]:
             for t, n, e, k in zip(got.index, names, got["exchange"], got["quoteType"])]
 
 
-def biggest(codes: list[str], kind: str) -> list[tuple[str, str, str, str]]:
-    """The biggest shares or funds on some exchanges."""
+@functools.lru_cache(maxsize=64)
+def listing(codes: tuple[str, ...], kind: str, pages: int) -> list[tuple[str, str, str, str, float | None]]:
+    """What trades on some exchanges, biggest first, 250 to a page: as lookup(), and years since it first traded."""
     import yfinance
     query, by = (yfinance.EquityQuery, "intradaymarketcap") if kind == "equity" else (yfinance.ETFQuery, "fundnetassets")
-    got = yfinance.screen(query("is-in", ["exchange", *codes]), size=60, sortField=by, sortAsc=False)
-    return [(q["symbol"], q.get("longName") or q.get("shortName") or q["symbol"], q.get("exchange", ""), kind) for q in got["quotes"]]
+
+    def page(n: int) -> dict:
+        return yfinance.screen(query("is-in", ["exchange", *codes]), offset=250 * n, size=250, sortField=by, sortAsc=False)
+    first = page(0)
+    more = range(1, min(pages, -(-first["total"] // 250)))
+    with ThreadPoolExecutor(4) as pool:
+        quotes = first["quotes"] + [q for got in pool.map(page, more) for q in got["quotes"]]
+    now = time.time()
+    return [(q["symbol"], q.get("longName") or q.get("shortName") or q["symbol"], q.get("exchange", ""), kind,
+             (now - q["firstTradeDateMilliseconds"] / 1000) / 31_557_600 if q.get("firstTradeDateMilliseconds") else None) for q in quotes]
 
 
-def find(words: str = "", exchange: str = ANY, kind: str = EVERYTHING, lookup=lookup, biggest=biggest) -> list[dict]:
-    """What to list. Nothing typed means the biggest."""
+def on(codes: tuple[str, ...], kind: str, listing, pages: int) -> list:
+    """An exchange's shares or funds. Yahoo files some exchanges' funds under shares."""
+    found = listing(codes, kind, pages)
+    if kind == "etf" and not found:
+        found = [(t, n, e, kind, age) for t, n, e, _, age in listing(codes, "equity", ALL) if FUND.search(n)]
+    return found
+
+
+def find(words: str = "", exchange: str = ANY, kind: str = EVERYTHING, lookup=lookup, listing=listing) -> list[dict]:
+    """What to list. Nothing typed means the biggest that are old enough to test."""
     words = " ".join(words.split())
-    codes = EXCHANGES.get(exchange)
+    codes = tuple(EXCHANGES.get(exchange, ()))
     yahoos, listed = KINDS.get(kind, ("all", True))
     if not listed:
-        codes = None
+        codes = ()
     built_in = [row(t, n, "", k) for k, names in BROWSE.items() if kind in (k, EVERYTHING) for t, n in names]
+    first = []
     if not words:
         if kind in BROWSE:
             return built_in
         if not codes and kind == EVERYTHING:
             return [row(t, n, "", k) for t, n, k in POPULAR]
-        yahoos = "etf" if kind == "Funds" else "equity"
-        found = biggest(codes or EXCHANGES["NYSE"] + EXCHANGES["Nasdaq"], yahoos)
+        for pages in (1, ALL):      # Korea's funds aren't sorted, and its first page is all new ones
+            found = [f[:4] for f in on(codes or US, "etf" if kind == "Funds" else "equity", listing, pages) if f[4] and f[4] >= YEARS]
+            if found:
+                break
     else:
         if re.fullmatch(r"[A-Za-z]+\.[ABab]", words):
             words = words.replace(".", "-")         # Yahoo writes BRK.B as BRK-B
-        found = [f for f in lookup(words, yahoos) if wanted(*f)]
-    rows = [row(t, PLAIN.get(t) or " ".join(n.split()), NAMES.get(e, "") or ("" if not KINDS[WORDS[k]][1] else "Other"), WORDS[k]) for t, n, e, k in found if not codes or e in codes]
+        said = words.lower()
+        found = [f for y in ((yahoos, "mutualfund") if kind == "Funds" else (yahoos,)) for f in lookup(words, y) if wanted(*f)]
+        if codes:       # Yahoo's search stops at 100 for the whole world
+            here = [f[:4] for y in ("equity", "etf") if yahoos in (y, "all") for f in on(codes, y, listing, PAGES)]
+            found = [f for f in here if all(w in f"{f[0]} {f[1]}".lower() for w in said.split())] + found
+        else:
+            first = [r for r in built_in if said in f"{r['ticker']} {r['name']}".lower()]
+    rows = first + [row(t, PLAIN.get(t) or " ".join(n.split()), NAMES.get(e, "") or ("" if not KINDS[WORDS[k]][1] else "Other"), WORDS[k])
+                    for t, n, e, k in found if (not codes or e in codes) and not t.startswith("0P")]       # 0P: funds Yahoo has no name for
     if words:
-        rows = [r for r in rows if not r["ticker"].startswith("0P")]       # funds that Yahoo has no name for
-        rows = [r for r in built_in if not codes and words.lower() in f"{r['ticker']} {r['name']}".lower()] + rows
-        exact = words.upper()
-        rows.sort(key=lambda r: (r["ticker"] != exact, r["exchange"] == "Other"))
+        def order(r: dict) -> tuple:
+            named = r in first and re.match(rf"{re.escape(said)}\b", r["name"].lower())      # "gold" is the metal, not the ticker GOLD
+            return not named, r["ticker"].lower() != said, r["exchange"] == "Other"
+        rows.sort(key=order)
     seen = set()
     return [r for r in rows if not (r["ticker"] in seen or seen.add(r["ticker"]))][:60]
 

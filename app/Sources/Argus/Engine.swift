@@ -45,6 +45,7 @@ final class Finder {
     /// Starts it if it isn't running. The first line it prints is the menus, the rest are answers.
     func start(menus: @escaping (Menus) -> Void, answer: @escaping (Answer) -> Void, ended: @escaping () -> Void) throws {
         guard process == nil else { return }
+        signal(SIGPIPE, SIG_IGN)        // writing to a search that has stopped listening is an error, not the end of the app
         let p = try Engine.child(["serve"]), out = Pipe(), into = Pipe()
         p.standardInput = into
         p.standardOutput = out

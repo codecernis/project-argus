@@ -4,7 +4,7 @@ import Testing
 @testable import ArgusCore
 
 /// A small result file, with room to break it.
-func sample(format: Int = 2, dates: Int = 3, held: Int = 3, luck: String = "0.91", start: Double = 5) -> String {
+func sample(format: Int = 2, dates: Int = 3, worth: Int = 3, luck: String = "0.91", start: Double = 5) -> String {
     let list = { (n: Int) in "[" + Array(repeating: "1.0", count: n).joined(separator: ",") + "]" }
     let m = #"{"risk":0.6,"money":7.2,"annual":0.07,"drop":-0.3}"#
     return """
@@ -13,9 +13,9 @@ func sample(format: Int = 2, dates: Int = 3, held: Int = 3, luck: String = "0.91
      "dates":["1995-01-30","1995-01-31","1995-02-01"\(dates == 3 ? "" : ",\"x\"")],
      "price":{"dates":["1993-01-29","1995-01-30","1995-01-31","1995-02-01"],"close":[4,5,6,7],"start":\(start)},
      "hold":{"balance":\(list(3)),"measures":\(m)},
-     "strategies":[{"id":"a","name":"A","description":"d","balance":\(list(3)),"held":\(list(held)),"measures":\(m),"luck":\(luck),"promised":null,
+     "strategies":[{"id":"a","name":"A","description":"d","balance":\(list(worth)),"measures":\(m),"luck":\(luck),"promised":null,
        "verdict":"maybe luck","now":{"decided":"2026-12-22","position":1,"reason":"r"},"windows":[{"learned_from":"a","from":"b","to":"c","setting":"126 days","promised":1.4}]}],
-     "failed":{"argus_forest":"needs trading volume"}}
+     "failed":{"my_idea":"needs trading volume"}}
     """
 }
 
@@ -32,11 +32,11 @@ func home(_ files: [String: String]) throws -> Home {
 @Test func readsAResult() throws {
     let r = try home(["tickers/SPY/result.json": sample()]).result("SPY")
     #expect(r.strategies[0].verdict == .maybe && r.strategies[0].windows.last?.setting == "126 days" && r.strategies[0].promised == nil)
-    #expect(r.failed["argus_forest"] != nil && r.hold.measures.drop == -0.3)
+    #expect(r.failed["my_idea"] != nil && r.hold.measures.drop == -0.3)
 }
 
 @Test func refusesWhatItCantTrust() throws {
-    for bad in [sample(format: 1), sample(start: 0), sample(dates: 4), sample(held: 2), "{", "{}"] {
+    for bad in [sample(format: 1), sample(start: 0), sample(dates: 4), sample(worth: 2), "{", "{}"] {
         let h = try home(["tickers/SPY/result.json": bad])
         #expect(throws: (any Error).self) { try h.result("SPY") }
     }
@@ -64,7 +64,7 @@ func home(_ files: [String: String]) throws -> Home {
     #expect(luckText(0.91) == "better than 91% of random timings")
     #expect(luckText(1) == "better than 99% of random timings" && luckText(nil) == "—")
     #expect(day("2026-12-02") == "2 Dec 2026" && day("junk") == "junk")
-    #expect([Verdict.beats, .maybe, .no].map(\.word) == ["Beats holding", "Better, could be luck", "No better"])
+    #expect([Verdict.beats, .maybe, .no].map(\.word) == ["Better for the risk", "Better for the risk, could be luck", "No better"])
     #expect(failedLine("my_idea", "broke") == "My idea: broke")
     #expect(promisedText(1.1, 0.561) == "While learning it scored 1.10. When tested it scored 0.56.")
 }

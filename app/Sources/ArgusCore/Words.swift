@@ -78,6 +78,6 @@ public func earlierDay(_ ran: String, now: Date) -> Bool {
     return then < Calendar.current.startOfDay(for: now)
 }
 
-public func beatsText(_ beats: Int) -> String { beats == 0 ? "None beat holding" : "\(beats) beat holding" }
+public func beatsText(_ beats: Int) -> String { beats == 0 ? "None clearly better" : "\(beats) clearly better" }
 
 public func clean(_ ticker: String) -> String { ticker.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }

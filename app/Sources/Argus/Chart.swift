@@ -69,7 +69,7 @@ struct LineChart: View {
 
     /// The date and values under the pointer.
     private func reading(_ i: Int, _ plot: Plot, _ size: CGSize) -> some View {
-        let x = plot.x(i), wide: CGFloat = 190
+        let x = plot.x(i), wide: CGFloat = 210
         return ZStack(alignment: .topLeading) {
             Rectangle().fill(Theme.subtext.opacity(0.6)).frame(width: 1, height: plot.height).offset(x: x, y: 4)
             VStack(alignment: .leading, spacing: 3) {

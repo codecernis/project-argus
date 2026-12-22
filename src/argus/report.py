@@ -84,7 +84,7 @@ def results() -> list[tuple[dict, list]]:
     for path in sorted((home() / "tickers").glob("*/result.json")):
         try:
             r = json.loads(path.read_text(encoding="utf-8"))
-            if r["format"] == FORMAT:
+            if r["format"] in (1, FORMAT):     # 1 had no price history, so the app tests it again when it's opened
                 row = {k: r[k] for k in ("ticker", "name", "through", "years", "short")}
                 row["beats"] = sum(s["verdict"] == "beats" for s in r["strategies"])
                 found.append((row, [s["luck"] for s in r["strategies"] if s["luck"] is not None]))

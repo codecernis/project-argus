@@ -5,7 +5,7 @@ Calls made while building Argus 5, and why. Kyle's own decisions are in [STATUS.
 | Call | Why |
 |---|---|
 | Rewrote it in this repo, not a new one | A new repo loses the history for no gain. The engine parts that had passed outside checks were carried over, and the rest is gone from this branch |
-| Kept February's forest, though the design in chat dropped it | Kyle's go-ahead was "fix the Feb version". It's one file, so it's easy to delete |
+| Dropped February's forest in 5.1, after keeping it in 5.0 | Kyle asked for five charts. It beat holding on 2 of 8 tickers, was most of the wait, and needed a large library to itself |
 | Dropped February's four "on-chain" signals | They were made from price and volume, not from any blockchain |
 | Holding is what strategies are compared with, not a strategy itself | It's the one to beat. Listing it as a result would count it twice |
 | "Beats holding" needs both a better return for risk and better than 95% of random timings | Either alone is easy to get by chance |
@@ -21,10 +21,24 @@ Calls made while building Argus 5, and why. Kyle's own decisions are in [STATUS.
 | 365 days a year only when both Saturdays and Sundays are usual | India's exchange opens on the odd weekend, and still has a 252-day year |
 | Costs are fixed guesses by type of ticker | Real costs depend on the broker. Low guesses flatter strategies that trade a lot |
 | The last day's decision is shown but never traded in the test | There's no later price to score it with |
-| Forest trees are built one at a time | More threads gave no gain. It's most of the wait: about 20 seconds on 30 years of prices |
 | First quarters have less warm-up than later ones | The alternative is throwing away the first year of tests |
 | A shorter download is ignored for 15 days, then used | Usually it's a hiccup at Yahoo. After that, old prices are worse than less history |
 | Opens that only repeat the last close are mentioned, not repaired | It affects old indexes and quiet shares, and there's no better price to use |
 | The luck score wasn't adjusted for short histories | It's slightly generous there, and those already carry a warning |
 | No guard against two runs of the same ticker at once | The app runs one at a time. Files are swapped in whole, so the last one wins |
 | Built by three agents on separate files, then checked by two that hadn't seen the work | Kyle asked for several agents |
+
+## 5.1: search, and the price in the middle
+
+| Call | Why |
+|---|---|
+| The type menu starts at "Everything", the exchange menu at "All exchanges" | Kyle named the menus, not where they start. This way a search can't miss by accident |
+| Picking commodities, crypto, currencies or indexes sets the exchange back to All | They aren't on a stock exchange, so the pair would always be empty |
+| Clicking a small chart again shows all five | That's "all if none is selected". There's a "Show all" button too |
+| Hiding also takes the small charts away, and the best strategy from the top | "None whatsoever" |
+| Prices are drawn on a log scale, with dividends included | On an ordinary scale, NVDA is a flat line until 2020. Dividends are what the strategies are scored on, but they make old prices look lower than they were |
+| Strategy lines start at the price on their first day | Then "above the price" means "made more than holding" |
+| Commodities, crypto, currencies and indexes are browsed from a short list written by hand | Yahoo can only list shares and funds by size |
+| Funds come before futures under commodities | Futures jump between contracts, so their results are shakier |
+| Search is one engine process that stays open | Starting Python for every search would add most of a second |
+| Results saved by 5.0 are tested again when opened | They don't hold the full price history. The saved prices are reused |

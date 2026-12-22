@@ -1,12 +1,12 @@
 import ArgusCore
 import SwiftUI
 
-/// Catppuccin Mocha, as before. The five line colours were checked together for colour blindness on this background.
+/// Catppuccin Mocha, as before. The first five line colours were checked, every one against every other, for colour blindness on this background.
 enum Theme {
     static func hex(_ h: UInt32) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
     static let base = hex(0x1E1E2E), mantle = hex(0x181825), surface = hex(0x313244)
     static let subtext = hex(0xA6ADC8), text = hex(0xCDD6F4), yellow = hex(0xF9E2AF), accent = hex(0x338CED)
-    static let lines = [0x338CED, 0xE76624, 0x00A888, 0xD28E05, 0xE24D8B, 0x0AAC23, 0x9887EF, 0xEB6263].map { hex(UInt32($0)) }
+    static let lines = [0x0F8CB0, 0xD23F45, 0x4AB57C, 0xD28E05, 0x9887EF, 0xE76624, 0xE24D8B, 0x0AAC23].map { hex(UInt32($0)) }
     static let holdDash: [CGFloat] = [4, 3]
 }
 
@@ -48,8 +48,10 @@ struct SearchPage: View {
         VStack(spacing: 12) {
             HStack(spacing: 10) {
                 menu("Exchange", m.menus.exchanges, m.exchange) { m.choose(exchange: $0) }
-                TextField("Search a name or ticker", text: $m.words)
-                    .textFieldStyle(.plain).font(.system(size: 17)).padding(.horizontal, 12).padding(.vertical, 9)
+                TextField("", text: $m.words).textFieldStyle(.plain)
+                    // macOS's own hint is too faint to read here.
+                    .background(alignment: .leading) { if m.words.isEmpty { Text("Search a name or ticker").foregroundStyle(Theme.subtext).accessibilityHidden(true) } }
+                    .font(.system(size: 17)).padding(.horizontal, 12).padding(.vertical, 9)
                     .background(Theme.mantle, in: .rect(cornerRadius: 9))
                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(typing ? Theme.accent : Theme.surface))
                     .overlay(alignment: .trailing) { if m.searching { ProgressView().controlSize(.small).padding(.trailing, 10).accessibilityLabel("Searching") } }
@@ -62,22 +64,22 @@ struct SearchPage: View {
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
-                        if m.words.isEmpty, !m.tested.isEmpty {
+                        if !m.shownTested.isEmpty {
                             title("Already tested")
-                            ForEach(m.tested, id: \.ticker) { t in     // never also in the list below, or their ids clash
+                            ForEach(m.shownTested, id: \.ticker) { t in
                                 HStack(spacing: 4) {
                                     row(Found(ticker: t.ticker, name: t.name), beatsText(t.beats), marked: false)
                                     Button { m.remove(t.ticker) } label: { Image(systemName: "xmark").foregroundStyle(Theme.subtext).padding(7).contentShape(.rect) }
                                         .buttonStyle(.plain).help("Remove \(t.ticker)").accessibilityLabel("Remove \(t.ticker)")
-                                }
+                                }.id("tested " + t.ticker)      // or a removed row turns up again below, looking tested
                             }
                         }
                         if let trouble = m.searchTrouble { warning(trouble).padding(10) }
-                        else if m.found.isEmpty, !m.searching { Text("Nothing found. Try another name, exchange or type.").foregroundStyle(Theme.subtext).padding(10) }
+                        else if m.found.isEmpty, !m.searching { Text(nothing).foregroundStyle(Theme.subtext).padding(10) }
                         else if !m.listed.isEmpty {
                             title(m.words.isEmpty ? heading : "Matches")
                             ForEach(Array(m.listed.enumerated()), id: \.element.id) { i, f in
-                                row(f, [f.kind, f.exchange].filter { !$0.isEmpty }.joined(separator: " · "), marked: i == m.marked && !m.words.isEmpty)
+                                row(f, [m.isTested(f.ticker) ? "Tested" : "", f.kind, f.exchange].filter { !$0.isEmpty }.joined(separator: " · "), marked: i == m.marked && !m.words.isEmpty)
                             }
                         }
                     }.padding(8)
@@ -89,8 +91,13 @@ struct SearchPage: View {
         }.onAppear { typing = true }
     }
 
+    private var nothing: String {
+        let place = m.exchange == m.menus.exchanges[0] ? "" : " on \(m.exchange)", type = m.kind == m.menus.kinds[0] ? "" : " under \(m.kind)"
+        return "Nothing found\(place)\(type). Try another name\(place + type == "" ? "" : ", exchange or type")."
+    }
+
     private var heading: String {
-        if m.exchange != m.menus.exchanges[0] { return "Biggest on \(m.exchange)" }
+        if m.exchange != m.menus.exchanges[0] { return m.kind == "Funds" ? "Funds on \(m.exchange)" : "Biggest on \(m.exchange)" }
         return m.kind == m.menus.kinds[0] ? "Some to start with" : m.menus.unlisted.contains(m.kind) ? m.kind : "Biggest in the US"
     }
 
