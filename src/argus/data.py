@@ -1,0 +1,252 @@
+"""One ticker's prices: download, check, save."""
+import json
+import logging
+import os
+import re
+import tempfile
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+
+from argus.files import home, write_json
+from argus.market import Market
+
+PRICES = ["Open", "High", "Low", "Close"]
+COLUMNS = PRICES + ["Volume", "Dividends", "Splits"]
+COSTS = {"ETF": 3.0, "MUTUALFUND": 3.0, "EQUITY": 5.0, "CRYPTOCURRENCY": 15.0,
+         "FUTURE": 3.0, "CURRENCY": 3.0, "INDEX": 3.0}
+SETTLING = 5              # the newest days, which Yahoo may still correct
+
+
+class NoData(Exception):
+    """Its text is one plain sentence for Kyle."""
+
+
+class Offline(Exception):
+    """Yahoo couldn't be reached, which says nothing about the ticker."""
+
+
+@dataclass(frozen=True)
+class Prices:
+    ticker: str
+    name: str
+    kind: str
+    currency: str
+    frame: pd.DataFrame
+    notes: list[str]
+    market: Market
+
+    @property
+    def years(self) -> float:
+        return len(self.frame) / self.market.days
+
+    @property
+    def short(self) -> bool:
+        return self.years < 10
+
+
+def clean(ticker: str) -> str:
+    """The ticker as Yahoo writes it, and safe to use as a folder name."""
+    got = ticker.strip().upper()
+    if (not re.fullmatch(r"[A-Z0-9^][A-Z0-9.^=&_-]{0,19}", got) or not re.search(r"[A-Z0-9]", got)
+            or ".." in got or got == "INDEX.JSON"):     # that one is the list of tickers
+        raise NoData(f"{ticker.strip()!r} isn't a ticker Argus can look up.")
+    return got
+
+
+def folder(ticker: str) -> Path:
+    return home() / "tickers" / ticker
+
+
+def unknown(ticker: str) -> NoData:
+    return NoData(f"Yahoo has no daily prices for {ticker}; check the spelling.")
+
+
+def yahoo(ticker: str) -> tuple[pd.DataFrame, dict]:
+    import yfinance
+    from yfinance.exceptions import YFTickerMissingError
+    logging.getLogger("yfinance").setLevel(logging.CRITICAL)
+    yfinance.set_tz_cache_location(str(home() / "cache"))
+    yfinance.config.debug.hide_exceptions = False      # or no network looks like no such ticker
+    try:
+        found = yfinance.Ticker(ticker)
+        frame = found.history(period="max", interval="1d", auto_adjust=False, actions=True)
+        meta = found.history_metadata
+    except YFTickerMissingError as error:
+        raise unknown(ticker) from error
+    except Exception as error:
+        raise Offline(str(error)) from error
+    frame = frame.rename(columns={"Stock Splits": "Splits"}).reindex(columns=COLUMNS)
+    frame = frame.fillna({"Volume": 0, "Dividends": 0, "Splits": 0})
+    frame.index = frame.index.tz_localize(None).normalize()
+    frame.index.name = "Date"
+    return frame, {"name": meta.get("longName") or meta.get("shortName") or ticker,
+                   "kind": str(meta.get("instrumentType") or "").upper(),
+                   "currency": meta.get("currency") or "",
+                   "timezone": meta.get("exchangeTimezoneName") or "UTC"}
+
+
+def finished(frame: pd.DataFrame, zone: str, now: datetime) -> pd.DataFrame:
+    """One row for each day that is over at the exchange and has a price."""
+    try:
+        local = now.astimezone(ZoneInfo(zone))
+    except (KeyError, ValueError):
+        local = now.astimezone(timezone.utc)
+    frame = frame[frame.index < pd.Timestamp(local.date())].dropna(subset=PRICES, how="all")
+    frame = frame.sort_index(kind="stable")
+    return frame[~frame.index.duplicated(keep="last")].astype(float)
+
+
+def day(date) -> str:
+    return f"{date.day} {date:%B %Y}"
+
+
+def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
+    """Everything after the last unusable day, and the note saying why it starts there."""
+    prices = frame[PRICES]
+    close = frame.Close.where(frame.Close > 0)
+    paid = frame.Dividends
+    ratio = close / close.shift()
+    gap = frame.index.to_series().diff().dt.days
+    # each fault: which days have it, how many days after it history starts, and what to say
+    faults = [
+        (prices.isna().any(axis=1), 1, "on {} a price was missing"),
+        ((prices <= 0).any(axis=1), 1, "on {} the price was zero or below"),
+        ((paid < 0) | (paid > 0.5 * close.shift().fillna(close)), 1,
+         "on {} a dividend was negative or over half the price"),
+        (((ratio > 10) | (ratio < 0.1)) & (frame.Splits == 0), 0,
+         "on {} the price moved more than 10 times in a day with no split"),
+        (gap > 15, 0, "there were no prices for over 15 days before it"),
+    ]
+    start, why = 0, None
+    for bad, after, words in faults:
+        found = np.flatnonzero(bad.to_numpy())
+        if len(found) and found[-1] + after > start:
+            start, why = found[-1] + after, words.format(day(frame.index[found[-1]]))
+    if start >= len(frame):
+        return frame.iloc[:0], None
+    return frame.iloc[start:], why and f"Uses prices from {day(frame.index[start])}: {why}."
+
+
+def widen(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
+    """Stretch each high and low to fit the open and close."""
+    out = frame.copy()
+    out["High"], out["Low"] = frame[PRICES].max(axis=1), frame[PRICES].min(axis=1)
+    count = int(((out.High > frame.High * 1.0001) | (out.Low < frame.Low * 0.9999)).sum())
+    days = "1 day" if count == 1 else f"{count} days"
+    return out, f"Widened the high or low on {days} to fit the open and close." if count else None
+
+
+def build(ticker: str, raw: pd.DataFrame, info: dict) -> Prices:
+    frame, cut = usable(raw)
+    frame, widened = widen(frame)
+    days = 365 if (frame.index.day_of_week >= 5).any() else 252
+    if len(frame) < 5 * days:
+        has = int(10 * len(frame) / days) / 10       # rounded down, so it never says "has 5.0"
+        raise NoData(f"{ticker} needs 5 years of daily prices, and has {has:.1f}.")
+    kind = info["kind"]
+    got = Prices(ticker, info["name"], kind, info["currency"], frame,
+                 [note for note in (cut, widened) if note], Market(days, COSTS.get(kind, 5.0)))
+    if got.short:
+        got.notes.append(f"Only {int(10 * got.years) / 10:.1f} years of prices, so these results are shaky.")
+    if kind == "INDEX":
+        got.notes.append(f"{ticker} is an index, which can't be bought, so treat these results as a guide.")
+    if kind == "FUTURE":
+        got.notes.append(f"{ticker} is a future, whose price jumps between contracts, so treat these results with care.")
+    got.notes.extend(info["said"])
+    return got
+
+
+def rescaling(frame: pd.DataFrame) -> pd.Series:
+    """How much later splits should have shrunk each day's price."""
+    ratio = frame.Splits.where(frame.Splits > 0, 1.0)
+    return ratio[::-1].cumprod()[::-1].shift(-1).fillna(1.0)
+
+
+def changes(new: pd.DataFrame, old: pd.DataFrame) -> pd.Series:
+    """How far each old closing price has moved, once new splits are allowed for."""
+    both = new.index.intersection(old.index)
+    expected = old.Close[both] * rescaling(old)[both] / rescaling(new)[both]
+    moved = (new.Close[both] / expected - 1).abs()
+    return moved[moved > 0.005]
+
+
+def compare(new: pd.DataFrame, old: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """Which prices to use, the download or the saved copy, and what to say about it."""
+    if len(new) < len(old):
+        return old, [f"Yahoo sent fewer days than before ({len(new)}, not {len(old)}), so the saved prices are used."]
+    moved = len(changes(new, old.iloc[:-SETTLING]))
+    prices = "price" if moved == 1 else "prices"
+    return new, [f"Yahoo has changed {moved} old closing {prices}, and the new ones are used."] if moved else []
+
+
+def load(ticker: str) -> tuple[pd.DataFrame, dict] | None:
+    """The saved copy. A damaged one is as good as none."""
+    try:
+        info = json.loads((folder(ticker) / "info.json").read_text(encoding="utf-8"))
+        info["checked"] = datetime.fromisoformat(info["checked"]).astimezone(timezone.utc)
+        frame = pd.read_csv(folder(ticker) / "prices.csv", index_col=0)
+        frame.index = pd.to_datetime(frame.index, format="%Y-%m-%d")
+        texts = [info[key] for key in ("name", "kind", "currency", "timezone")] + list(info["said"])
+        if list(frame.columns) != COLUMNS or frame.empty or not all(isinstance(t, str) for t in texts):
+            return None
+        return frame.astype(float), info
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def save(ticker: str, frame: pd.DataFrame, info: dict) -> None:
+    """Swap finished files in, so a killed or second process never leaves half of one."""
+    path = folder(ticker)
+    path.mkdir(parents=True, exist_ok=True)
+    handle, temp = tempfile.mkstemp(dir=path, prefix=".prices.", suffix=".tmp")
+    os.close(handle)
+    try:
+        frame.to_csv(temp)
+        os.replace(temp, path / "prices.csv")
+    finally:
+        Path(temp).unlink(missing_ok=True)
+    write_json(path / "info.json", info | {"checked": info["checked"].isoformat()})
+
+
+def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
+    ticker = clean(ticker)
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    saved = load(ticker)
+    if saved:
+        checked = saved[1]["checked"]
+        if checked.date() == now.date() and timedelta(0) <= now - checked < timedelta(hours=12):
+            return build(ticker, *saved)
+    try:
+        frame, facts = download(ticker)
+    except (NoData, Offline) as error:
+        if not saved:
+            if isinstance(error, NoData):
+                raise
+            raise NoData(f"Couldn't reach Yahoo for {ticker}; is the network on?") from error
+        old, info = saved
+        why = "Couldn't reach Yahoo" if isinstance(error, Offline) else "Yahoo sent nothing this time"
+        info["said"] = info["said"] + [f"{why}, so this uses the prices saved on {day(info['checked'])}."]
+        return build(ticker, old, info)
+    frame, said = finished(frame, facts["timezone"], now), []
+    if saved:
+        frame, said = compare(frame, saved[0])
+    if frame.empty:
+        raise unknown(ticker)
+    info = facts | {"checked": now, "said": said}
+    got = build(ticker, frame, info)      # a refused ticker raises here, before anything is written
+    save(ticker, frame, info)
+    return got
+
+
+def adjust(frame: pd.DataFrame) -> pd.DataFrame:
+    """Lower earlier prices by each dividend, so growth includes them. Yahoo's own version jitters."""
+    factor = (1 - frame.Dividends / frame.Close.shift()).fillna(1.0)
+    factor = factor[::-1].cumprod()[::-1].shift(-1).fillna(1.0)
+    out = frame[PRICES].mul(factor, axis=0)
+    out["Volume"] = frame.Volume.astype(float)
+    return out
