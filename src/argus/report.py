@@ -1,0 +1,110 @@
+"""Run every strategy on one ticker, and write what the app shows."""
+import json
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from argus import data
+from argus.files import home, write_json
+from argus.score import luck, measures
+from argus.strategy import FOLDER, find
+from argus.walk import simulate, walk_forward
+
+FORMAT = 1
+SURE = 0.95         # the share of random timings a result has to beat
+
+
+def verdict(mine: float, holding: float, lucky: float | None) -> str:
+    if mine <= holding:
+        return "no better"
+    return "beats" if lucky is not None and lucky > SURE else "maybe luck"
+
+
+def balance(returns: pd.Series) -> list[float]:
+    return [1.0] + [round(float(x), 8) for x in np.cumprod(1 + returns.to_numpy())]
+
+
+def entry(df: pd.DataFrame, strategy, market, holding: float) -> dict:
+    """Point N is the open of day N: the money so far, and the share held from there."""
+    decided, windows = walk_forward(df, strategy, market)
+    sim = simulate(df, decided.position, market.cost)
+    got, lucky, last = measures(sim.returns, market.days), luck(df, sim, market), decided.iloc[-1]
+    held = [round(float(x), 4) for x in sim.held]
+    promised = [w["promised"] for w in windows if w["promised"] is not None]
+    return {
+        "id": strategy.id, "name": strategy.name, "description": strategy.description,
+        "balance": balance(sim.returns), "held": held + held[-1:],
+        "measures": got | {"invested": float(sim.held.mean()), "trades": sim.trades},
+        "luck": lucky, "promised": float(np.mean(promised)) if promised else None,
+        "verdict": verdict(got["risk"], holding, lucky),
+        "now": {"decided": str(decided.index[-1].date()), "position": round(float(last.position), 4), "reason": str(last.reason)},
+        "windows": windows,
+    }
+
+
+def run(ticker: str, folder: Path = FOLDER, download=data.yahoo, now: datetime | None = None, say=print) -> dict:
+    ticker = data.clean(ticker)
+    say(f"Getting prices for {ticker}")
+    p = data.get(ticker, download, now)
+    df, market = data.adjust(p.frame), p.market
+    tested = df.index[2 * market.days:]
+    hold = simulate(df, pd.Series(1.0, index=tested), market.cost)
+    held = measures(hold.returns, market.days)
+    strategies, broken = find(folder)
+    failed = {Path(name).stem: problem for name, problem in broken.items()}
+    entries = []
+    for n, s in enumerate(strategies, 1):
+        say(f"Testing {s.name} ({n} of {len(strategies)})")
+        try:
+            entries.append(entry(df, s, market, held["risk"]))
+        except (Exception, SystemExit) as error:
+            failed[s.name] = str(error) if type(error) is ValueError else f"{type(error).__name__}: {error}"
+    dates = [str(d.date()) for d in tested[1:]]
+    result = {
+        "format": FORMAT, "ticker": ticker, "name": p.name, "kind": p.kind, "currency": p.currency,
+        "days": market.days, "cost": market.cost, "years": round(p.years, 1), "short": p.short, "notes": p.notes,
+        "from": dates[0], "through": dates[-1], "ran": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
+        "dates": dates, "hold": {"balance": balance(hold.returns), "measures": held},
+        "strategies": entries, "failed": failed,
+    }
+    write_json(data.folder(ticker) / "result.json", result)
+    index()
+    return result
+
+
+def results() -> list[dict]:
+    """Every readable result, by ticker."""
+    found = []
+    for path in sorted((home() / "tickers").glob("*/result.json")):
+        try:
+            r = json.loads(path.read_text(encoding="utf-8"))
+            if r["format"] == FORMAT:
+                found.append(r)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return found
+
+
+def index() -> dict:
+    """The list of tickers, and how many wins luck alone would give."""
+    found = results()
+    scores = [s["luck"] for r in found for s in r["strategies"] if s["luck"] is not None]
+    out = {
+        "tickers": [{k: r[k] for k in ("ticker", "name", "through", "years", "short")}
+                    | {"beats": sum(s["verdict"] == "beats" for s in r["strategies"])} for r in found],
+        "tally": {"tested": len(scores), "lucky": sum(x > SURE for x in scores), "expected": round((1 - SURE) * len(scores), 2)},
+    }
+    write_json(home() / "tickers/index.json", out)
+    return out
+
+
+def remove(ticker: str) -> bool:
+    path = data.folder(data.clean(ticker))
+    if not path.exists():
+        return False
+    shutil.rmtree(path)
+    index()
+    return True
