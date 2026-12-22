@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from argus import strategy, walk
+from argus import market, strategy, walk
 from argus.market import Market
 from argus.strategy import Fitted, Strategy
 from tests.made_up import prices
@@ -104,11 +104,11 @@ class Defaults(unittest.TestCase):
 
 class DaysInYear(unittest.TestCase):
     def test_weekends(self):
-        self.assertEqual(strategy.days_in_year(prices(100)), 252)
-        self.assertEqual(strategy.days_in_year(prices(100, freq="D")), 365)
+        self.assertEqual(market.days_in_year((prices(100)).index), 252)
+        self.assertEqual(market.days_in_year((prices(100, freq="D")).index), 365)
         odd = prices(300)
         saturday = odd.iloc[[200]].set_axis([pd.Timestamp("2020-10-10")])
-        self.assertEqual(strategy.days_in_year(pd.concat([odd, saturday]).sort_index()), 252)   # one special session
+        self.assertEqual(market.days_in_year((pd.concat([odd, saturday]).sort_index()).index), 252)   # one special session
 
 
 if __name__ == "__main__":

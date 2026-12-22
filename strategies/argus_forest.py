@@ -15,7 +15,8 @@ def spread(s, n):
 
 def signals(d):
     """The nine signals, and normal daily movement."""
-    close, high, low, volume = d.Close, d.High, d.Low, d.Volume
+    close, high, low = d.Close, d.High, d.Low
+    volume = d.Volume.where(d.Volume > 0).ffill()       # a day with none recorded says nothing, so keep the last
     def ema(s, n):
         return s.ewm(span=n, adjust=False).mean()
     def wilder(s):
@@ -68,7 +69,7 @@ class ArgusForest(Strategy):
     def fit(self, past, rows, market):
         from sklearn.ensemble import RandomForestClassifier
         if (past.Volume > 0).mean() < 0.5:
-            raise ValueError("needs trading volume, and this ticker has none")
+            raise ValueError("needs trading volume, and this ticker has too little")
         x, normal = signals(past)
         y = labels(past, normal)
         known = x.notna().all(axis=1).to_numpy() & ~np.isnan(y)

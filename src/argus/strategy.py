@@ -14,11 +14,6 @@ from argus.walk import simulate
 FOLDER = Path(__file__).resolve().parents[2] / "strategies"
 
 
-def days_in_year(prices: pd.DataFrame) -> int:
-    """365 for something that trades at weekends, 252 for a fund. One odd Saturday session doesn't count."""
-    return 365 if (prices.index.day_of_week == 5).mean() > 0.1 else 252
-
-
 @dataclass(frozen=True)
 class Fitted:
     """What was learned: the thing decide() uses, the choice in words, and the score it had while learning."""

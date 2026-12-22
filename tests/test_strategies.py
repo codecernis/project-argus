@@ -127,14 +127,20 @@ class Forest(unittest.TestCase):
         df["Volume"] = 0.0
         with self.assertRaises(ValueError) as caught:
             walk.walk_forward(df, self.forest, FUND)
-        self.assertEqual(str(caught.exception), "needs trading volume, and this ticker has none")
+        self.assertEqual(str(caught.exception), "needs trading volume, and this ticker has too little")
         df.iloc[::3, 4] = 1000.0                                  # still zero on most days
         with self.assertRaisesRegex(ValueError, "needs trading volume"):
             self.forest.fit(df, 504, FUND)
 
-    def test_gappy_volume_is_said_plainly_too(self):
+    def test_a_few_days_without_volume_do_not_stop_it(self):
+        df = prices(700)                    # Kuala Lumpur's holidays come through as days with none
+        df.iloc[5::20, df.columns.get_loc("Volume")] = 0.0
+        fitted = self.forest.fit(df, 504, FUND)
+        self.assertEqual(len(self.forest.decide(df, fitted.model)), 700)
+
+    def test_a_price_that_never_moves_is_said_plainly_too(self):
         df = prices(804)
-        df.iloc[::20, 4] = 0.0
+        df[["Open", "High", "Low", "Close"]] = 100.0
         with self.assertRaisesRegex(ValueError, "too few days"):
             self.forest.fit(df, 504, FUND)
 

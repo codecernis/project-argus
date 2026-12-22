@@ -160,7 +160,7 @@ class BadData(Home):
         self.assertEqual(len(again.frame), 1400)
 
     def test_a_huge_day_is_mentioned(self):
-        for kind, size, said in (("EQUITY", 2.1, True), ("EQUITY", 1.3, False), ("CURRENCY", 1.17, True), ("CURRENCY", 1.05, False)):
+        for kind, size, said in (("EQUITY", 2.1, True), ("EQUITY", 0.45, True), ("EQUITY", 0.62, False), ("EQUITY", 1.7, False), ("CURRENCY", 1.17, True), ("CURRENCY", 1.05, False)):
             df = made()
             df.iloc[700:, :4] *= size
             notes = self.get(df, ticker=f"T{kind[0]}{int(size * 100)}", kind=kind).notes

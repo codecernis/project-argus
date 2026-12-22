@@ -35,7 +35,7 @@ struct Detail: View {
                     Button("Test again") { m.test(r.ticker) }.controlSize(.small).disabled(m.running != nil).accessibilityLabel("Test \(r.ticker) again")
                 }
             }
-            Text("From \(day(r.from)) to \(day(r.through)), \(r.years.formatted(.number.precision(.fractionLength(0...1)))) years · \(r.currency)")
+            Text("Tested \(day(r.from)) to \(day(r.through)), from \(r.years.formatted(.number.precision(.fractionLength(0...1)))) years of prices · \(r.currency)")
                 .foregroundStyle(Theme.subtext).whole()
             ForEach(r.notes, id: \.self) { warning($0).font(.system(size: 12)) }
         }

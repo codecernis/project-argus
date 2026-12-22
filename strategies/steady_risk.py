@@ -1,4 +1,5 @@
-from argus.strategy import Strategy, days_in_year
+from argus.market import days_in_year
+from argus.strategy import Strategy
 
 
 class SteadyRisk(Strategy):
@@ -8,7 +9,7 @@ class SteadyRisk(Strategy):
     settings = [0.10, 0.15, 0.20]       # how bumpy the ride may be, as yearly volatility
 
     def position(self, prices, setting):
-        wild = prices.Close.pct_change().rolling(20).std() * days_in_year(prices) ** 0.5
+        wild = prices.Close.pct_change().rolling(20).std() * days_in_year(prices.index) ** 0.5
         return (setting / wild).clip(upper=1.0).fillna(0.0)
 
     def holding(self, setting):
