@@ -55,25 +55,102 @@ function splitter(first, changed, ask) {
   return { box, plan };
 }
 
-function setup() {
-  let limit = 0.2, then = null, plan;
-  const runs = past(), need = E.deal(runs), N = NEED[need.id];
-  const go = $('button', { className: 'main', textContent: `Start the ${need.years} years` }), hint = $('span', { className: 'dim' });
-  const ready = () => { const some = plan.cash < 1; go.disabled = !some || !then; hint.textContent = !some ? 'Pick at least one strategy.' : !then ? 'Say what you’ll do when it falls.' : ''; };
-  const s = splitter({}, p => { plan = p; ready(); }, { amount: need.amount, money: 50000, years: need.years });
-  const said = $('output', { textContent: `20%, or ${usd(10000)} of your first ${usd(50000)}` });
-  const why = $('input', { type: 'text', placeholder: 'Because…', ariaLabel: 'Why' });
-  go.onclick = () => { const all = E.starts(need.years); play(E.begin(all[Math.floor(Math.random() * all.length)], plan, limit, need), { then, why: why.value.trim() }); };
-  ready();
-  show($('h1', { textContent: 'New run' }), $('p', { className: 'dim', textContent: 'New York. The year is hidden. It could be any time since 1963.' }),
-    $('div', { className: 'need' }, $('b', { textContent: N.head }), $('div', { textContent: N.text }), $('div', { className: 'dim', textContent: `Luck matters: in ${N.luck} starts since 1963, no split I tried got there.` })),
-    $('h2', { textContent: '1. The biggest fall you think you could live with' }), $('p', { className: 'dim', textContent: 'Only a line on the chart. The run carries on if you pass it.' }),
-    $('label', { className: 'limit' }, $('input', { type: 'range', min: 10, max: 60, step: 5, value: 20, ariaLabel: 'Biggest fall', oninput: e => { limit = e.target.value / 100; said.textContent = `${pct(limit)}, or ${usd(50000 * limit)} of your first ${usd(50000)}`; } }), said),
-    $('h2', { textContent: '2. Pick up to three strategies' }), s.box,
-    $('h2', { textContent: '3. When I’m down 10%, I will…' }),
-    $('div', { className: 'choices' }, Object.entries(PLANS).map(([k, t]) => $('label', {}, $('input', { type: 'radio', name: 'then', onchange: () => { then = k; ready(); } }), ` ${t}`))), why,
-    $('div', { className: 'go' }, go, hint),
+const TROUBLES = { slide: ['Slow slide', 'A year or more'], crash: ['Sudden crash', 'Within weeks'], rates: ['Rates jump', 'Bonds fall'], choppy: ['Choppy years', 'Going nowhere'], rise: ['Long rise', 'Growth per year'] };
+const signed = v => `${Math.round(v * 100) > 0 ? '+' : ''}${pct(Math.round(v * 100) === 0 ? 0 : v)}`;
+
+// The portfolio: every saved version, newest last. Only ever adds.
+const versions = () => { try { const x = JSON.parse(localStorage.argusBuild || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } };
+const keepVersion = (plan, note) => { localStorage.argusBuild = JSON.stringify([...versions(), { plan, note, when: new Date().toISOString().slice(0, 10) }]); };
+const readWords = t => { const plan = {}; for (const [, name, n] of (t || '').matchAll(/([^,]+?) (\d+)%/g)) { const k = E.RULES.find(k => INFO[k][0] === name.trim()) || (name.trim() === 'Steady risk' ? 'steady' : ''); if (k) plan[k] = n / 100; } return plan; };
+const samePlan = (a, b) => words(a) === words(b);
+
+// Build the portfolio, see how it copes, change a piece. The need stays put until a run starts.
+let need = null;
+function workshop() {
+  const runs = past(), last = runs.at(-1), list = versions(), saved = list.at(-1)?.plan || null;
+  need ||= E.deal(runs);
+  const N = NEED[need.id], ask = { amount: need.amount, money: 50000, years: need.years };
+  const slots = [0, 1, 2].map(() => ({ k: '', n: 0 }));
+  const fill = plan => { slots.forEach(s => { s.k = ''; s.n = 0; }); Object.keys(plan).filter(k => k !== 'cash' && plan[k] > 0).forEach((k, i) => { slots[i].k = k; slots[i].n = Math.round(plan[k] * 20) * 5; }); };
+  fill(saved || readWords(last?.plan));
+  const used = () => slots.reduce((a, s) => a + (s.k ? s.n : 0), 0);
+  const plan = () => { const p = {}; for (const s of slots) if (s.k && s.n) p[s.k] = s.n / 100; if (used() < 100) p.cash = (100 - used()) / 100; return p; };
+  const open = new Set(), sheet = $('div'), rows = [], cash = $('output'), hint = $('span', { className: 'dim' });
+  const note = $('input', { type: 'text', placeholder: 'What are you fixing? (optional)', ariaLabel: 'What are you fixing?' });
+  const keep = $('button', { textContent: 'Save this version', onclick: () => { keepVersion(plan(), note.value.trim()); workshop(); } });
+  const undo = $('button', { textContent: 'Undo changes', onclick: () => { fill(saved); paint(); } });
+  const go = $('button', { className: 'main', onclick: () => { if (!saved || !samePlan(plan(), saved)) keepVersion(plan(), note.value.trim()); prepare(plan()); } });
+
+  function table() {
+    const p = plan(), held = slots.filter(s => s.k && s.n).map(s => s.k), changed = saved && !samePlan(p, saved);
+    const cols = [...held.map(k => ({ name: INFO[k][0], plan: { [k]: 1 }, cls: 'part' })), changed && { name: 'Saved', plan: saved, cls: 'part' }, { name: changed ? 'New' : 'Whole portfolio', plan: p, cls: 'whole' }].filter(Boolean);
+    for (const c of cols) { c.sheet = E.sheet(c.plan); c.out = E.outlook(c.plan, ask); }
+    const now = cols.at(-1), was = changed ? cols.at(-2) : null;
+    // Green or red only for a change of at least a whole point.
+    const cell = (c, v, before, text, up = 1) => { const d = c === now && was ? (Math.round(v * 100) - Math.round(before * 100)) * up : 0; return $('td', { className: `${c.cls} ${d > 0 ? 'good' : d < 0 ? 'bad' : ''}` }, text, d ? $('span', { className: 'small', textContent: d > 0 ? ' better' : ' worse' }) : null); };
+    const body = Object.entries(TROUBLES).flatMap(([id, [name, what]]) => {
+      const at = c => c.sheet.find(x => x.id === id), shown = open.has(id);
+      const more = $('button', { className: 'more', textContent: name, ariaExpanded: shown, onclick: () => { shown ? open.delete(id) : open.add(id); paint(); sheet.querySelector(`[data-id=${id}]`).focus(); } }); more.dataset.id = id;
+      const examples = at(now).each.flatMap((x, i) => {
+        const ev = EVENTS.filter(([d]) => d >= x.from.slice(0, 7) && d <= x.to.slice(0, 7));
+        return [$('tr', { className: 'eg' }, $('td', { textContent: `${month(x.from)} to ${month(x.to)}` }), cols.map(c => $('td', { className: c.cls, textContent: signed(at(c).each[i].v) }))), ...(id !== 'rise' && ev.length ? [$('tr', { className: 'eg news' }, $('td', { colSpan: cols.length + 1, className: 'dim small', textContent: `In the news: ${ev.map(e => e[1]).join('; ')}.` }))] : [])];
+      });
+      return [$('tr', {}, $('td', {}, more, $('div', { className: 'dim small', textContent: what })), cols.map(c => cell(c, at(c).now, was && at(was).now, signed(at(c).now)))), ...(shown ? examples : [])];
+    });
+    const reach = $('tr', { className: 'top' }, $('td', {}, $('b', { textContent: `Reached ${usd(need.amount)}` }), $('div', { className: 'dim small', textContent: `In ${need.years} years, every start` })), cols.map(c => cell(c, Math.round(c.out.reach * 10) / 10, was && Math.round(was.out.reach * 10) / 10, often(c.out.reach))));
+    const fall = $('tr', {}, $('td', {}, $('b', { textContent: 'Typical worst fall' }), $('div', { className: 'dim small', textContent: 'Over 10 years' })), cols.map(c => cell(c, c.out.typical, was && was.out.typical, pct(c.out.typical))));
+    // The weak spot, and the piece doing most of the damage there.
+    const worst = now.sheet.filter(x => x.id !== 'rise').reduce((a, x) => x.now < a.now ? x : a), hit = held.map(k => ({ k, v: p[k] * E.sheet({ [k]: 1 }).find(x => x.id === worst.id).now })).sort((a, b) => a.v - b.v)[0];
+    const weak = !held.length ? 'Pick a strategy to see how it copes.' : worst.now < -0.03 ? `Weak spot: ${TROUBLES[worst.id][0].toLowerCase()}, ${signed(worst.now)}.${held.length > 1 ? ` Most of that comes from ${INFO[hit.k][0]}.` : ''}` : 'No big weak spot in these examples. Check what it costs you in a long rise.';
+    sheet.replaceChildren($('p', { className: 'weak', textContent: weak }), $('div', { className: 'scroll' }, $('table', { className: 'sheet' }, $('tr', {}, $('th', { textContent: 'Trouble' }), cols.map(c => $('th', { className: c.cls, textContent: c.name }))), body, reach, fall)));
+  }
+  function paint() {
+    const left = 100 - used(), changed = saved && !samePlan(plan(), saved), any = slots.some(s => s.k && s.n);
+    rows.forEach((r, i) => {
+      const s = slots[i], taken = slots.filter((x, j) => j !== i).map(x => x.k);
+      for (const o of r.pick.querySelectorAll('option')) o.disabled = !!o.value && taken.includes(o.value);
+      r.pick.value = s.k; r.slide.value = s.n; r.slide.disabled = !s.k; r.out.textContent = s.k ? `${s.n}%` : ''; r.about.textContent = s.k ? `${INFO[s.k][1]} ` : 'Empty slot.'; r.weak.textContent = s.k ? INFO[s.k][2] : ''; r.tag.replaceChildren(...(s.k ? [tag(ALONE[s.k].risk)] : [])); r.row.className = `piece ${s.k ? 'on' : ''}`;
+    });
+    cash.textContent = `${left}%`;
+    keep.hidden = !any || (saved && !changed); undo.hidden = !changed; note.hidden = keep.hidden;
+    go.textContent = keep.hidden ? 'Take it into a hidden run' : 'Save it and take it into a hidden run'; go.disabled = !any; hint.textContent = !any ? 'Fill at least one slot.' : left === 0 && slots.some(s => s.k && !s.n) ? 'Lower another piece to make room.' : '';
+    table();
+  }
+  for (let i = 0; i < 3; i++) {
+    const s = slots[i], group = r => $('optgroup', { label: RISK[r] }, E.RULES.filter(k => ALONE[k].risk === r).map(k => $('option', { value: k, textContent: INFO[k][0] })));
+    const pick = $('select', { ariaLabel: `Slot ${i + 1}`, onchange: () => { const had = s.k; s.k = pick.value; if (!s.k) s.n = 0; else if (!had) { s.n = 0; s.n = Math.min(30, 100 - used()); } paint(); } }, $('option', { value: '', textContent: 'Empty' }), ['safe', 'medium', 'high'].map(group));
+    const slide = $('input', { type: 'range', min: 0, max: 100, step: 5, ariaLabel: `Slot ${i + 1}, share of your money`, oninput: () => { const v = +slide.value; s.n = 0; s.n = Math.min(v, 100 - used()); paint(); } });
+    const out = $('output'), about = $('span'), weak = $('span', { className: 'dim' }), t = $('span', { className: 'risk' });
+    rows.push({ pick, slide, out, about, weak, tag: t, row: $('div', {}, $('div', { className: 'slot' }, pick, t, $('div', { className: 'slide' }, slide, out)), $('div', { className: 'small' }, about, weak)) });
+  }
+  const count = (v, i) => { const mine = runs.filter(r => r.version === i + 1), got = mine.filter(r => r.met).length; return mine.length ? `${mine.length} run${mine.length === 1 ? '' : 's'}, reached the goal in ${got}` : 'No runs yet'; };
+  show($('h1', { textContent: 'Your portfolio' }),
+    last?.lesson && $('div', { className: 'need' }, $('b', { textContent: 'From your last run' }), $('div', { textContent: last.lesson })),
+    $('div', { className: 'need gap' }, $('b', { textContent: `Next goal: ${N.head.toLowerCase()}` }), $('div', { textContent: N.text }), $('div', { className: 'dim', textContent: `Luck matters: in ${N.luck} starts since 1963, no split I tried got there.` })),
+    $('h2', { textContent: 'Three slots' }), !saved && last && $('p', { className: 'dim', textContent: 'Started from your last run’s split. Save it to make it yours.' }),
+    $('div', { className: 'pick' }, rows.map(r => r.row), $('div', { className: 'piece left' }, $('div', { className: 'small' }, $('b', { textContent: 'Cash ' }), $('span', { className: 'dim', textContent: 'Whatever is left. Never falls, but grows slowly.' })), cash)),
+    $('h2', { textContent: 'How it copes' }), sheet,
+    $('p', { className: 'dim small gap', textContent: 'Each figure is the average of three real past examples. Press a trouble to see them. If you tune only for these, you’ll be ready for the past. The hidden run is the real test.' }),
+    $('div', { className: 'gap' }, note), $('div', { className: 'go' }, go, keep, undo, hint),
+    list.length > 0 && $('section', {}, $('h2', { textContent: 'Versions' }), $('div', { className: 'rules' }, list.map((v, i) => $('div', { className: 'fail' }, $('b', { textContent: `Version ${i + 1}` }), $('span', { className: 'dim', textContent: `  ${v.when}. ${count(v, i)}.` }), $('div', { textContent: words(v.plan) }), v.note && $('div', { className: 'dim', textContent: `“${v.note}”` }), i < list.length - 1 && $('button', { className: 'more', textContent: 'Load this one', onclick: () => { fill(v.plan); paint(); scrollTo(0, 0); } }))).reverse().slice(0, 6))),
     runs.length > 0 && $('section', {}, $('h2', { textContent: 'Your past runs' }), $('div', { className: 'scroll' }, $('table', {}, $('tr', {}, ['When', 'Need', 'Starting plan', 'Worst fall', 'Your limit', 'Ended with'].map(t => $('th', { textContent: t }))), runs.slice(-8).reverse().map(r => $('tr', {}, $('td', { textContent: r.when }), $('td', { textContent: r.need ? `${usd(r.needed)} in ${r.years} years: ${r.met ? 'got there' : 'fell short'}` : 'None set' }), $('td', { textContent: r.plan }), $('td', { className: r.worst < -r.limit ? 'bad' : '', textContent: pct(r.worst) }), $('td', { textContent: pct(r.limit) }), $('td', { textContent: usd(r.money) })))))));
+  paint();
+}
+
+// The last step before a run: a limit and a promise.
+function prepare(plan) {
+  let limit = 0.2, then = null;
+  const mine = need, N = NEED[mine.id], version = versions().length;
+  const go = $('button', { className: 'main', textContent: `Start the ${mine.years} years`, disabled: true }), hint = $('span', { className: 'dim', textContent: 'Say what you’ll do when it falls.' });
+  const said = $('output', { textContent: `20%, or ${usd(10000)} of your first ${usd(50000)}` }), why = $('input', { type: 'text', placeholder: 'Because…', ariaLabel: 'Why' });
+  go.onclick = () => { const all = E.starts(mine.years), r = E.begin(all[Math.floor(Math.random() * all.length)], plan, limit, mine); r.version = version; need = null; play(r, { then, why: why.value.trim() }); };
+  show($('h1', { textContent: 'Before you go in' }), $('p', { className: 'dim', textContent: 'New York. The year is hidden. It could be any time since 1963.' }),
+    $('div', { className: 'need' }, $('b', { textContent: N.head }), $('div', { textContent: N.text }), $('div', { textContent: `You’re taking: ${words(plan)}.` })),
+    $('h2', { textContent: '1. The biggest fall you think you could live with' }), $('p', { className: 'dim', textContent: 'Only a line on the chart. The run carries on if you pass it. It’s measured from your highest point, so it climbs as you do.' }),
+    $('label', { className: 'limit' }, $('input', { type: 'range', min: 10, max: 60, step: 5, value: 20, ariaLabel: 'Biggest fall', oninput: e => { limit = e.target.value / 100; said.textContent = `${pct(limit)}, or ${usd(50000 * limit)} of your first ${usd(50000)}`; } }), said),
+    $('h2', { textContent: '2. When I’m down 10%, I will…' }),
+    $('div', { className: 'choices' }, Object.entries(PLANS).map(([k, t]) => $('label', {}, $('input', { type: 'radio', name: 'then', onchange: () => { then = k; go.disabled = false; hint.textContent = ''; } }), ` ${t}`))), why,
+    $('div', { className: 'go' }, go, $('button', { textContent: 'Back to the workshop', onclick: workshop }), hint));
 }
 
 // Lines over time. Each line: {path, name, cls}. `marks` are day numbers of the fall pauses.
@@ -220,8 +297,10 @@ function extremes(r, mine) {
 
 function review(r) {
   const D = E.data(), span = r.end - r.start, from = D.dates[r.start], to = D.dates[r.end], amount = r.need.amount;
+  const hurt = E.blame(r), [bad] = Object.entries(hurt.parts).filter(([k]) => k !== 'cash').sort((a, b) => a[1] - b[1]), did = E.RULES.filter(k => hurt.parts[k] !== undefined).length;
+  const lesson = `${month(from)} to ${month(to)}: ${E.total(r.pots) >= amount ? 'you reached' : 'you missed'} ${usd(amount)}. Your worst fall was ${pct(-hurt.fall)}, from ${month(D.dates[hurt.from])} to ${month(D.dates[hurt.low])}.${bad && bad[1] < 0 ? did === 1 ? ` You held ${INFO[bad[0]][0]}.` : ` ${INFO[bad[0]][0]} caused ${Math.max(1, Math.round(-bad[1] * 100))} of those ${Math.round(-hurt.fall * 100)} points.` : ''}`;
   const mine = E.judge(r.path, r.limit, amount), same = E.untouched(r.start, r.plan0, r.need), sj = E.judge(same.path, r.limit, amount), plain = E.plainMix(r), pj = E.judge(plain.path, r.limit, amount);
-  if (!r.saved) keepRun({ when: `${from.slice(0, 4)}–${to.slice(0, 4)}`, plan: words(r.plan0), limit: r.limit, worst: mine.worst, money: mine.money, pass: mine.pass, need: r.need.id, needed: amount, years: r.years, met: mine.met });
+  if (!r.saved) keepRun({ when: `${from.slice(0, 4)}–${to.slice(0, 4)}`, plan: words(r.plan0), limit: r.limit, worst: mine.worst, money: mine.money, pass: mine.pass, need: r.need.id, needed: amount, years: r.years, met: mine.met, version: r.version, lesson });
   r.saved = true;
   const dec = E.stretches(r.plan0, r.limit, r.need), any = E.anyMix(r.start, r.limit, r.need), choices = E.choices(r), changed = r.changes.length > 0;
   const row = (name, j, note) => $('tr', {}, $('td', {}, $('b', { textContent: name }), $('div', { className: 'dim', textContent: note })), $('td', { className: j.kept ? 'good' : 'bad', textContent: pct(j.worst) }), $('td', { className: j.met ? 'good' : 'bad', textContent: usd(j.money) }));
@@ -238,6 +317,7 @@ function review(r) {
     $('div', { className: 'verdicts' }, $('div', {}, $('div', { className: 'dim', textContent: `Needed ${usd(amount)} ${NEED[r.need.id].for}` }), $('b', { className: mine.met ? 'good' : 'bad', textContent: !mine.met ? `${usd(Math.max(1, -gap))} short` : gap < 0.5 ? 'Got there exactly' : `Got there, with ${usd(gap)} over` })), $('div', {}, $('div', { className: 'dim', textContent: `Worst fall (your limit was ${pct(r.limit)})` }), $('b', { className: mine.kept ? 'good' : 'bad', textContent: pct(-mine.worst, 1) }))),
     chart([{ path: r.path, name: 'You', cls: 'you' }, changed && { path: same.path, name: 'If you’d changed nothing', cls: 'same' }, { path: plain.path, name: 'Plain mix', cls: 'plain' }].filter(Boolean), { span, years: r.years, need: amount, limit: r.limit, marks: r.marks, label: `Your money from ${from} to ${to}` }),
     $('p', { textContent: story(r) }),
+    $('div', { className: 'need' }, $('b', { textContent: 'What to look at in the workshop' }), $('div', { textContent: lesson.slice(lesson.indexOf('Your worst fall')) }), $('div', { className: 'go tight' }, $('button', { textContent: 'Back to the workshop', onclick: workshop }))),
     $('h2', { textContent: 'Did your changes help?' }), $('p', { textContent: help }),
     changed && $('ul', {}, choices.map(c => $('li', {}, `${month(D.dates[c.day])}: changed to ${words(c.plan)}. “${c.why}”`, $('div', { textContent: effect(c) })))),
     changed && $('p', { className: 'dim', textContent: 'Each change is judged as if you’d made no more after it. One run is mostly luck: the same change could do the opposite in other years.' }),
@@ -249,9 +329,9 @@ function review(r) {
     $('p', { textContent: any.met ? `Of ${any.tried} splits I tried over these same years, ${any.met} got to ${usd(amount)} and ${any.passed} of those stayed within your limit too.` : `None of the ${any.tried} splits I tried got to ${usd(amount)} over these years. These were hard years for everyone.` }),
     $('p', { textContent: `Your starting split, left alone, did both in ${wins} of ${dec.length} separate ${r.years}-year stretches:` }),
     $('div', { className: 'decades' }, dec.map(d => $('div', { className: d.pass ? 'good' : 'bad' }, $('b', { textContent: d.pass ? 'Did both' : !d.kept && !d.met ? 'Fell too far and short' : !d.kept ? 'Fell too far' : 'Fell short' }), $('div', { textContent: `${d.from.slice(0, 4)}–${d.to.slice(0, 4)}` }), $('div', { className: 'dim', textContent: `${pct(d.worst)}, ${usd(d.money)}` })))),
-    $('div', { className: 'go' }, $('button', { className: 'main', textContent: 'New run', onclick: setup })),
+    $('div', { className: 'go' }, $('button', { className: 'main', textContent: 'Back to the workshop', onclick: workshop })),
     $('p', { className: 'dim small', textContent: 'Rough numbers: dividends before 1988 are a guess, bond returns are worked out from yields, and there’s no tax. This shows how the rules behaved, not what to do with real money.' }));
   title.focus({ preventScroll: true });
 }
 
-fetch('data.json', { cache: 'no-cache' }).then(r => r.json()).then(d => { E.load(d); ALONE = Object.fromEntries(E.RULES.map(k => [k, E.outlook({ [k]: 1 })])); setup(); }).catch(() => show($('h1', { textContent: 'No history yet' }), $('p', { textContent: 'Run make_data.py first.' })));
+fetch('data.json', { cache: 'no-cache' }).then(r => r.json()).then(d => { E.load(d); ALONE = Object.fromEntries(E.RULES.map(k => [k, E.outlook({ [k]: 1 })])); workshop(); }).catch(e => { console.error(e); show($('h1', { textContent: 'No history yet' }), $('p', { textContent: 'Run make_data.py first.' })); });

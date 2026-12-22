@@ -142,6 +142,17 @@ University, Apr 1977 to Apr 1987. Started 30% 10-month average, 35% Step back, 3
 - Event dates were checked on the web. Recession months came from a summary of Wikipedia's table, because NBER's page refused.
 - Not known yet: what Kyle was thinking, or whether the years were recognised.
 
+## Back to the build: the workshop (2026-12-22)
+
+Kyle noticed we'd drifted from Epic Seven: we had built the fight, not the place to gear up for it. Each run started from zero, and the stat sheet had been cut. Kyle chose "workshop first", ahead of the [second round's](team/ROUND2.md) five changes.
+
+- **One saved portfolio**, with every version kept, a note on what each was fixing, and how its runs went.
+- **Three slots.** Swap a piece and see what gets better and worse, next to the saved version.
+- **A stat sheet:** slow slide, sudden crash, rates jump, choppy years, long rise. Each figure is the average of three past examples, chosen by what shares and bonds did (the rule is in `engine.js`), not by which strategy they suit.
+- **The loop:** workshop, hidden run, what broke, back to the workshop.
+- **The risk:** tuning for these fifteen examples only prepares you for the past, and the hidden runs draw on the same years. The page says the hidden run is the real test.
+- Strategy settings still can't be changed. A run's own changes don't alter the saved portfolio.
+
 ## Still unknown
 
 - Whether it's any fun. Only trying it will tell.

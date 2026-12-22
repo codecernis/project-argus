@@ -12,7 +12,6 @@ Parked. Not promised.
 
 From the design team, not built:
 
-- A sheet showing how a split copes with a slow slide, a sudden crash, a jump in interest rates and a long calm rise.
 - A field notebook that fills in as strategies fail on you.
 - A one-line note to your next self.
 - A book of falls: which of the 15 big falls you've lived through, and how each split coped.
