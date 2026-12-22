@@ -57,6 +57,18 @@ ul { padding-left: 20px; }
 .rule .about { flex: 1 1 260px; } .rule .alone { flex: none; width: 120px; text-align: right; }
 .rule .slide { display: flex; align-items: center; gap: 8px; flex: none; width: 230px; } .slide input { flex: 1; min-width: 0; accent-color: var(--accent); }
 .rule.cash output { margin: 0; } .rule.off { opacity: .55; }
-.outlook { position: sticky; bottom: 0; padding: 12px 14px; background: var(--card); border: 1.5px solid var(--accent); border-radius: 8px; box-shadow: 0 -6px 16px rgb(0 0 0 / .12); }
-.facts { display: flex; flex-wrap: wrap; gap: 4px 32px; margin: 6px 0; } .facts b { font-size: 18px; font-variant-numeric: tabular-nums; }
-@media (max-width: 640px) { .rule { flex-wrap: wrap; } .rule .slide { width: 100%; } }
+.outlook { position: sticky; bottom: 0; padding: 8px 14px; line-height: 1.35; background: var(--card); border: 1.5px solid var(--accent); border-radius: 8px; box-shadow: 0 -6px 16px rgb(0 0 0 / .12); }
+.facts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 4px; } .facts b { font-size: 16px; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .outlook { position: static; } .rule { flex-wrap: wrap; } .rule .slide { width: 100%; } }
+[hidden] { display: none !important; }
+.need { padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.pause.calm { border-left-color: var(--accent); }
+.line.needline { stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 8 4; opacity: .7; } .k.needline::before { border-top: 1.5px dashed var(--ink); }
+.lanes { display: grid; gap: 10px; font-variant-numeric: tabular-nums; }
+.lane > div { display: flex; flex-wrap: wrap; gap: 0 18px; } .lane b { min-width: 140px; }
+.lane svg { display: block; width: 100%; height: 16px; }
+.lane .shares, .lane .bonds { fill: var(--accent); } .lane .bonds { fill-opacity: .35; }
+.lane .span { fill: none; stroke: var(--line); vector-effect: non-scaling-stroke; }
+[tabindex="-1"]:focus { outline: none; }
+.k.inshares::before, .k.inbonds::before, .k.incash::before { height: 10px; border: 1px solid var(--line); background: var(--accent); } .k.inbonds::before { background: color-mix(in srgb, var(--accent) 35%, transparent); } .k.incash::before { background: none; }
+.facts .dim { font-size: 13px; }
