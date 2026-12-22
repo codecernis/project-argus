@@ -54,7 +54,14 @@ Claude's proposals on top, not confirmed:
 | B. Hermes in charge. You ask in chat, and it calls the tools and Claude | No new screens | Qwen decides what to fetch and when to ask Claude, which is untested; portfolios are hard to see in chat |
 | C. Claude only, no Qwen | Simplest, one less place for mistakes | No free daily history; more use of Claude |
 
+**Kyle picked A, the Argus app, on 2026-12-23.**
+
+## Next: one small test, waiting on Kyle's yes
+Fetch about ten NVDA news items (headline, summary, link) from Yahoo with the installed `yfinance`, have `qwen3.5:9b` turn them into facts, and check each fact against its item. Throwaway, kept out of the repo.
+- Pass: no invented or reversed facts, and every fact has the right link and date.
+- Fail: Claude reads the news directly (way C's step inside way A), and Qwen is dropped.
+- Then the written design.
+
 ## Open
-- Which way: asked on 2026-12-23.
 - How Argus calls Claude (his plan or a paid key), and what it costs: not checked.
 - What Yahoo's news calls really return, and whether Qwen pulls facts from it correctly: not tested.
