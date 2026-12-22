@@ -91,12 +91,28 @@ Claude's proposals:
 - A model picking from memory favours famous past winners and may be out of date. The screen says so.
 - Build order: one ticker Kyle picks; the portfolio; up to four compared; suggestions last.
 
-## Next: one small test, waiting on Kyle's yes
+## The news test
 Fetch about ten NVDA news items (headline, summary, link) from Yahoo with the installed `yfinance`. Give `qwen3.5:9b` six claims written after reading them: two backed up, two contradicted, two not mentioned. Throwaway, kept out of the repo, news deleted afterwards.
 - Pass: all six marked correctly, each with the right link.
 - Fail: Claude reads the news directly, and Qwen is dropped.
 - Then the written design.
 
+**Result, 2026-12-23: failed.** Same six claims five times, order shuffled after the first, temperature 0. All six right in 2 of 5 runs; 25 of 30 answers right.
+
+| Claims | Right |
+| --- | --- |
+| Backed up | 10 of 10 |
+| Not mentioned | 10 of 10 |
+| Contradicted | 5 of 10 |
+
+- Four of the five misses said "not found" when the news said the opposite; the fifth cited the wrong item. One right answer came with a quote that wasn't in the news.
+- About 9 to 13 seconds for six claims.
+- **Yahoo's news is thin.** All ten items were from one six-hour stretch of 22 December, four were videos, and each was a headline and a sentence or two. Nothing on sales or profits.
+- Only one ticker, one day and one prompt. Checking one claim at a time wasn't tried.
+
+**Claude's proposal:** code saves the headlines and links, which needs no AI. Sonnet checks the claims, one call per ticker, seeing only public news. The last model alone sees holdings.
+
 ## Open
 - How Argus calls Claude (his plan or a paid key), and what it costs: not checked.
-- What Yahoo's news calls really return, and whether Qwen pulls facts from it correctly: not tested.
+- Whether Sonnet replaces Qwen as the checker: asked on 2026-12-23. Sonnet hasn't been given this test.
+- A better source than Yahoo's headlines, such as company filings.
