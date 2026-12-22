@@ -34,7 +34,6 @@ So: Kyle picks a ticker, and it gives an opinion in a blunt, friendly voice, the
 
 ## Claude's proposals, not confirmed by Kyle
 - Code works out every number; the model only writes the opinion, and names its sources.
-- A looked-up ticker is dropped later unless it's added to the portfolio.
 - "Min and max" read as the price range to buy in. It could mean the amount of money.
 - Keep each verdict with its date and price, to check later whether the advisor was any good.
 
@@ -45,7 +44,6 @@ This settles who writes the opinion: Sonnet or Opus, from facts Qwen has collect
 
 Claude's proposals on top, not confirmed:
 - Prices, ranges and dates come from code, never through Qwen. Qwen only turns news into short facts, each with its link, date and the original words.
-- Big price files can be deleted; the small facts file per ticker is kept, so the history grows.
 
 ## Ways to build it
 | Way | For | Against |
@@ -55,6 +53,17 @@ Claude's proposals on top, not confirmed:
 | C. Claude only, no Qwen | Simplest, one less place for mistakes | No free daily history; more use of Claude |
 
 **Kyle picked A, the Argus app, on 2026-12-23.**
+
+## Storage: Kyle, 2026-12-23
+> If its a one-off session then it deletes the information, if I want to keep it then it stores the information and date into a cheap and small file, if I want to compare then it maintains full context?
+
+| Mode | On disk |
+| --- | --- |
+| One-off | Everything deleted when the session ends. Claude proposes keeping one line: ticker, date, price, verdict |
+| Keep | One small dated facts file, with the original words and links. Prices deleted and fetched again when needed |
+| Compare | Facts files of the tickers being compared, with prices fetched again for the session, then deleted |
+
+Measured on 2026-12-23: 11 tickers take 6.1 MB a price copy and 12 MB of results. That's about 0.55 MB and 1.1 MB a ticker. The engine keeps ten price copies (`KEEP` in `prices.py`), so a ticker grows to about 6.7 MB. Portfolio tickers should keep one or two copies. This replaces the earlier proposal to keep every facts file.
 
 ## Next: one small test, waiting on Kyle's yes
 Fetch about ten NVDA news items (headline, summary, link) from Yahoo with the installed `yfinance`, have `qwen3.5:9b` turn them into facts, and check each fact against its item. Throwaway, kept out of the repo.
