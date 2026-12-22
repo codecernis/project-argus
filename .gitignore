@@ -9,3 +9,4 @@ dist/
 
 # Throwaway page: prices are never committed
 spike/data.json
+spike/team.json

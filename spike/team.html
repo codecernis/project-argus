@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Argus, team sketch</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f7f7f5, #17181a); --card: light-dark(#fff, #202225); --ink: light-dark(#1d1f21, #ececea); --dim: light-dark(#63676b, #a0a4a8); --line: light-dark(#d4d4d0, #3a3d41); --accent: light-dark(#1f5fa8, #7db4f0); --bad: light-dark(#b3372b, #f08a7e); --good: light-dark(#23714a, #74c79b); }
+* { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+main { max-width: 860px; margin: 0 auto; padding: 22px 18px 40px; } h1 { font-size: 26px; margin: 0; } h1:focus { outline: none; } h2 { font-size: 15px; margin: 22px 0 8px; }
+button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; padding: 8px 14px; } button:hover:not(:disabled) { border-color: var(--accent); } button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .dim { color: var(--dim); } .good { color: var(--good); } .bad { color: var(--bad); } [hidden] { display: none !important; }
+.go { background: var(--accent); border-color: var(--accent); color: light-dark(#fff, #10202f); font-weight: 650; font-size: 17px; padding: 12px 34px; } .center { display: flex; justify-content: center; gap: 12px; margin: 20px 0 0; }
+.team { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; font-weight: 650; } .hero[aria-pressed=true] { border: 2px solid var(--accent); padding: 9px; } .hero svg { width: 74px; height: 74px; } .hero.on { background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+.build { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 10px; align-items: center; margin-top: 14px; } .ring { position: relative; width: 300px; height: 290px; margin: 0 auto; } .ring > svg { position: absolute; left: 95px; top: 90px; width: 110px; height: 110px; }
+.tile { width: 72px; height: 58px; padding: 0; border: 0; border-radius: 12px; color: #fff; font-weight: 650; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; } .ring .tile { position: absolute; } .ring .tile[aria-pressed=true] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); } .tile.hurt::after { content: ""; position: absolute; right: -4px; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--bad); border: 2px solid var(--bg); }
+.tray { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; } .tray .tile { opacity: .92; } .tray .tile[aria-pressed=true] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
+.us { background: #2563a8; } .small { background: #3a6fc4; } .world { background: #4a62b8; } .emerging { background: #5a4fb0; } .bonds { background: #2b7a5b; } .gold { background: #946200; } .goods { background: #a8502c; } .cash { background: #62676d; }
+text { fill: var(--dim); font-size: 12px; } text { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; } text.n { fill: var(--ink); font-size: 15px; font-weight: 650; } text.good { fill: var(--good); } text.bad { fill: var(--bad); }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 20px; } .pips { display: flex; gap: 5px; align-items: center; } .pip { width: 18px; height: 8px; border-radius: 4px; background: var(--line); } .pip.f { background: var(--accent); } .pip.o { width: 13px; height: 13px; border-radius: 50%; }
+.chart { width: 100%; display: block; margin: 8px 0; } .hit { text-align: center; font-size: 22px; font-weight: 650; min-height: 32px; } .slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 10px 0 14px; } .slots .tile { width: 100%; }
+.marks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; } .mark { padding: 12px 14px; border-radius: 12px; border: 1.5px solid currentColor; font-size: 19px; font-weight: 650; } .mark div { font-size: 13px; font-weight: 400; color: var(--dim); }
+.bars { display: grid; gap: 6px; } .bar { display: grid; grid-template-columns: 86px 1fr 74px 52px; align-items: center; gap: 10px; } .bar i { display: block; height: 16px; border-radius: 5px; background: var(--line); } .bar.you { font-weight: 650; } .bar.you i { background: var(--accent); } .bar span:nth-child(n+3) { text-align: right; } .row { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 7px 0; border-bottom: 1px solid var(--line); } .row b { min-width: 170px; }
+@media (max-width: 520px) { .slots { gap: 4px; } .slots .tile { font-size: 11px; } .chart text { font-size: 22px; } }
+</style></head><body><main id="app"></main>
+<script src="team-engine.js"></script>
+<script>
+const T = Team, $ = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k.flat().filter(x => x != null && x !== false)); return e; };
+const app = document.getElementById('app'), show = (...k) => { app.replaceChildren(...k.flat(2).filter(Boolean)); scrollTo(0, 0); }, NS = 'http://www.w3.org/2000/svg';
+const el = (t, a, text) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (text != null) e.textContent = text; return e; };
+const usd = v => `$${Math.round(v).toLocaleString('en-US')}`, sign = v => { const n = Math.round(v * 100); return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}%`; };
+const NAME = { us: 'US', small: 'Small', world: 'World', emerging: 'Emerging', bonds: 'Bonds', gold: 'Gold', goods: 'Goods', cash: 'Cash' }, HERO = ['Striker', 'Allround', 'Guard'];
+const FULL = { us: 'US shares', small: 'Small US companies', world: 'Shares in other rich countries', emerging: 'Shares in emerging markets', bonds: 'Long US government bonds', gold: 'Gold', goods: 'Commodities: oil, metals, crops', cash: 'Cash' };
+const START = [['us', 'us', 'us', 'small', 'world', 'emerging'], ['us', 'us', 'world', 'bonds', 'bonds', 'gold'], ['us', 'bonds', 'gold', 'goods', 'cash', 'cash']], TESTS = ['Slow crash', 'Fast crash', 'Rates jump', 'Oil slump', 'Long rise'];
+const NEWS = [['2007-08', 'Credit markets seize up'], ['2008-09', 'Lehman Brothers fails'], ['2008-11', 'The Fed starts buying mortgage bonds'], ['2010-05', 'Greek debt crisis'], ['2011-08', 'The US loses its top credit rating'], ['2015-08', 'China devalues its currency'], ['2020-03', 'Covid is declared a pandemic'], ['2020-12', 'First Pfizer Covid vaccine approved, in the UK'], ['2022-02', 'Russia invades Ukraine'], ['2022-03', 'The Fed starts raising rates'], ['2022-11', 'ChatGPT is released'], ['2023-03', 'Silicon Valley Bank fails'], ['2025-04', 'US announces broad tariffs']];
+const load = (k, d) => { try { return JSON.parse(localStorage[k]) ?? d; } catch { return d; } }, copy = t => t.map(s => [...s]);
+const good = t => Array.isArray(t) && t.length === 3 && t.every(s => Array.isArray(s) && s.length === 6 && s.every(k => T.PIECES.includes(k)));
+let team = load('argusTeam'), hurt = null, hero = 1, slot = 0; if (!good(team)) team = copy(START);
+const tile = (k, extra, p = {}) => $('button', { className: `tile ${k}`, title: FULL[k], ...p }, NAME[k], extra != null && $('span', { textContent: extra }));
+const COLOR = { us: '#2563a8', small: '#3a6fc4', world: '#4a62b8', emerging: '#5a4fb0', bonds: '#2b7a5b', gold: '#946200', goods: '#a8502c', cash: '#62676d' };
+function emblem(slots) { const s = el('svg', { viewBox: '-52 -52 104 104', 'aria-hidden': 'true' }), at = i => { const a = (i * 60 - 120) * Math.PI / 180; return `${(Math.cos(a) * 48).toFixed(1)},${(Math.sin(a) * 48).toFixed(1)}`; }; slots.forEach((k, i) => s.append(el('polygon', { points: `0,0 ${at(i)} ${at(i + 1)}`, fill: COLOR[k], stroke: 'var(--bg)', 'stroke-width': 2 }))); return s; }
+
+function shape(now, was) {
+  const s = el('svg', { viewBox: '0 0 330 280', style: 'width:100%', role: 'img', 'aria-label': TESTS.map((t, i) => `${t} ${now[i].score}`).join(', ') }), pt = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; return [165 + Math.cos(a) * r, 145 + Math.sin(a) * r]; }, poly = v => v.map((x, i) => pt(i, Math.max(4, x) * .86).map(n => n.toFixed(1)).join()).join(' ');
+  for (const g of [33, 66, 100]) s.append(el('polygon', { points: poly([g, g, g, g, g]), fill: 'none', stroke: 'var(--line)' }));
+  s.append(el('polygon', { points: poly(now.map(x => x.score)), fill: 'var(--accent)', 'fill-opacity': .3, stroke: 'var(--accent)', 'stroke-width': 2.5 }), el('polygon', { points: poly(was.map(x => x.score)), fill: 'none', stroke: 'var(--dim)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
+  const weak = now.reduce((a, x, i) => x.score < now[a].score ? i : a, 0);
+  TESTS.forEach((t, i) => { const [x, y] = pt(i, 100), an = i === 0 ? 'middle' : i < 3 ? 'start' : 'end', d = now[i].score - was[i].score, dx = i === 1 ? -14 : i === 4 ? 14 : 0, dy = i === 0 ? -14 : i === 2 || i === 3 ? 8 : 0; s.append(el('text', { x: x + dx, y: y + dy, 'text-anchor': an }, t)); const n = el('text', { x: x + dx, y: y + dy + 17, 'text-anchor': an, class: `n ${i === weak ? 'bad' : ''}` }, now[i].score); if (d) n.append(el('tspan', { dx: 5, style: `fill:var(--${d > 0 ? 'good' : 'bad'})` }, `${d > 0 ? '▲' : '▼'}${Math.abs(d)}`)); s.append(n); });
+  return s;
+}
+
+function build() {
+  const saved = copy(team), body = $('div');
+  const paint = focus => {
+    const ring = $('div', { className: 'ring' }, emblem(team[hero])), at = [[72, 0], [156, 0], [222, 114], [156, 228], [72, 228], [6, 114]];
+    team[hero].forEach((k, i) => { const b = tile(k, null, { ariaPressed: i === slot, ariaLabel: `Slot ${i + 1}: ${FULL[k]}`, onclick: () => { slot = i; paint(`.ring .tile:nth-of-type(${i + 1})`); } }); b.style.left = `${at[i][0]}px`; b.style.top = `${at[i][1]}px`; if (hurt?.hero === hero && hurt.piece === k) b.classList.add('hurt'); ring.append(b); });
+    body.replaceChildren(...[$('div', { className: 'team' }, HERO.map((n, i) => $('button', { className: 'hero', ariaPressed: i === hero, onclick: () => { hero = i; slot = 0; paint(`.hero:nth-child(${i + 1})`); } }, emblem(team[i]), n))),
+      hurt && hurt.hero === hero && $('p', { className: 'bad', style: 'text-align:center;margin:12px 0 0', textContent: `${FULL[hurt.piece]} hurt most last run: −${usd(-hurt.money)}` }),
+      $('div', { className: 'build' }, ring, shape(T.shape(team[hero]), T.shape(saved[hero]))),
+      $('div', { className: 'tray' }, T.PIECES.map((k, i) => tile(k, null, { ariaPressed: team[hero][slot] === k, ariaLabel: `Put ${FULL[k]} in slot ${slot + 1}`, onclick: () => { team[hero][slot] = k; localStorage.argusTeam = JSON.stringify(team); paint(`.tray .tile:nth-child(${i + 1})`); } }))),
+      $('div', { className: 'center' }, $('button', { className: 'go', textContent: 'Fight', onclick: fight }), JSON.stringify(team) !== JSON.stringify(START) && $('button', { textContent: 'Reset gear', onclick: () => { team = copy(START); localStorage.argusTeam = JSON.stringify(team); paint('.go'); } }))].filter(Boolean));
+    if (focus) body.querySelector(focus)?.focus({ preventScroll: true });
+  };
+  show(body); paint();
+}
+
+function chart(path, extra = []) {
+  const s = el('svg', { viewBox: '0 0 820 190', class: 'chart', role: 'img', 'aria-label': `Money so far, now ${usd(path.at(-1))}` }), all = [...path, ...extra.flat(), T.GOAL], lo = Math.min(...all, T.MONEY * .75) * .97, hi = Math.max(...all) * 1.04, x = i => 6 + i / 60 * 808, y = v => 8 + (hi - v) / (hi - lo) * 166, line = p => p.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  let top = 0; const floor = path.map(v => (top = Math.max(top, v)) * (1 - T.LIMIT));
+  for (let i = 0; i <= 10; i++) s.append(el('line', { x1: x(i * 6), x2: x(i * 6), y1: 178, y2: 185, stroke: 'var(--line)', 'stroke-width': 2 }));
+  s.append(el('line', { x1: 6, x2: 814, y1: y(T.GOAL), y2: y(T.GOAL), stroke: 'var(--good)', 'stroke-width': 1.5, 'stroke-dasharray': '7 5' }), el('polyline', { points: line(floor), fill: 'none', stroke: 'var(--bad)', 'stroke-width': 1.5, opacity: .8 }));
+  for (const p of extra) s.append(el('polyline', { points: line(p), fill: 'none', stroke: 'var(--dim)', 'stroke-width': 1.3, opacity: .7 }));
+  s.append(el('polyline', { points: line(path), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 3, 'stroke-linejoin': 'round' }), el('circle', { cx: x(path.length - 1), cy: y(path.at(-1)), r: 5, fill: 'var(--accent)' }), el('text', { x: 6, y: y(T.GOAL) - 7 }, usd(T.GOAL)), el('text', { x: 6, y: Math.min(174, y(floor[0]) + 15) }, '−25%')); return s;
+}
+
+function fight() {
+  const all = T.starts(), r = T.begin(all[Math.floor(Math.random() * all.length)], copy(team), hero), lost = {}; let pick = hero, busy = false;
+  const h1 = $('h1', { tabIndex: -1 }), pips = $('div', { className: 'pips' }), left = $('div', { className: 'pips' }), pic = $('div'), hit = $('div', { className: 'hit', ariaLive: 'polite' }), slots = $('div', { className: 'slots' }), heroes = $('div', { className: 'team' }), go = $('button', { className: 'go' });
+  const happened = () => { const m = k => T.moves([k], r.start + (r.turn - 1) * T.STEP)[0], us = m('us'), b = m('bonds'), g = m('goods'); return us <= -.1 ? ['Shares crashed', 'bad'] : us <= -.04 ? ['Shares fell', 'bad'] : b <= -.06 ? ['Rates jumped', 'bad'] : g <= -.15 ? ['Goods slumped', 'bad'] : us >= .06 ? ['Shares rose', 'good'] : b >= .08 ? ['Bonds rose', 'good'] : m('gold') <= -.1 ? ['Gold fell', 'bad'] : m('gold') >= .1 ? ['Gold rose', 'good'] : ['Quiet', 'dim']; };
+  const paint = (path = r.path) => {
+    h1.textContent = usd(path.at(-1)); pic.replaceChildren(chart(path));
+    pips.replaceChildren(...Array.from({ length: 10 }, (_, i) => $('span', { className: `pip ${i < r.turn ? 'f' : ''}` }))); pips.ariaLabel = `Turn ${r.turn} of 10`; pips.role = 'img';
+    left.replaceChildren('Swaps', ...Array.from({ length: 3 }, (_, i) => $('span', { className: `pip o ${i < r.left ? 'f' : ''}` }))); left.ariaLabel = `${r.left} swaps left`; left.role = 'img';
+    const [t, c] = r.turn && !busy ? happened() : [r.turn ? '' : 'Who goes first?', '']; hit.textContent = t; hit.className = `hit ${c}`;
+    slots.hidden = !r.turn || busy; if (r.turn) { const mv = T.moves(r.team[r.active], r.start + (r.turn - 1) * T.STEP); slots.replaceChildren(...r.team[r.active].map((k, i) => $('div', { className: `tile ${k}`, title: FULL[k] }, NAME[k], $('span', { textContent: sign(mv[i]) })))); }
+    heroes.replaceChildren(...HERO.map((n, i) => $('button', { className: `hero ${r.turn && i === r.active ? 'on' : ''}`, ariaPressed: i === pick, disabled: busy || (r.turn > 0 && !r.left && i !== r.active), onclick: () => { pick = i; paint(); heroes.children[i].focus(); } }, emblem(r.team[i]), n)));
+    go.textContent = !r.turn ? `Send ${HERO[pick]}` : pick === r.active ? 'Hold' : `Swap to ${HERO[pick]}`; go.disabled = busy;
+  };
+  go.onclick = () => {
+    if (busy) return; const from = r.path.length, before = r.path.at(-1); T.next(r, pick); pick = r.active; busy = true;
+    T.moves(r.team[r.active], r.start + (r.turn - 1) * T.STEP).forEach((m, i) => { const key = `${r.active} ${r.team[r.active][i]}`; lost[key] = (lost[key] || 0) + before / 6 * m; });
+    const end = () => { busy = false; if (r.turn === T.TURNS) return reveal(r, lost); paint(); go.focus({ preventScroll: true }); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return end();
+    let i = 0; paint(r.path.slice(0, from)); const id = setInterval(() => { if (!go.isConnected) return clearInterval(id); paint(r.path.slice(0, from + ++i)); if (i >= T.STEP) { clearInterval(id); setTimeout(end, 250); } }, 130);
+  };
+  show($('div', { className: 'top' }, h1, pips, left), pic, hit, slots, heroes, $('div', { className: 'center' }, go)); paint(); go.focus({ preventScroll: true });
+}
+
+function reveal(r, lost) {
+  const M = T.data().months, a = M[r.start], b = M[r.start + 60], money = r.path.at(-1), fall = T.worst(r.path), met = money >= T.GOAL, kept = fall >= -T.LIMIT, date = m => new Date(`${m}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+  const solo = HERO.map((n, i) => ({ n, p: T.replay(r, [], i) })), rows = [{ n: 'You', p: r.path, you: true }, ...solo].sort((x, y) => y.p.at(-1) - x.p.at(-1)), most = rows[0].p.at(-1);
+  const [key, sum] = Object.entries(lost).sort((x, y) => x[1] - y[1])[0]; hurt = sum < 0 ? { hero: +key.split(' ')[0], piece: key.split(' ')[1], money: sum } : null;
+  const runs = load('argusTeamRuns', []); if (Array.isArray(runs)) localStorage.argusTeamRuns = JSON.stringify([...runs, { from: a, to: b, team: r.team, first: r.first, swaps: r.swaps, money, fall, when: new Date().toISOString().slice(0, 10) }]);
+  const news = NEWS.filter(([m]) => m > a && m <= b), turn = m => Math.ceil((M.indexOf(m) - r.start) / T.STEP), h = $('h1', { tabIndex: -1, textContent: `${date(a)} to ${date(b)}` });
+  show(h, $('div', { className: 'marks' }, $('div', { className: `mark ${met ? 'good' : 'bad'}` }, met ? '✓ Goal reached' : `✗ ${usd(T.GOAL - money)} short`, $('div', { textContent: `${usd(money)} of ${usd(T.GOAL)}` })), $('div', { className: `mark ${kept ? 'good' : 'bad'}` }, `${kept ? '✓' : '✗'} Fell ${(-fall * 100).toFixed(Math.abs(fall + T.LIMIT) < .01 ? 1 : 0)}%`, $('div', { textContent: 'Limit 25%' }))),
+    chart(r.path, solo.map(s => s.p)),
+    $('h2', { textContent: 'You against each one alone' }), $('div', { className: 'bars' }, rows.map(x => { const i = $('i'); i.style.width = `${x.p.at(-1) / most * 100}%`; return $('div', { className: `bar ${x.you ? 'you' : ''}` }, $('span', { textContent: x.n }), $('span', {}, i), $('span', { textContent: usd(x.p.at(-1)) }), $('span', { className: T.worst(x.p) < -T.LIMIT ? 'bad' : 'dim', textContent: `−${Math.round(-T.worst(x.p) * 100)}%` })); })),
+    r.swaps.length > 0 && [$('h2', { textContent: 'Your swaps' }), T.judge(r).map(s => $('div', { className: 'row' }, $('b', { textContent: `Turn ${s.turn + 1}: ${HERO[s.from]} → ${HERO[s.to]}` }), $('span', { className: s.money >= 0 ? 'good' : 'bad', textContent: `${s.money >= 0 ? '+' : '−'}${usd(Math.abs(s.money))}` }), $('span', { className: 'dim', textContent: `Pays more in ${Math.round(s.often * 10)} of 10 stretches this long` })))],
+    news.length > 0 && [$('h2', { textContent: 'In the news' }), news.map(([m, t]) => $('div', { className: 'row' }, $('b', { textContent: `Turn ${turn(m)} · ${date(m)}` }), t))],
+    $('div', { className: 'center' }, $('button', { className: 'go', textContent: 'Regear', onclick: () => { if (hurt) { hero = hurt.hero; slot = r.team[hero].indexOf(hurt.piece); } build(); } })));
+  h.focus({ preventScroll: true });
+}
+fetch('team.json', { cache: 'no-store' }).then(r => r.json()).then(d => { T.load(d); build(); }).catch(e => { console.error(e); show($('h1', { textContent: 'No prices yet. Run make_team_data.py.' })); });
+</script></body></html>
