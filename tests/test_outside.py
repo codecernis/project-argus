@@ -1,4 +1,5 @@
 """Faults found by the outside agent that tried to break Argus 5."""
+import json
 import os
 import signal
 import subprocess
@@ -127,6 +128,14 @@ class Odd(test_report.Home):
         self.run_one()
         (self.home / "tickers/BAD").mkdir()
         (self.home / "tickers/BAD/result.json").write_text('{"format": 2}')
+        self.assertEqual([t["ticker"] for t in report.index()["tickers"]], ["AAA"])
+
+    def test_results_from_5_0_stay_listed(self):
+        self.run_one()
+        path = self.home / "tickers/AAA/result.json"
+        path.write_text(path.read_text().replace('"format": 2', '"format": 1').replace('"format":2', '"format":1'))
+        self.assertIn('"format"', path.read_text())
+        self.assertNotIn(report.FORMAT, [json.loads(path.read_text())["format"]])
         self.assertEqual([t["ticker"] for t in report.index()["tickers"]], ["AAA"])
 
     def test_check_says_what_it_skipped(self):

@@ -2,6 +2,28 @@
 
 Every fault found becomes a check, so it can't come back. Rows from before the rewrite are kept where the part survived; the full old list is in git, on `main` before Argus 5.
 
+## Argus 5.1
+
+Found on 2026-12-23, by driving the real window and by three agents: speed, ease of use, and bugs. "Driven" means repeated in the real window with real key presses, because the app's own screens have no automatic tests.
+
+| Fault | Check |
+|---|---|
+| A test sat on "Starting" for a minute: the idle search held up every other pipe | `aQuietPipeDoesNotHoldUpAnother` |
+| Two pairs of line colours looked the same to colour-blind eyes. I'd only checked neighbours | All five checked against each other with the palette script. No automatic test |
+| "Beats holding" was said of strategies that made less money | `wording`. It now says "better for the risk", and "it made less than holding" when that's so |
+| "gold" and Return tested a company called Gold.com | `test_gold_means_the_metal_before_the_company_called_GOLD` |
+| Gold futures were called "Gold Feb 27" | `test_a_future_is_not_called_after_a_month` |
+| Return on an empty box, or before new results arrived, tested something you couldn't see | Driven |
+| Opening a ticker during a remove stuck on "Testing" for good | Driven |
+| A removed ticker turned up again looking tested | Driven |
+| Offline, tested tickers couldn't be found by typing | Driven |
+| An old error stayed on screen | Driven |
+| A search engine that stopped listening closed the app | Driven, with a fake engine |
+| Searching within an exchange missed nearly everything: "energy" on Bursa found nothing | `test_words_are_looked_for_in_the_whole_exchange` |
+| "Funds" was empty for Malaysia, China and India, and never found mutual funds | `test_funds_yahoo_files_under_shares`, `test_funds_include_mutual_funds` |
+| "Biggest" was led by receipts too new to test | `test_nothing_typed_lists_the_biggest_that_are_old_enough_to_test`, `test_a_first_page_of_new_ones_is_read_past` |
+| Results from 5.0 dropped off the list after an update | `test_results_from_5_0_stay_listed` |
+
 ## Argus 5
 
 | Date | Fault | Check |

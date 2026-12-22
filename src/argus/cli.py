@@ -69,7 +69,7 @@ def show(args, folder, download, now, say) -> int:
         say("Nothing tested yet. Try: argus run SPY")
         return 0
     for t in found["tickers"]:
-        say(f"{t['ticker']:<12}{t['name'][:36]:<38}to {t['through']}  {t['beats']} beat holding")
+        say(f"{t['ticker']:<12}{t['name'][:36]:<38}to {t['through']}  {t['beats']} clearly better")
     n = found["tally"]
     say(f"{n['tested']} results. {n['lucky']} beat 95% of random timings. Luck alone would give about {n['expected']:.0f}.")
     return 0

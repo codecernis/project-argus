@@ -26,6 +26,8 @@ struct Detail: View {
                         ForEach(r.failed.sorted { $0.key < $1.key }, id: \.key) { id, why in warning(failedLine(id, why)).font(.system(size: 12)) }
                         if let picked { about(picked) }
                     }
+                    Text("A test on past prices, not advice to buy or sell. Return for risk is the yearly return divided by how much it swings. Old prices are lowered for splits and dividends, and equal steps up the chart are equal gains in %.")
+                        .font(.system(size: 11)).foregroundStyle(Theme.subtext).whole()
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -50,10 +52,11 @@ struct Detail: View {
         HStack(alignment: .top, spacing: 12) {
             block("Just holding", nil, percent(r.hold.measures.annual) + " a year", "Worst drop \(percent(r.hold.measures.drop))", "Return for risk \(score(r.hold.measures.risk))")
             if !m.hidden, let s = picked ?? ranked(r.strategies).first {
-                block(picked == nil ? "Best strategy: \(s.name)" : s.name, color(s), percent(s.measures.annual) + " a year", "Worst drop \(percent(s.measures.drop))", "Return for risk \(score(s.measures.risk))")
+                block(picked == nil ? "Best for the risk: \(s.name)" : s.name, color(s), percent(s.measures.annual) + " a year", "Worst drop \(percent(s.measures.drop))", "Return for risk \(score(s.measures.risk))")
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Verdict").font(.system(size: 11)).foregroundStyle(Theme.subtext)
                     Label(s.verdict.word, systemImage: s.verdict.icon).font(.system(size: 17, weight: .semibold)).whole()
+                    if s.verdict != .no, s.measures.annual < r.hold.measures.annual { Text("It made less than holding").font(.system(size: 12)).foregroundStyle(Theme.subtext) }
                     if s.luck != nil { Text("Its timing was \(luckText(s.luck))").font(.system(size: 12)).foregroundStyle(Theme.subtext).whole() }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -76,14 +79,14 @@ struct Detail: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Price since \(day(r.price.dates[0]))").fontWeight(.semibold)
-                Text("\(r.currency), dividends included\(m.hidden ? "" : ". Strategies start with one share's worth on \(day(r.from))")").foregroundStyle(Theme.subtext).lineLimit(2).whole()
+                Text("\(r.currency)\(m.hidden ? "" : ". Strategies start with one share's worth on \(day(r.from))")").foregroundStyle(Theme.subtext).lineLimit(2).whole()
                 Spacer(minLength: 0)
                 if picked != nil { Button("Show all") { m.selected = nil }.accessibilityLabel("Show all strategies") }
                 Button(m.hidden ? "Show strategies" : "Hide strategies") { m.hidden.toggle() }
             }.font(.system(size: 12)).controlSize(.small)
             LineChart(lines: [Line(name: "Price", color: Theme.text, values: r.price.close, width: 2)] + shown.map { Line(name: $0.name, color: color($0), values: worth($0)) },
                       dates: r.price.dates, fit: [r.price.close] + (m.hidden ? [] : r.strategies.map(worth)))
-                .accessibilityLabel("Price chart, log scale, from \(short(r.price.close[0])) to \(short(r.price.close.last!)). " + shown.map { "\($0.name) ends at \(short(worth($0).last!))." }.joined(separator: " "))
+                .accessibilityElement().accessibilityLabel("Price chart in \(r.currency) since \(day(r.price.dates[0])), log scale, from \(short(r.price.close[0])) to \(short(r.price.close.last!)). " + shown.map { "\($0.name) ends at \(short(worth($0).last!))." }.joined(separator: " "))
         }.padding(12).card()
     }
 
@@ -119,7 +122,7 @@ struct Detail: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(s.description).whole()
             HStack(alignment: .top, spacing: 24) {
-                fact("Latest decision, \(day(s.now.decided))", s.now.reason)
+                fact("What the test did last, \(day(s.now.decided))", s.now.reason)
                 if let setting = s.windows.last?.setting, !setting.isEmpty { fact("Setting in use", setting) }
                 if let promised = s.promised { fact("Return for risk", promisedText(promised, s.measures.risk)) }
             }

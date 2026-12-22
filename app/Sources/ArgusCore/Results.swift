@@ -7,14 +7,14 @@ public struct Window: Decodable, Sendable { public let setting: String }
 public enum Verdict: String, Decodable, Sendable {
     case beats, maybe = "maybe luck", no = "no better"
     public var word: String {
-        switch self { case .beats: "Beats holding"; case .maybe: "Better, could be luck"; case .no: "No better" }
+        switch self { case .beats: "Better for the risk"; case .maybe: "Better for the risk, could be luck"; case .no: "No better" }
     }
 }
 
 public struct Strategy: Decodable, Sendable, Identifiable {
     public var id: String
     public let name, description: String
-    public let balance, held: [Double]
+    public let balance: [Double]
     public var measures: Measures
     public let luck, promised: Double?
     public let verdict: Verdict
@@ -40,7 +40,7 @@ public struct TickerResult: Decodable, Sendable {
     /// Every list is as long as the dates, so nothing drawn from it can run off the end.
     var whole: Bool {
         let n = dates.count
-        return n > 1 && price.dates.count == price.close.count && price.dates.count >= n && price.dates.suffix(n).first == dates.first && price.start > 0 && hold.balance.count == n && strategies.allSatisfy { $0.balance.count == n && $0.held.count == n }
+        return n > 1 && price.dates.count == price.close.count && price.dates.count >= n && price.dates.suffix(n).first == dates.first && price.start > 0 && hold.balance.count == n && strategies.allSatisfy { $0.balance.count == n }
     }
 }
 
