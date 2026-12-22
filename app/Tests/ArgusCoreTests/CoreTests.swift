@@ -1,0 +1,103 @@
+import Foundation
+import Testing
+
+@testable import ArgusCore
+
+/// A small result file, with room to break it.
+func sample(format: Int = 1, dates: Int = 3, held: Int = 3, luck: String = "0.91") -> String {
+    let list = { (n: Int) in "[" + Array(repeating: "1.0", count: n).joined(separator: ",") + "]" }
+    let m = #"{"risk":0.6,"money":7.2,"annual":0.07,"drop":-0.3}"#
+    return """
+    {"format":\(format),"ticker":"SPY","name":"S&P","kind":"ETF","currency":"USD","days":252,"cost":3,"years":33.9,"short":false,"notes":["n"],
+     "from":"1995-01-30","through":"2026-12-22","ran":"2026-12-23T01:00:00.5+00:00",
+     "dates":["1995-01-30","1995-01-31","1995-02-01"\(dates == 3 ? "" : ",\"x\"")],
+     "hold":{"balance":\(list(3)),"measures":\(m)},
+     "strategies":[{"id":"a","name":"A","description":"d","balance":\(list(3)),"held":\(list(held)),"measures":\(m),"luck":\(luck),"promised":null,
+       "verdict":"maybe luck","now":{"decided":"2026-12-22","position":1,"reason":"r"},"windows":[{"learned_from":"a","from":"b","to":"c","setting":"126 days","promised":1.4}]}],
+     "failed":{"argus_forest":"needs trading volume"}}
+    """
+}
+
+func home(_ files: [String: String]) throws -> Home {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    for (path, text) in files {
+        let url = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+    return Home(root)
+}
+
+@Test func readsAResult() throws {
+    let r = try home(["tickers/SPY/result.json": sample()]).result("SPY")
+    #expect(r.strategies[0].verdict == .maybe && r.strategies[0].windows.last?.setting == "126 days" && r.strategies[0].promised == nil)
+    #expect(r.failed["argus_forest"] != nil && r.hold.measures.drop == -0.3)
+}
+
+@Test func refusesWhatItCantTrust() throws {
+    for bad in [sample(format: 2), sample(dates: 4), sample(held: 2), "{", "{}"] {
+        let h = try home(["tickers/SPY/result.json": bad])
+        #expect(throws: (any Error).self) { try h.result("SPY") }
+    }
+    #expect(throws: (any Error).self) { try home([:]).result("SPY") }
+    #expect(throws: (any Error).self) { try home(["x/result.json": sample()]).result("../x") }
+}
+
+@Test func readsTheList() throws {
+    #expect(try home([:]).index() == nil)
+    let i = try home(["tickers/index.json": #"{"tickers":[{"ticker":"SPY","name":"S&P","beats":0}],"tally":{"tested":66,"lucky":3,"expected":3.3}}"#]).index()
+    #expect(i?.tickers.map(\.ticker) == ["SPY"] && i?.tally.tested == 66)
+    #expect(throws: (any Error).self) { try home(["tickers/index.json": "no"]).index() }
+}
+
+@Test func wording() {
+    #expect(percent(0.104) == "+10%" && percent(-0.553) == "-55%" && percent(-0.001) == "0%" && percent(12.5) == "+1,250%")
+    #expect(score(0.5555) == "0.56")
+    #expect(luckText(0.91) == "better than 91% of random timings")
+    #expect(luckText(1) == "better than 99% of random timings" && luckText(nil) == "—")
+    #expect(day("2026-12-02") == "2 Dec 2026" && day("junk") == "junk")
+    #expect([Verdict.beats, .maybe, .no].map(\.word) == ["Beats holding", "Better, could be luck", "No better"])
+    #expect(failedLine("argus_forest", "needs trading volume") == "Argus forest: needs trading volume")
+    #expect(promisedText(1.1, 0.561) == "While learning it scored 1.10. When tested it scored 0.56.")
+}
+
+@Test func theTally() {
+    #expect(tallyText(Tally(tested: 66, lucky: 3, expected: 3.3)) == "You've tested 66 combinations. 3 beat 95% of random timings. Luck alone would give about 3.")
+    #expect(tallyText(Tally(tested: 1, lucky: 0, expected: 0.05)) == "You've tested 1 combination. 0 beat 95% of random timings. Luck alone would give less than 1.")
+    #expect(tallyText(Tally(tested: 0, lucky: 0, expected: 0)) == nil)
+}
+
+@Test func bestReturnForRiskFirst() throws {
+    var r = try home(["tickers/SPY/result.json": sample()]).result("SPY")
+    var b = r.strategies[0]
+    b.id = "b"
+    b.measures.risk = 2
+    r.strategies.append(b)
+    #expect(ranked(r.strategies).map(\.id) == ["b", "a"])
+}
+
+@Test func thinningKeepsBothEnds() {
+    let i = thinned(16_000, to: 900)
+    #expect(i.first == 0 && i.last == 15_999 && i.count <= 901 && i == i.sorted())
+    #expect(thinned(3, to: 900) == [0, 1, 2])
+    #expect(thinned(0, to: 900) == [] && thinned(1, to: 900) == [0])
+}
+
+@Test func chartLines() {
+    #expect(ticks(9_000, 250_000) == [10_000, 20_000, 50_000, 100_000, 200_000])
+    for (low, high) in [(9_900.0, 10_200.0), (3_000, 40_000_000), (8_000, 16_000), (1, 1e9)] {
+        let t = ticks(low, high)
+        #expect((2...7).contains(t.count) && t.allSatisfy { $0 >= low && $0 <= high }, "\(low) \(high) \(t)")
+    }
+    // Bitcoin's few years need more than two lines.
+    #expect(ticks(5_500, 46_000) == [7_000, 10_000, 15_000, 20_000, 30_000])
+    #expect([500, 10_000, 2_500_000, 1_000_000, 9_950].map { short($0) } == ["500", "10k", "2.5M", "1M", "9.95k"])
+}
+
+@Test func testedEarlier() {
+    let now = ISO8601DateFormatter().date(from: "2026-12-23T12:00:00Z")!
+    #expect(earlierDay("2026-12-21T01:00:00.123456+00:00", now: now))
+    #expect(!earlierDay("2026-12-23T11:59:00+00:00", now: now))
+    #expect(earlierDay("rubbish", now: now))
+    #expect(clean(" nvda\n") == "NVDA")
+}

@@ -1,10 +1,31 @@
 #!/usr/bin/env bash
-# Run every test: the Python engine, then the app's Swift core.
-set -euo pipefail
+# Run every test at once: each Python test file, and the app's Swift core.
+# Extra arguments go to `swift test`.
+set -uo pipefail
 cd "$(dirname "$0")/.."
-uv run --frozen python -m unittest -q
+shopt -s nullglob
+logs="$(mktemp -d)"
+trap 'rm -rf "$logs"' EXIT
+uv sync --frozen --quiet || exit 1
+names=() pids=()
+for f in tests/test_*.py; do
+  uv run --no-sync python -m unittest -q "$f" >"$logs/${#names[@]}" 2>&1 &
+  pids+=($!) names+=("$f")
+done
 # The Command Line Tools ship Swift Testing's macros outside the default plugin path.
 plugins="$(xcode-select -p)/usr/lib/swift/host/plugins/testing"
 flags=()
 [[ -d "$plugins" ]] && flags=(-Xswiftc -plugin-path -Xswiftc "$plugins")
-swift test --package-path app "${flags[@]}" "$@"
+swift test --package-path app ${flags[@]+"${flags[@]}"} "$@" >"$logs/${#names[@]}" 2>&1 &
+pids+=($!) names+=("swift")
+failed=0
+for i in "${!pids[@]}"; do
+  if wait "${pids[$i]}"; then
+    echo "ok      ${names[$i]}"
+  else
+    echo "FAILED  ${names[$i]}"
+    cat "$logs/$i"
+    failed=1
+  fi
+done
+exit $failed
