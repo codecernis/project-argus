@@ -103,7 +103,9 @@ def finished(frame: pd.DataFrame, zone: str, now: datetime) -> pd.DataFrame:
         local = now.astimezone(timezone.utc)
     frame = frame[frame.index < pd.Timestamp(local.date())].dropna(subset=PRICES, how="all")
     frame = frame.sort_index(kind="stable")
-    return frame[~frame.index.duplicated(keep="last")].astype(float)
+    frame = frame[~frame.index.duplicated(keep="last")].astype(float)
+    whole = np.flatnonzero(frame[PRICES].notna().all(axis=1))       # Yahoo can take a day to fill in the newest close
+    return frame.iloc[:whole[-1] + 1] if len(whole) else frame.iloc[:0]
 
 
 def day(date) -> str:
@@ -119,7 +121,6 @@ def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     gap = frame.index.to_series().diff().dt.days
     # each fault: which days have it, how many days after it history starts, and what to say
     faults = [
-        (prices.isna().any(axis=1), 1, "on {} a price was missing"),
         ((prices <= 0).any(axis=1), 1, "on {} the price was zero or below"),
         ((paid < 0) | (paid > 0.5 * close.shift().fillna(close)), 1,
          "on {} a dividend was negative or over half the price"),
@@ -137,6 +138,23 @@ def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     return frame.iloc[start:], why and f"Uses prices from {day(frame.index[start])}: {why}."
 
 
+def filled(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
+    """Only days with all four prices."""
+    whole = frame.dropna(subset=PRICES)
+    count = len(frame) - len(whole)
+    return whole, f"Left out {count} {'day' if count == 1 else 'days'} with a missing price." if count else None
+
+
+def huge(frame: pd.DataFrame, kind: str) -> str | None:
+    """The biggest one-day move, if it's big enough to be a mistake."""
+    ratio = (frame.Close / frame.Close.shift()).where(frame.Splits == 0)
+    size = np.log(ratio).abs()
+    if not size.max() > np.log(1.1 if kind == "CURRENCY" else 1.5):
+        return None
+    when = size.idxmax()
+    return f"The price moved {ratio[when] - 1:+.0%} in one day on {day(when)}, which could be a mistake at Yahoo."
+
+
 def widen(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     """Stretch each high and low to fit the open and close."""
     out = frame.copy()
@@ -147,7 +165,8 @@ def widen(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
 
 
 def build(ticker: str, raw: pd.DataFrame, info: dict) -> Prices:
-    frame, cut = usable(raw)
+    whole, missing = filled(raw)
+    frame, cut = usable(whole)
     frame, widened = widen(frame)
     days = days_in_year(frame.index)
     if len(frame) < 5 * days:
@@ -155,7 +174,7 @@ def build(ticker: str, raw: pd.DataFrame, info: dict) -> Prices:
         raise NoData(f"{ticker} needs 5 years of daily prices, and has {has:.1f}.")
     kind = info["kind"]
     got = Prices(ticker, info["name"], kind, info["currency"], frame,
-                 [note for note in (cut, widened) if note], Market(days, COSTS.get(kind, 5.0)))
+                 [note for note in (cut, missing, huge(frame, kind), widened) if note], Market(days, COSTS.get(kind, 5.0)))
     if got.short:
         got.notes.append(f"Only {int(10 * got.years) / 10:.1f} years of prices, so these results are shaky.")
     if kind == "INDEX":

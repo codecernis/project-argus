@@ -12,4 +12,5 @@ class Market:
 
 def days_in_year(index: pd.DatetimeIndex) -> int:
     """365 if it trades every weekend, like Bitcoin. A few special Sundays, or a Sunday to Thursday week, don't count."""
-    return 365 if min((index.day_of_week == 5).mean(), (index.day_of_week == 6).mean()) > 0.1 else 252
+    weekends = min((index.day_of_week == day).sum() for day in (5, 6))
+    return 365 if weekends > 0.1 * len(index) else 252

@@ -143,10 +143,35 @@ class BadData(Home):
         self.assertEqual(self.get(df).notes[0],
                          "Uses prices from 21 April 2020: on 20 April 2020 the price was zero or below.")
 
-    def test_one_missing_price(self):
-        df = made(1600)
-        put(df, 30, "Open", np.nan)
-        self.cut(df, 31, "missing")
+    def test_a_day_with_a_missing_price_is_left_out_not_the_history(self):
+        df = made()
+        put(df, 100, "Close", np.nan)
+        got = self.get(df)
+        self.assertEqual(len(got.frame), 1399)
+        self.assertIn("Left out 1 day with a missing price.", got.notes)
+
+    def test_yahoo_has_not_filled_in_the_newest_close(self):
+        df = made()                         # Kuala Lumpur, Hong Kong and Tokyo do this for a day
+        put(df, -1, "Close", np.nan)
+        got = self.get(df)
+        self.assertEqual(got.frame.index[-1], df.index[-2])
+        self.assertFalse(any("missing" in note for note in got.notes))
+        again = self.get(made(), now=LATER)
+        self.assertEqual(len(again.frame), 1400)
+
+    def test_a_huge_day_is_mentioned(self):
+        for kind, size, said in (("EQUITY", 2.1, True), ("EQUITY", 1.3, False), ("CURRENCY", 1.17, True), ("CURRENCY", 1.05, False)):
+            df = made()
+            df.iloc[700:, :4] *= size
+            notes = self.get(df, ticker=f"T{kind[0]}{int(size * 100)}", kind=kind).notes
+            with self.subTest(kind, size=size):
+                self.assertEqual(any("in one day" in note for note in notes), said)
+
+    def test_a_huge_day_with_a_split_is_not_mentioned(self):
+        df = made()
+        df.iloc[700:, :4] *= 2
+        put(df, 700, "Splits", 2.0)
+        self.assertFalse(any("in one day" in note for note in self.get(df).notes))
 
     def test_dividend_negative_or_over_half_the_price(self):
         for n, amount in enumerate([-1.0, 1000.0]):
