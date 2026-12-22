@@ -40,4 +40,5 @@ Kyle isn't happy with the pokedex as the main idea. The next version is being wo
 | 2026-12-22 | On Kyle's word: `main` and the tag `v3.3-bitcoin` pushed |
 | 2026-12-22 | Permanent clone at `~/developer/project/argus`; installed to `~/Applications` and a full first run tested from there |
 | 2026-12-22 | Brainstorm for the next version, with four research agents. Kyle said yes to a throwaway page |
-| 2026-12-22 | Throwaway page built in `spike/`. Waiting on Kyle: play three runs, then keep, change or stop |
+| 2026-12-22 | Throwaway page built in `spike/`. Kyle played two runs: "actually quite entertaining" |
+| 2026-12-22 | On his feedback: runs play out past the loss limit, strategies are labelled safe, medium or high risk from measured falls, and choosing is in 5% steps. Waiting on Kyle's next runs |

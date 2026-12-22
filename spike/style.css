@@ -50,3 +50,13 @@ circle.mark { fill: var(--bg); stroke: var(--bad); stroke-width: 2.5; }
 .decades { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
 .decades > div { padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; } .decades > div > div { color: var(--ink); } .decades > div > .dim { color: var(--dim); }
 ul { padding-left: 20px; }
+.pick { display: grid; gap: 8px; }
+.band { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 10px; }
+.tag { display: inline-block; padding: 1px 10px; border-radius: 99px; font-size: 13px; font-weight: 600; border: 1.5px solid currentColor; }
+.tag.none { color: var(--dim); } .tag.safe { color: var(--good); } .tag.medium { color: light-dark(#8a5a00, #e0b050); } .tag.high { color: var(--bad); }
+.rule .about { flex: 1 1 260px; } .rule .alone { flex: none; width: 120px; text-align: right; }
+.rule .slide { display: flex; align-items: center; gap: 8px; flex: none; width: 230px; } .slide input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.rule.cash output { margin: 0; } .rule.off { opacity: .55; }
+.outlook { position: sticky; bottom: 0; padding: 12px 14px; background: var(--card); border: 1.5px solid var(--accent); border-radius: 8px; box-shadow: 0 -6px 16px rgb(0 0 0 / .12); }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 32px; margin: 6px 0; } .facts b { font-size: 18px; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .rule { flex-wrap: wrap; } .rule .slide { width: 100%; } }
