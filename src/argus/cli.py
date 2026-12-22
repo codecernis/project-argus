@@ -1,0 +1,152 @@
+"""argus run, list, remove, check and new."""
+import argparse
+import re
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+from argus import data, lookahead, report
+from argus.strategy import FOLDER, find
+
+STARTER = '''from argus.strategy import Strategy
+
+
+class {cls}(Strategy):
+    name = {name!r}
+    description = "Say what it does and why anyone thinks it works."
+    settings = [50, 100, 200]      # the choices; Argus picks one each quarter from the past two years
+
+    def position(self, prices, setting):
+        """0 is all cash, 1 is all in. Row N may only use rows up to N."""
+        return (prices.Close > prices.Close.rolling(setting).mean()).astype(float)
+
+    def label(self, setting):
+        return f"{{setting}} days"
+
+    def holding(self, setting):
+        return f"Holding: the price is above its {{setting}}-day average."
+
+    def cash(self, setting):
+        return f"In cash: the price is not above its {{setting}}-day average."
+'''
+
+
+def out(text: str) -> None:
+    print(text, flush=True)
+
+
+def table(r: dict) -> list[str]:
+    row = "{:<24}{:>8}{:>10}{:>12}{:>8}  {}".format
+    lines = [f"{r['ticker']}, {r['name']}: tested {r['from']} to {r['through']}", *r["notes"], row("", "score", "a year", "worst drop", "luck", "")]
+    for name, m, luck, word in [("Just holding", r["hold"]["measures"], None, "")] + [
+            (s["name"], s["measures"], s["luck"], s["verdict"]) for s in sorted(r["strategies"], key=lambda s: -s["measures"]["risk"])]:
+        lines.append(row(name, f"{m['risk']:.2f}", f"{m['annual']:.1%}", f"{m['drop']:.0%}", "-" if luck is None else f"{luck:.0%}", word).rstrip())
+    return lines + [f"{name}: {problem}" for name, problem in r["failed"].items()]
+
+
+def run(args, folder, download, now, say) -> int:
+    bad = 0
+    for ticker in args.ticker:
+        try:
+            for line in table(report.run(ticker, folder, download, now, say)):
+                say(line)
+        except data.NoData as error:
+            say(str(error))
+            bad = 1
+        except Exception as error:
+            say(" ".join(f"Argus hit a fault testing {ticker}. {type(error).__name__}: {error}".split()))
+            bad = 1
+    return bad
+
+
+def show(args, folder, download, now, say) -> int:
+    found = report.index()
+    if not found["tickers"]:
+        say("Nothing tested yet. Try: argus run SPY")
+        return 0
+    for t in found["tickers"]:
+        say(f"{t['ticker']:<12}{t['name'][:36]:<38}to {t['through']}  {t['beats']} beat holding")
+    n = found["tally"]
+    say(f"{n['tested']} results. {n['lucky']} beat 95% of random timings. Luck alone would give about {n['expected']:.0f}.")
+    return 0
+
+
+def remove(args, folder, download, now, say) -> int:
+    try:
+        gone = report.remove(args.ticker)
+    except data.NoData as error:
+        say(str(error))
+        return 1
+    say(f"Removed {args.ticker.upper()}." if gone else f"{args.ticker.upper()} hasn't been tested.")
+    return 0 if gone else 1
+
+
+def check_one(ticker: str, folder: Path, name: str | None) -> str | None:
+    """What's wrong with one strategy on one ticker. No name means the planted cheat, which has to be caught."""
+    p = data.get(ticker, data.saved_only)
+    df = data.adjust(p.frame)
+    if name is None:
+        return None if lookahead.leak(df, lookahead.Planted(), p.market) else f"FAIL the check missed a planted cheat on {ticker}"
+    s = next(s for s in find(folder)[0] if s.id == name)
+    try:
+        found = lookahead.leak(df, s, p.market)
+        return f"FAIL {s.name} on {ticker} sees the future: {found}" if found else None
+    except ValueError as error:
+        return f"skip {s.name} on {ticker}: {error}"
+    except (Exception, SystemExit) as error:
+        return f"FAIL {s.name} on {ticker} crashed. {type(error).__name__}: {error}"
+
+
+def check(args, folder, download, now, say) -> int:
+    tickers = [t["ticker"] for t in report.index()["tickers"]]
+    wanted = [data.clean(t) for t in args.ticker] or tickers[:3]
+    if not wanted or set(wanted) - set(tickers):
+        say("Test a ticker first, then check it. Try: argus run SPY")
+        return 1
+    strategies, broken = find(folder)
+    said = [f"FAIL {name}: {problem}" for name, problem in broken.items()]
+    jobs = [(t, folder, name) for t in wanted for name in [None, *(s.id for s in strategies)]]
+    with ProcessPoolExecutor(min(4, len(jobs))) as pool:
+        said += [line for line in pool.map(check_one, *zip(*jobs)) if line]
+    for line in said:
+        say(line)
+    bad = sum(line.startswith("FAIL") for line in said)
+    say(f"{bad} failed." if bad else f"No strategy sees the future on {', '.join(wanted)}, and the planted cheat was caught.")
+    return 1 if bad else 0
+
+
+def new(args, folder, download, now, say) -> int:
+    slug = re.sub(r"[^a-z0-9]+", "_", args.name.lower()).strip("_")
+    if not re.match(r"[a-z]", slug):
+        say("The name needs to start with a letter.")
+        return 1
+    path = folder / f"{slug}.py"
+    if path.exists():
+        say(f"{path.name} already exists.")
+        return 1
+    path.write_text(STARTER.format(cls="".join(w.capitalize() for w in slug.split("_")), name=args.name), encoding="utf-8")
+    say(f"Wrote {path}. Edit it, test a ticker, then run argus check.")
+    return 0
+
+
+def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=out) -> int:
+    parser = argparse.ArgumentParser(prog="argus", description="Tests simple trading rules on any ticker, without letting them see the future.")
+    commands = parser.add_subparsers(required=True, metavar="command")
+    p = commands.add_parser("run", help="test every strategy on a ticker")
+    p.add_argument("ticker", nargs="+")
+    p.set_defaults(go=run)
+    commands.add_parser("list", help="what's been tested").set_defaults(go=show)
+    p = commands.add_parser("remove", help="forget a ticker")
+    p.add_argument("ticker")
+    p.set_defaults(go=remove)
+    p = commands.add_parser("check", help="check that no strategy sees the future")
+    p.add_argument("ticker", nargs="*")
+    p.set_defaults(go=check)
+    p = commands.add_parser("new", help="write a starter strategy file")
+    p.add_argument("name")
+    p.set_defaults(go=new)
+    args = parser.parse_args(argv)
+    return args.go(args, folder, download, now, say)
+
+
+def entry() -> int:
+    return main()
