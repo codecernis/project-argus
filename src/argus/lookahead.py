@@ -1,7 +1,13 @@
-"""Can a strategy see the future? Two tests, over the last four years.
+"""Can a strategy see the future? Three tests, over the last two years of decisions.
 
 Every day: hide everything after it. The decision for that day must stay the same.
-One day a quarter: scramble everything after it. This catches a strategy that copes quietly when tomorrow is missing."""
+One day a quarter: scramble everything after it. This catches a strategy that copes quietly when tomorrow is missing.
+Each quarter: multiply every price by one number. Later splits and dividends do just that to old prices,
+so a rule such as "under 5 dollars" knows what came after.
+
+It can't catch a strategy that goes round it, by reading the price files itself."""
+import copy
+
 import numpy as np
 import pandas as pd
 
@@ -36,14 +42,11 @@ def scramble(prices: pd.DataFrame, after: int, seed: int, push: float) -> pd.Dat
     return out
 
 
-def hidden(prices: pd.DataFrame, strategy: Strategy, market, start: int, whole: pd.DataFrame) -> pd.Timestamp | None:
-    """Decide each day of a block again with nothing after it to look at."""
+def hidden(prices: pd.DataFrame, strategy: Strategy, market, start: int, end: int) -> pd.DataFrame:
+    """Decide each day of a block with nothing after it to look at."""
     first, fitted = learn(prices, strategy, market, start)
-    for n, day in enumerate(whole.index):
-        alone = strategy.decide(prices.iloc[first:start + n + 1], fitted.model).iloc[-1]
-        if (alone[whole.columns] != whole.iloc[n]).any():
-            return day
-    return None
+    alone = [strategy.decide(prices.iloc[first:n + 1], fitted.model).iloc[-1] for n in range(start, end)]
+    return pd.DataFrame(alone, index=prices.index[start:end])
 
 
 def leak(prices: pd.DataFrame, strategy: Strategy, market) -> str | None:
@@ -58,11 +61,19 @@ def leak(prices: pd.DataFrame, strategy: Strategy, market) -> str | None:
         end = min(start + step, len(prices))
         cut = start + (end - start) * (n % 3) // 3
         day = prices.index[cut]
+        # The hidden days go first, so a strategy can't answer them from what it saved while seeing everything.
+        alone = hidden(prices, copy.deepcopy(strategy), market, start, end)
         # Earlier blocks end before the cut, so they are never handed anything after it.
         whole, fitted = block(prices, strategy, market, start)
-        blind = hidden(prices, strategy, market, start, whole)
-        if blind is not None:
-            return f"its decision for {blind.date()} changed when only later prices were hidden"
+        moved = (alone[whole.columns].astype(whole.dtypes) != whole).any(axis=1)
+        if moved.any():
+            return f"its decision for {moved.index[moved][0].date()} changed when only later prices were hidden"
+        scaled = prices.astype(float)
+        scaled.iloc[:, :4] *= 1024 if n % 2 else 1 / 1024       # powers of two, which leave no rounding behind
+        moved = block(scaled, copy.deepcopy(strategy), market, start)[0].position != whole.position
+        if moved.any():
+            return (f"its decision for {moved.index[moved][0].date()} changed when every price was multiplied by the same number, "
+                    "as later splits do. Compare prices with each other, not with a fixed number")
         honest = whole.loc[:day]
         for push in (20, 1 / 20):
             again, refitted = block(scramble(prices.iloc[:end], cut, n, push), strategy, market, start)

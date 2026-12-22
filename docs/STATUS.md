@@ -6,18 +6,14 @@ Read this first.
 
 **Argus 5, a rewrite, is on the unmerged, unpushed branch `rewrite/walk-forward`** in `~/developer/project/argus-brainstorm`. A simple walk-forward engine for any ticker, with a one-screen Mac app: [design](superpowers/specs/2026-12-23-walk-forward-design.md), [plan](superpowers/plans/2026-12-23-walk-forward.md). `main` still holds the strategy pokedex, and the installed app still runs it.
 
-**Works:** engine, app and all tests (`scripts/test`). Tried on 11 real tickers; the look-ahead check passes on SPY, 1155.KL and BTC-USD.
+**Works:** everything in the design. Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
-## Left to do
+## Open
 
-1. Two outside checks were started and paused when usage ran out: one rebuilds the numbers without reading the engine, one tries to break it (branch `check/breaker`, no fixes in it). Run them again, and fix what they find.
-2. README, `PROOF.md`, `DECISIONS.md`, `CHECKS.md` and `IDEAS.md` still describe the old version or are missing.
-3. The app says "6.7 years" in one line and "6.6 years" in its note for CL=F. Round both the same way.
-4. Try a live window by hand: typing, Stop, Remove, 900x640.
-5. Ask Kyle before merging. After a merge, run `scripts/build-app --install` from `~/developer/project/argus`.
-6. Tidy up: worktrees in the session's scratchpad, and branches `rewrite/data`, `rewrite/engine`, `rewrite/app`, `check/breaker`.
-
-The earlier brainstorm (games, picker, advisor) is on `brainstorm/next`, unmerged and unpushed.
+1. **Kyle:** the four window checks at the end of [PROOF.md](../PROOF.md). To try it without merging, open `dist/Argus.app` (rebuild with `scripts/build-app`).
+2. **Kyle:** merge into `main`? The branch also carries all of `brainstorm/next`'s history, none of it pushed.
+3. After a merge, run `scripts/build-app --install` from `~/developer/project/argus`. Until then `~/Applications/Argus.app` is the old version.
+4. Left alone, for Kyle to keep or delete: the old version's `prices/` and `results/` in `~/Library/Application Support/Argus`, and the throwaway pages in `spike/` in this folder, which git ignores.
 
 ## Timeline
 
@@ -53,4 +49,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-23 | Kyle: use Sonnet. It got 60 of 60 on the news test. Advisor design drafted, waiting on Kyle's approval |
 | 2026-12-23 | Kyle asked if it's just a wrapper. Three agents: mostly yes, and the buy range shows no edge. Design on hold; recommendation waiting on Kyle |
 | 2026-12-23 | Kyle floated scrapping this and building Argus elsewhere, after a review. Review: sound engine, purpose never settled. Nothing scrapped; waiting on Kyle |
-| 2026-12-23 | Kyle chose a simple walk-forward engine for any ticker, as a rewrite of the whole repo, built by several agents. Engine and app built and joined; outside checks and docs still to do |
+| 2026-12-23 | Kyle chose a simple walk-forward engine for any ticker, as a rewrite of the whole repo, built by several agents. Three agents built it; two more checked it. The numbers matched a separate rebuild, and about 20 faults were found and fixed. Finished, waiting on Kyle to try it and say whether to merge |

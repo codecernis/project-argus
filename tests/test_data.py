@@ -98,7 +98,7 @@ class Days(Home):
         got = self.get(pd.concat([df, live]))
         self.assertEqual(len(got.frame), 1399)
         self.assertEqual(got.frame.Volume.iloc[-1], 7.0)
-        self.assertEqual(got.notes, ["Only 5.5 years of prices, so these results are shaky."])
+        self.assertEqual(got.notes[0], "Only 5.5 years of prices, so these results are shaky.")
 
     def test_a_jump_on_a_day_nobody_traded_is_left_out(self):
         df = made(1400)
@@ -268,7 +268,8 @@ class Length(Home):
         self.assertIn("Only 6.6 years of prices, so these results are shaky.", got.notes)
 
     def test_ten_years_is_not_short(self):
-        got = self.get(made(2520))
+        df = made(2520)
+        got = self.get(df, now=datetime(2029, 9, 1, tzinfo=timezone.utc))
         self.assertEqual((got.short, got.notes), (False, []))
 
     def test_every_day_unusable(self):
@@ -345,7 +346,7 @@ class Saved(Home):
 
     def test_unknown_ticker(self):
         self.assertEqual(self.refused(data.unknown("SPY")),
-                         "Yahoo has no daily prices for SPY; check the spelling.")
+                         "Yahoo has no daily prices for SPY. Check the spelling, or it may have stopped trading.")
         self.assertFalse(data.folder("SPY").exists())
 
     def test_yahoo_forgetting_a_saved_ticker_keeps_the_copy(self):
@@ -358,7 +359,7 @@ class Saved(Home):
         for when in [LATER, LATER + timedelta(hours=1)]:
             got = self.get(made().iloc[5:], when)
             self.assertEqual(len(got.frame), 1400)
-            self.assertIn("Yahoo sent fewer days than before (1395, not 1400), so the saved prices are used.", got.notes)
+            self.assertIn("Yahoo sent fewer days than before (1395, not 1400), so the saved prices are used, up to 13 May 2025.", got.notes)
         self.assertEqual(self.calls, 2)
 
     def changed(self, days, by=1.01):
@@ -440,7 +441,7 @@ class Yahoo(Home):
     def test_unknown_ticker_and_no_network_are_told_apart(self):
         from yfinance.exceptions import YFPricesMissingError, YFRateLimitError, YFTzMissingError
         for error in [YFTzMissingError("SPY"), YFPricesMissingError("SPY", "")]:
-            with self.assertRaisesRegex(data.NoData, "check the spelling"):
+            with self.assertRaisesRegex(data.NoData, "Check the spelling"):
                 self.yahoo(error)
         for error in [ConnectionError("no route"), YFRateLimitError(), ValueError("not json")]:
             with self.assertRaises(data.Offline):

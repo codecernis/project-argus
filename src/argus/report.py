@@ -17,14 +17,15 @@ FORMAT = 1
 SURE = 0.95         # the share of random timings a result has to beat
 
 
-def verdict(mine: float, holding: float, lucky: float | None) -> str:
-    if mine <= holding:
+def verdict(mine: float, holding: float, lucky: float | None, made: float) -> str:
+    """Losing money, or never trading, is never better, however bad holding was."""
+    if mine <= holding or made <= 0:
         return "no better"
     return "beats" if lucky is not None and lucky > SURE else "maybe luck"
 
 
 def balance(returns: pd.Series) -> list[float]:
-    return [1.0] + [round(float(x), 8) for x in np.cumprod(1 + returns.to_numpy())]
+    return [1.0] + [float(f"{x:.8g}") for x in np.cumprod(1 + returns.to_numpy())]
 
 
 def entry(df: pd.DataFrame, strategy, market, holding: float) -> dict:
@@ -39,7 +40,7 @@ def entry(df: pd.DataFrame, strategy, market, holding: float) -> dict:
         "balance": balance(sim.returns), "held": held + held[-1:],
         "measures": got | {"invested": float(sim.held.mean()), "trades": sim.trades},
         "luck": lucky, "promised": float(np.mean(promised)) if promised else None,
-        "verdict": verdict(got["risk"], holding, lucky),
+        "verdict": verdict(got["risk"], holding, lucky, got["money"]),
         "now": {"decided": str(decided.index[-1].date()), "position": round(float(last.position), 4), "reason": str(last.reason)},
         "windows": windows,
     }
@@ -75,14 +76,16 @@ def run(ticker: str, folder: Path = FOLDER, download=data.yahoo, now: datetime |
     return result
 
 
-def results() -> list[dict]:
-    """Every readable result, by ticker."""
+def results() -> list[tuple[dict, list]]:
+    """Each readable result's row for the list, by ticker, and its luck scores."""
     found = []
     for path in sorted((home() / "tickers").glob("*/result.json")):
         try:
             r = json.loads(path.read_text(encoding="utf-8"))
             if r["format"] == FORMAT:
-                found.append(r)
+                row = {k: r[k] for k in ("ticker", "name", "through", "years", "short")}
+                row["beats"] = sum(s["verdict"] == "beats" for s in r["strategies"])
+                found.append((row, [s["luck"] for s in r["strategies"] if s["luck"] is not None]))
         except (OSError, ValueError, KeyError, TypeError):
             continue
     return found
@@ -91,10 +94,9 @@ def results() -> list[dict]:
 def index() -> dict:
     """The list of tickers, and how many wins luck alone would give."""
     found = results()
-    scores = [s["luck"] for r in found for s in r["strategies"] if s["luck"] is not None]
+    scores = [x for _, lucks in found for x in lucks]
     out = {
-        "tickers": [{k: r[k] for k in ("ticker", "name", "through", "years", "short")}
-                    | {"beats": sum(s["verdict"] == "beats" for s in r["strategies"])} for r in found],
+        "tickers": [row for row, _ in found],
         "tally": {"tested": len(scores), "lucky": sum(x > SURE for x in scores), "expected": round((1 - SURE) * len(scores), 2)},
     }
     write_json(home() / "tickers/index.json", out)

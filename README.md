@@ -25,19 +25,19 @@ This is the fifth Argus. The first was a Bitcoin bot with a Random Forest and bi
 | Strategy | The idea | Beat just holding* | Probably not luck |
 | --- | --- | --- | --- |
 | Steady risk | Hold less when prices get wild | 10 of 11 | 3 |
-| Moving average cross | Hold while the short average is above the long one | 7 of 11 | 1 |
+| Moving average cross | Hold while the short average is above the long one | 6 of 11 | 1 |
 | Momentum | What went up keeps going up, until it doesn't | 4 of 11 | 1 |
 | Breakout | Buy new highs, sell new lows | 2 of 11 | 2 |
 | Argus forest | 200 decision trees vote on it | 2 of 8 | 1 |
 | Buy the dip | Wait for a crash. Buy it. Regret it | 1 of 11 | 1 |
 
-<sub>*On return for risk, not on money made, over 11 tickers up to 21 December 2026. The forest needs trading volume, which three of them don't have.</sub>
+<sub>*On return for risk, not on money made, and only if it made any. Over 11 tickers up to 21 December 2026. The forest needs trading volume, which three of them don't have.</sub>
 
 Before you quit your job: "probably not luck" means it beat 95% of 1,000 copies of itself with the timing shuffled. That happened in 9 of 63 results. Luck alone would give about 3, and three of the 11 tickers are more or less the same American shares, so they tend to win together.
 
 ## Why You Can (Mostly) Trust It
 
-- **It can't see the future.** `argus check` hides the future one day at a time, then scrambles it, and makes sure no decision changes. It also plants a cheat, to prove the check works.
+- **It can't see the future.** `argus check` hides the future one day at a time, then scrambles it, and makes sure no decision from the last two years changes. It also plants a cheat, to prove the check works. A strategy that reads the price files itself could still fool it, so don't write one.
 - **It decides at the close and trades at the next open,** because you can't buy at a price you've only just seen.
 - **It pays costs and collects dividends.**
 - **It doesn't trust Yahoo.** Impossible prices, missing days and history that quietly changed are dropped, or pointed out above the chart.

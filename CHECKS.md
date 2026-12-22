@@ -14,6 +14,29 @@ Every fault found becomes a check, so it can't come back. Rows from before the r
 | 2026-12-23 | The top of the page said 6.7 years and the note under it 6.6 | `test_the_note_and_the_result_say_the_same_years` |
 | 2026-12-23 | M&M.NS has 12 holidays at double the price, and strategies could trade on them. Found by the agent that rebuilt the numbers | `test_a_jump_on_a_day_nobody_traded_is_left_out`, `test_a_jump_stays_when_it_traded_or_the_ticker_never_has_volume` |
 
+Found by the agent that tried to break it, on 2026-12-23. Tests are in `tests/test_outside.py` unless named.
+
+| Fault | Check |
+|---|---|
+| A ticker that stopped trading in 2019 showed a "latest decision" with no warning | `test_prices_that_stopped_are_said` |
+| If Yahoo dropped old days for good, Argus kept its old copy for ever | `test_a_short_download_is_waited_out_then_used` |
+| "Better, could be luck" was said of strategies that lost 98% or never traded | `test_losing_money_or_never_trading_is_no_better` |
+| The look-ahead check said all was well after skipping a strategy | `test_check_says_what_it_skipped` |
+| A strategy that saved its answers got past the check | `test_answers_saved_from_an_earlier_look` |
+| So did a fixed price such as "under $5", which later splits change | `test_a_fixed_price_is_a_leak` |
+| Dividends on days left out were lost | `test_dividends_on_days_left_out_are_paid_the_next_day` |
+| ^GSPC's opens repeat the last close on 40% of days, which flatters trades | `test_opens_that_repeat_the_last_close_are_said` |
+| Testing in the morning hid the afternoon's new prices | `test_a_new_day_at_the_exchange_downloads_again` |
+| One odd strategy could spoil a whole ticker | `test_odd_settings_and_scores_are_made_plain`, `test_the_wrong_days_fail_alone` |
+| One damaged result broke every ticker | `test_one_damaged_result_spoils_nothing` |
+| A killed check left its workers running | `test_stopping_a_check_leaves_nothing_behind` |
+| Some commands failed with a page of code | `test_faults_are_one_line_for_every_command` |
+| The chart went flat after a near-total loss | `test_tiny_balances_are_kept`, and UVXY looked at on screen |
+| An enormous percentage crashed the app | `chartLines` in the Swift tests |
+| BRK.B and dead tickers only said "check the spelling" | `test_a_dot_for_a_dash_gets_a_hint` |
+| `argus new None` and strategies with dataclasses wouldn't load | `test_names_python_keeps_for_itself`, `test_dataclasses_load` |
+| `scripts/build-app` could fail without a word | Its errors are no longer hidden. No automatic test |
+
 ## Carried over
 
 | Fault | Check |

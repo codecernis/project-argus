@@ -20,7 +20,7 @@ def walk_forward(prices: pd.DataFrame, strategy, market) -> tuple[pd.DataFrame, 
         windows.append({
             "learned_from": str(prices.index[start - train + 1].date()),
             "from": str(decided.index[0].date()), "to": str(decided.index[-1].date()),
-            "setting": fitted.setting, "promised": fitted.promised,
+            "setting": str(fitted.setting), "promised": plain(fitted.promised),
         })
     return pd.concat(blocks), windows
 
@@ -28,8 +28,15 @@ def walk_forward(prices: pd.DataFrame, strategy, market) -> tuple[pd.DataFrame, 
 def block(prices: pd.DataFrame, strategy, market, start: int):
     """Learn at the close of day `start`, then decide for that day and the rest of its three months."""
     first, fitted = learn(prices, strategy, market, start)
-    decided = strategy.decide(prices.iloc[first:start + market.days // 4], fitted.model).iloc[start - first:]
-    return checked(decided[["position", "reason"]]), fitted
+    shown = prices.iloc[first:start + market.days // 4]
+    decided = strategy.decide(shown, fitted.model)
+    if not decided.index.equals(shown.index):
+        raise ValueError("didn't give one decision for each day")
+    return checked(decided[["position", "reason"]].iloc[start - first:]), fitted
+
+
+def plain(score) -> float | None:
+    return None if score is None or not np.isfinite(score) else float(score)
 
 
 def learn(prices: pd.DataFrame, strategy, market, start: int):

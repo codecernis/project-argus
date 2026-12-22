@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import inspect
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -87,6 +88,7 @@ def load(path: Path) -> Strategy:
     name = f"argus_strategy_{path.stem}"
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module      # dataclasses look themselves up here
     spec.loader.exec_module(module)
     classes = [c for _, c in inspect.getmembers(module, inspect.isclass) if issubclass(c, Strategy) and c.__module__ == name]
     if len(classes) != 1:

@@ -127,7 +127,7 @@ class Forest(unittest.TestCase):
         df["Volume"] = 0.0
         with self.assertRaises(ValueError) as caught:
             walk.walk_forward(df, self.forest, FUND)
-        self.assertEqual(str(caught.exception), "needs trading volume, and this ticker has too little")
+        self.assertEqual(str(caught.exception), "needs trading volume, which Yahoo doesn't have for all of this ticker's history")
         df.iloc[::3, 4] = 1000.0                                  # still zero on most days
         with self.assertRaisesRegex(ValueError, "needs trading volume"):
             self.forest.fit(df, 504, FUND)

@@ -11,7 +11,7 @@ struct GrowthChart: View {
             let n = dates.count, left: CGFloat = 46, bottom: CGFloat = 20
             let w = size.width - left - 6, h = size.height - bottom - 8
             guard n > 1, w > 0, h > 0 else { return }
-            let all = (strategy + hold).map { max($0, 1e-6) * 10_000 }
+            let all = (strategy + hold).map { max($0, 1e-12) * 10_000 }
             var low = all.min()!, high = all.max()!
             if high / low < 1.02 { low *= 0.99; high *= 1.01 }
             let x = { (i: Int) in left + w * CGFloat(i) / CGFloat(n - 1) }
@@ -31,7 +31,7 @@ struct GrowthChart: View {
             let points = thinned(n, to: Int(w * 1.5))
             for (line, color, width, dash) in [(hold, Theme.subtext, 1.3, Theme.holdDash), (strategy, Theme.accent, 1.8, [])] {
                 var p = Path()
-                p.addLines(points.map { .init(x: x($0), y: y(max(line[$0], 1e-6) * 10_000)) })
+                p.addLines(points.map { .init(x: x($0), y: y(max(line[$0], 1e-12) * 10_000)) })
                 g.stroke(p, with: .color(color), style: .init(lineWidth: width, lineJoin: .round, dash: dash))
             }
         }

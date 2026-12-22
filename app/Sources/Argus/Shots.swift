@@ -18,7 +18,7 @@ func takeShots(_ window: NSWindow, into folder: String) {
     for t in tickers.dropFirst() { add("ticker-\(t)") { $0.open(t) } }
     for t in tickers.dropFirst() { add("ticker-\(t)-narrow-tall", 900, 1100) { $0.open(t) } }
     add("empty", home: Home(URL(fileURLWithPath: "/nonexistent")))
-    add("error", 900, 700) { $0.typed = "NVDAA"; $0.trouble = "Yahoo has no prices for NVDAA; check the spelling." }
+    add("error", 900, 700) { $0.typed = "NVDAA"; $0.trouble = "Yahoo has no daily prices for NVDAA. Check the spelling, or it may have stopped trading." }
     add("running", 900, 700) { $0.typed = "BTC-USD"; $0.running = "Testing Argus forest on BTC-USD (5 of 6)" }
 
     try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)

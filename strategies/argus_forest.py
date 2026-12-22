@@ -69,7 +69,7 @@ class ArgusForest(Strategy):
     def fit(self, past, rows, market):
         from sklearn.ensemble import RandomForestClassifier
         if (past.Volume > 0).mean() < 0.5:
-            raise ValueError("needs trading volume, and this ticker has too little")
+            raise ValueError("needs trading volume, which Yahoo doesn't have for all of this ticker's history")
         x, normal = signals(past)
         y = labels(past, normal)
         known = x.notna().all(axis=1).to_numpy() & ~np.isnan(y)
