@@ -68,11 +68,14 @@ Measured on 2026-12-23: 11 tickers take 6.1 MB a price copy and 12 MB of results
 ## End game, not the first version
 > Long term scalability here, eventually I think the end game is to run four max finds and one last model to consolidate
 
-Read by Claude as four finders and one model that combines them; not confirmed (it could mean four tickers at most). Proposed:
-- Give each finder a different job, such as news, company accounts, the bull case and the bear case. Four doing the same job on the same news would mostly agree and look surer than they are.
-- The last model must show where they disagree, not average it away.
-- What the first version needs so this fits later: every finder writes the same kind of facts file, and the last model reads however many there are.
-- Add a finder only if verdicts get better with it, judged from the saved verdict lines.
+> each finder for each ticker is what I have in mind
+
+So: up to four tickers at once, one finder on each, and a last model that compares them. This is Compare mode with the finders filled in. Claude's proposals:
+- Every finder does the same job over the same dates and writes the same kind of facts file, so the comparison is fair.
+- The last model reads the four files and Kyle's holdings. It says which it would look at first and why, and may say none of them.
+- One story that hits several tickers counts once, and is shown as a shared risk.
+- The finders take turns on one loaded copy of Qwen. Running them at the same time is untested.
+- The first version does one ticker. The same finder then runs up to four times.
 
 ## Next: one small test, waiting on Kyle's yes
 Fetch about ten NVDA news items (headline, summary, link) from Yahoo with the installed `yfinance`, have `qwen3.5:9b` turn them into facts, and check each fact against its item. Throwaway, kept out of the repo.
