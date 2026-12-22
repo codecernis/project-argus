@@ -109,6 +109,18 @@ Rough: shares are the S&P 500 plus a flat 3% a year for dividends, bonds are wor
 4. **Tickers:** search, download, update, delete, summary and events.
 5. **Japan,** then Singapore with SGD.
 
+## What Kyle said after playing (2026-12-22)
+
+Two runs, 1970 to 1980 and 2004 to 2014. "Actually quite entertaining."
+
+| He said | What changed |
+|---|---|
+| Don't end the run at the loss limit, let it play out | It never did end there, but it jumped straight to the results after ten years. Now it plays as a moving line, says when the limit is passed, carries on, and has its own ending. The limit is a line on the chart, not a pass mark |
+| Not enough sensitivity in choosing, and not clear | 5% steps, and a live summary of what the split did over every past 10 years |
+| Find safe, medium and high risk strategies, and label them | Three added: government bonds, 30/70 and double shares. Labels come from the typical worst fall over 647 ten-year runs: under 15%, 15% to 30%, over 30% |
+
+Also: "steady risk" measured as high risk (typical worst fall 30%), so it's now called "Step back". Double shares borrows money, which the old design ruled out. It's Claude's call, as the clearest high-risk example.
+
 ## Still unknown
 
 - Whether it's any fun. Only trying it will tell.

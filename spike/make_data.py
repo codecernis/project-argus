@@ -45,17 +45,25 @@ for v in rsi:
     on = 1 if v < 30 else 0 if v > 55 else on
     dip.append(on)
 
-mixed, mixed_held, s, b, year = [], [], 0.6, 0.4, days[0].year       # 60/40, reset each January
-for d, rs, rb in zip(days, shares, bonds):
-    if d.year != year:
-        s, b, year = 0.6 * (s + b), 0.4 * (s + b), d.year
-    before = s + b
-    mixed_held.append(s / before)
-    s, b = s * (1 + rs), b * (1 + rb)
-    mixed.append((s + b) / before - 1)
 
-made = {"hold": (shares, pd.Series(1.0, days)), "mix": (pd.Series(mixed, days), pd.Series(mixed_held, days)),
-        "trend": rule(ten_month), "steady": rule(steady), "dip": rule(pd.Series(dip, days, dtype=float))}
+
+def blend(part):
+    """Part in shares, the rest in bonds, reset each January."""
+    ret, held, s, b, year = [], [], part, 1 - part, days[0].year
+    for d, rs, rb in zip(days, shares, bonds):
+        if d.year != year:
+            s, b, year = part * (s + b), (1 - part) * (s + b), d.year
+        before = s + b
+        held.append(s / before)
+        s, b = s * (1 + rs), b * (1 + rb)
+        ret.append((s + b) / before - 1)
+    return pd.Series(ret, days), pd.Series(held, days)
+
+
+# Double: borrows as much again at the bill rate plus 1% a year, reset daily.
+made = {"bonds": (bonds, pd.Series(0.0, days)), "cautious": blend(0.3), "mix": blend(0.6), "trend": rule(ten_month),
+        "dip": rule(pd.Series(dip, days, dtype=float)), "steady": rule(steady), "hold": (shares, pd.Series(1.0, days)),
+        "double": (2 * shares - cash - 0.01 / 252, pd.Series(2.0, days))}
 keep = days >= "1963-02-01"
 out = {"dates": [d.strftime("%Y-%m-%d") for d in days[keep]], "cash": [round(float(v), 7) for v in cash[keep]],
        "ret": {k: [round(float(v), 6) for v in r[keep]] for k, (r, _) in made.items()},

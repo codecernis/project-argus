@@ -1,8 +1,25 @@
 // The sums behind a run. No screen code. Throwaway.
 globalThis.Engine = (() => {
-  const RULES = ['hold', 'mix', 'trend', 'steady', 'dip'], COST = 0.0005, YEARS = 10, QUARTER = 63, GOAL = 0.02;
+  const RULES = ['bonds', 'cautious', 'mix', 'trend', 'dip', 'steady', 'hold', 'double'], COST = 0.0005, YEARS = 10, QUARTER = 63, GOAL = 0.02;
   let D;
-  const load = d => { D = d; };
+  let grown, begins;
+  const load = d => {
+    D = d; grown = {};
+    for (const k of [...RULES, 'cash']) { let g = 1; grown[k] = Float64Array.from(k === 'cash' ? d.cash : d.ret[k], r => g *= 1 + r); }
+    begins = starts().map(i => [i, after(i, YEARS)]);
+  };
+  // How a split did over every 10-year stretch, left alone.
+  function outlook(plan, money = 50000) {
+    const ks = [...RULES, 'cash'].filter(k => plan[k] > 0), falls = [], ends = [];
+    for (const [a, b] of begins) {
+      const w = ks.map(k => plan[k] / grown[k][a]), g = ks.map(k => grown[k]);
+      let peak = 0, low = 0, v = 0;
+      for (let i = a; i <= b; i++) { v = 0; for (let j = 0; j < w.length; j++) v += w[j] * g[j][i]; if (v > peak) peak = v; else if (v / peak - 1 < low) low = v / peak - 1; }
+      falls.push(low); ends.push(v * money);
+    }
+    const mid = xs => { const s = [...xs].sort((p, q) => p - q), n = s.length; return n % 2 ? s[n >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2; }, typical = mid(falls);
+    return { typical, deepest: Math.min(...falls), money: mid(ends), least: Math.min(...ends), risk: typical > -0.0001 ? 'none' : typical > -0.15 ? 'safe' : typical > -0.30 ? 'medium' : 'high' };
+  }
   const after = (i, years) => {                       // the last trading day on or before the same date, years later
     const day = `${+D.dates[i].slice(0, 4) + years}${D.dates[i].slice(4)}`;
     if (day > D.dates.at(-1)) return -1;
@@ -34,8 +51,8 @@ globalThis.Engine = (() => {
     if (v > r.peak) { r.peak = v; r.next = 10; }
     r.worst = Math.min(r.worst, v / r.peak - 1);
   }
-  function advance(r) {                               // up to a quarter, stopping at each further 10% fall
-    const stop = Math.min(r.end, r.day + QUARTER);
+  function advance(r, days = QUARTER) {               // up to a quarter, stopping at each further 10% fall
+    const stop = Math.min(r.end, r.day + days);
     while (r.day < stop) {
       oneDay(r);
       const fall = (1 - r.path.at(-1) / r.peak) * 100;
@@ -70,8 +87,8 @@ globalThis.Engine = (() => {
     const end = after(start, YEARS), alone = [...RULES, 'cash'].map(k => { const p = [1]; for (let i = start + 1; i <= end; i++) p.push(p.at(-1) * (1 + (k === 'cash' ? D.cash[i] : D.ret[k][i]))); return p; });
     let tried = 0; const passed = [];
     const go = (k, left, w) => {
-      if (k === 5) {
-        w = [...w, left]; if (w.slice(0, 5).filter(Boolean).length > 3) return; tried++;
+      if (k === RULES.length) {
+        w = [...w, left]; if (w.slice(0, RULES.length).filter(Boolean).length > 3) return; tried++;
         const path = alone[0].map((_, i) => w.reduce((a, x, j) => a + x / 4 * alone[j][i], 0)), j = judge(path, start, end, limit);
         if (j.pass) passed.push({ plan: Object.fromEntries([...RULES, 'cash'].map((n, q) => [n, w[q] / 4])), ...j });
         return;
@@ -89,5 +106,5 @@ globalThis.Engine = (() => {
     const later = Math.min(D.dates.length - 1, low + 126);
     return { fall: w, from, low, shares: grow(from, low), heldStart: held(from, Math.min(low, from + 5)), heldFall: held(from, low), rebound: grow(low, later), heldRebound: held(low, later) };
   }
-  return { RULES, YEARS, load, data: () => D, starts, begin, advance, change, untouched, plainMix, judge, decades, anyMix, failure, total, goal, worst };
+  return { RULES, YEARS, load, outlook, data: () => D, starts, begin, advance, change, untouched, plainMix, judge, decades, anyMix, failure, total, goal, worst };
 })();
