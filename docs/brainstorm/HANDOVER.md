@@ -1,5 +1,7 @@
 # Handover: the next Argus, as of 2026-12-23
 
+**Replaced later on 2026-12-23 by [the portfolio picker](2026-12-23-portfolio-picker.md).** Kept for its findings.
+
 Start here. This replaces [the hidden-history idea](2026-12-22-hidden-history.md) as the direction. The older notes still hold the research.
 
 ## Where it stands
