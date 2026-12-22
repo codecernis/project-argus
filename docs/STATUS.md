@@ -12,7 +12,7 @@ The old Bitcoin backtester is at the tag `v3.3-bitcoin`.
 
 ## Next version (brainstorm)
 
-Kyle isn't happy with the pokedex as the main idea. On the unmerged branch `brainstorm/next` they agreed a new vision on 2026-12-23: **a handpicked portfolio with a strategy slotted into each pick, tested one crisis at a time.** Building it isn't approved yet. **Start with [the handover](brainstorm/HANDOVER.md).** The throwaway pages in `spike/` are earlier tries, not the start of the real app. Parked ideas are in [IDEAS.md](../IDEAS.md).
+Kyle isn't happy with the pokedex as the main idea. On the unmerged branch `brainstorm/next` they agreed a new vision on 2026-12-23: **a handpicked portfolio with a strategy slotted into each pick, tested one crisis at a time.** Building it isn't approved yet. **Start with [the handover](brainstorm/HANDOVER.md), then [the one-slot draft](brainstorm/2026-12-23-one-slot-draft.md),** a small page to test the loop first, waiting on Kyle's yes. The throwaway pages in `spike/` are earlier tries, not the start of the real app. Parked ideas are in [IDEAS.md](../IDEAS.md).
 
 ## Open
 
@@ -46,3 +46,4 @@ Kyle isn't happy with the pokedex as the main idea. On the unmerged branch `brai
 | 2026-12-22 | Second design round, five agents: [findings](brainstorm/team/ROUND2.md). One habit beats the game, and the review should judge by the need first. Then Kyle pointed out the drift from Epic Seven, so the workshop came first: a saved portfolio, three slots and a stat sheet. The five changes are still open. Waiting on Kyle to try it |
 | 2026-12-23 | Kyle found the workshop too wordy and missing turns, and asked for portfolios as characters with six slots. Four agents designed it, and a second throwaway page, `spike/team.html`, was built: three characters, ten turns, three swaps ([findings](brainstorm/team/ROUND3.md)). Kyle: "its lost its original vision". Longer price history needs downloads Kyle hasn't approved |
 | 2026-12-23 | Kyle agreed the vision: a handpicked portfolio with strategies slotted in, a turn being one crisis. Written up in [the handover](brainstorm/HANDOVER.md) for a fresh session |
+| 2026-12-23 | Kyle set two objectives: teach building a strategy, and make learning to invest fun. Drafted a one-slot test page, reviewed by three Sonnet subagents: the numbers matched a separate rebuild, and eight design faults were fixed in the draft. Nothing built |
