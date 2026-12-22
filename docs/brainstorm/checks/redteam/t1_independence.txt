@@ -1,0 +1,25 @@
+years 97.89459274469542 non-overlapping 10y 9.789459274469541
+ma money overlap share 0.409 separate-run count of 8: min/med/max 2.0 4.0 5.0 streaks 32 ESS(120 lag) 13.1
+ma fall overlap share 0.844 separate-run count of 8: min/med/max 6.0 7.0 8.0 streaks 44 ESS(120 lag) 33.9
+mom money overlap share 0.363 separate-run count of 8: min/med/max 2.0 3.0 4.0 streaks 26 ESS(120 lag) 12.8
+mom fall overlap share 0.806 separate-run count of 8: min/med/max 5.0 6.0 7.0 streaks 7 ESS(120 lag) 15.0
+vol money overlap share 0.322 separate-run count of 8: min/med/max 2.0 3.0 4.0 streaks 32 ESS(120 lag) 56.0
+vol fall overlap share 0.98 separate-run count of 8: min/med/max 7.0 8.0 8.0 streaks 7 ESS(120 lag) 72.3
+ESS of hold worst fall 11.0 log money 11.8 of 1055
+ma avg invested 0.68 
+  cols: money>hold, fall<hold, money>const mix, fall<const mix
+  real       [0.41 0.85 0.75 0.59]
+  placebo 5/50/95 [[0.05, 0.53, 0.21, 0.06], [0.21, 0.73, 0.45, 0.21], [0.4, 0.87, 0.68, 0.43]] p(placebo>=real) [0.042 0.115 0.022 0.   ]
+mom avg invested 0.7 
+  cols: money>hold, fall<hold, money>const mix, fall<const mix
+  real       [0.37 0.81 0.6  0.6 ]
+  placebo 5/50/95 [[0.04, 0.54, 0.22, 0.08], [0.22, 0.7, 0.44, 0.22], [0.4, 0.89, 0.68, 0.48]] p(placebo>=real) [0.06  0.19  0.155 0.015]
+vol avg invested 0.89 
+  cols: money>hold, fall<hold, money>const mix, fall<const mix
+  real       [0.34 0.98 0.65 0.6 ]
+  placebo 5/50/95 [[0.1, 0.64, 0.34, 0.14], [0.26, 0.79, 0.54, 0.29], [0.44, 0.93, 0.73, 0.48]] p(placebo>=real) [0.238 0.002 0.17  0.   ]
+runs 3 mean distinct of 14 crashes seen whole 3.2
+runs 5 mean distinct of 14 crashes seen whole 4.9
+runs 10 mean distinct of 14 crashes seen whole 8.0
+runs 15 mean distinct of 14 crashes seen whole 9.8
+runs 20 mean distinct of 14 crashes seen whole 11.0

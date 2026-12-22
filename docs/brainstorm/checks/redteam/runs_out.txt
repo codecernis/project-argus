@@ -1,0 +1,39 @@
+data 1929-01-29 2026-12-22
+
+5-year runs: 1115 overlapping starts
+  hold falls over 20%: 75%
+  hold falls over 30%: 45%
+  hold falls over 40%: 26%
+  ma50/200: more money than hold 32%, smaller worst drop 81%, median worst drop -17% (hold -28%)
+  momentum252: more money than hold 31%, smaller worst drop 84%, median worst drop -18% (hold -28%)
+  steady15%: more money than hold 30%, smaller worst drop 91%, median worst drop -24% (hold -28%)
+
+10-year runs: 1055 overlapping starts
+  hold falls over 20%: 95%
+  hold falls over 30%: 68%
+  hold falls over 40%: 42%
+  ma50/200: more money than hold 41%, smaller worst drop 84%, median worst drop -20% (hold -34%)
+  momentum252: more money than hold 36%, smaller worst drop 81%, median worst drop -20% (hold -34%)
+  steady15%: more money than hold 32%, smaller worst drop 98%, median worst drop -27% (hold -34%)
+
+15-year runs: 995 overlapping starts
+  hold falls over 20%: 100%
+  hold falls over 30%: 83%
+  hold falls over 40%: 56%
+  ma50/200: more money than hold 41%, smaller worst drop 91%, median worst drop -22% (hold -48%)
+  momentum252: more money than hold 29%, smaller worst drop 76%, median worst drop -26% (hold -48%)
+  steady15%: more money than hold 23%, smaller worst drop 98%, median worst drop -34% (hold -48%)
+
+falls of 20%+ from a record high: 12
+('1929-09-16', '1932-06-01', -0.86)
+('1956-08-03', '1957-10-22', -0.21)
+('1961-12-12', '1962-06-26', -0.28)
+('1966-02-09', '1966-10-07', -0.22)
+('1968-11-29', '1970-05-26', -0.36)
+('1973-01-11', '1974-10-03', -0.48)
+('1980-11-28', '1982-08-12', -0.27)
+('1987-08-25', '1987-12-04', -0.34)
+('2000-03-24', '2002-10-09', -0.49)
+('2007-10-09', '2009-03-09', -0.57)
+('2020-02-19', '2020-03-23', -0.34)
+('2022-01-03', '2022-10-12', -0.25)

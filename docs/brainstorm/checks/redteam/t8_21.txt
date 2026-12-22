@@ -1,0 +1,12 @@
+block 21
+  >30%           real +0.68 remix 5/50/95 [0.62 0.83 0.96] share of remixes >= real 0.91
+  med fall       real -0.34 remix 5/50/95 [-0.47 -0.4  -0.33] share of remixes >= real 0.08
+  ma $>hold      real +0.41 remix 5/50/95 [0.06 0.23 0.45] share of remixes >= real 0.07
+  ma fall<mix    real +0.59 remix 5/50/95 [0.08 0.21 0.39] share of remixes >= real 0.00
+  ma $>mix       real +0.75 remix 5/50/95 [0.23 0.44 0.65] share of remixes >= real 0.01
+  mom $>hold     real +0.37 remix 5/50/95 [0.05 0.23 0.43] share of remixes >= real 0.16
+  mom fall<mix   real +0.60 remix 5/50/95 [0.09 0.26 0.46] share of remixes >= real 0.00
+  mom $>mix      real +0.59 remix 5/50/95 [0.19 0.42 0.66] share of remixes >= real 0.18
+  vol $>hold     real +0.34 remix 5/50/95 [0.17 0.42 0.63] share of remixes >= real 0.69
+  vol fall<mix   real +0.60 remix 5/50/95 [0.58 0.79 0.93] share of remixes >= real 0.93
+  vol $>mix      real +0.65 remix 5/50/95 [0.28 0.52 0.77] share of remixes >= real 0.22

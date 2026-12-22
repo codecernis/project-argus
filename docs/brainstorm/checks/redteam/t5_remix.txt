@@ -1,0 +1,27 @@
+REAL      >20% 95% >30% 68% >40% 42% med -34% | peak-to-low days med 355 | longest underwater yrs med 3.2, never recovered >5y 30% | |r| corr at 21d 0.13
+     ma: more money than hold 41% smaller fall 85% | v constant mix same exposure: smaller fall 55%, median money edge +13% | in runs with >30% fall: its fall / hold fall 0.44
+     mom: more money than hold 37% smaller fall 80% | v constant mix same exposure: smaller fall 58%, median money edge +3% | in runs with >30% fall: its fall / hold fall 0.52
+     vol: more money than hold 34% smaller fall 98% | v constant mix same exposure: smaller fall 77%, median money edge +0% | in runs with >30% fall: its fall / hold fall 0.81
+1 mo      >20% 99% >30% 83% >40% 49% med -40% | peak-to-low days med 415 | longest underwater yrs med 3.8, never recovered >5y 33% | |r| corr at 21d -0.00
+     ma: more money than hold 22% smaller fall 67% | v constant mix same exposure: smaller fall 20%, median money edge -9% | in runs with >30% fall: its fall / hold fall 0.84
+     mom: more money than hold 25% smaller fall 68% | v constant mix same exposure: smaller fall 28%, median money edge -11% | in runs with >30% fall: its fall / hold fall 0.80
+     vol: more money than hold 43% smaller fall 96% | v constant mix same exposure: smaller fall 79%, median money edge +1% | in runs with >30% fall: its fall / hold fall 0.81
+3 mo      >20% 98% >30% 85% >40% 56% med -42% | peak-to-low days med 354 | longest underwater yrs med 3.8, never recovered >5y 33% | |r| corr at 21d 0.14
+     ma: more money than hold 24% smaller fall 72% | v constant mix same exposure: smaller fall 29%, median money edge -9% | in runs with >30% fall: its fall / hold fall 0.80
+     mom: more money than hold 27% smaller fall 74% | v constant mix same exposure: smaller fall 35%, median money edge -7% | in runs with >30% fall: its fall / hold fall 0.76
+     vol: more money than hold 45% smaller fall 97% | v constant mix same exposure: smaller fall 86%, median money edge +2% | in runs with >30% fall: its fall / hold fall 0.74
+6 mo      >20% 98% >30% 81% >40% 57% med -43% | peak-to-low days med 290 | longest underwater yrs med 3.7, never recovered >5y 30% | |r| corr at 21d 0.16
+     ma: more money than hold 25% smaller fall 74% | v constant mix same exposure: smaller fall 32%, median money edge -8% | in runs with >30% fall: its fall / hold fall 0.78
+     mom: more money than hold 28% smaller fall 76% | v constant mix same exposure: smaller fall 37%, median money edge -7% | in runs with >30% fall: its fall / hold fall 0.75
+     vol: more money than hold 43% smaller fall 98% | v constant mix same exposure: smaller fall 87%, median money edge +1% | in runs with >30% fall: its fall / hold fall 0.72
+12 mo     >20% 96% >30% 81% >40% 54% med -41% | peak-to-low days med 274 | longest underwater yrs med 3.6, never recovered >5y 29% | |r| corr at 21d 0.15
+     ma: more money than hold 32% smaller fall 80% | v constant mix same exposure: smaller fall 46%, median money edge -2% | in runs with >30% fall: its fall / hold fall 0.69
+     mom: more money than hold 28% smaller fall 77% | v constant mix same exposure: smaller fall 43%, median money edge -6% | in runs with >30% fall: its fall / hold fall 0.72
+     vol: more money than hold 36% smaller fall 96% | v constant mix same exposure: smaller fall 82%, median money edge -1% | in runs with >30% fall: its fall / hold fall 0.75
+              dd20   med  under
+y                              
+(1928, 1945]  1.00 -0.55   5.48
+(1945, 1960]  1.00 -0.28   2.13
+(1960, 1975]  1.00 -0.48   3.37
+(1975, 1990]  0.79 -0.34   1.92
+(1990, 2017]  0.95 -0.49   4.30

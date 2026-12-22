@@ -1,0 +1,8 @@
+PRICE ONLY
+hold 100%: pauses/run mean 3.8 median 4 max 8 none 0% | never reached -20% (settled) 58%, never -15% 44% | step rule/run 7.7 | whole history: 26 pauses, 14 stopped short of -20%
+hold 70%: pauses/run mean 2.4 median 2 max 6 none 0% | never reached -20% (settled) 53%, never -15% 37% | step rule/run 4.5 | whole history: 19 pauses, 11 stopped short of -20%
+hold 50%: pauses/run mean 1.9 median 2 max 4 none 0% | never reached -20% (settled) 71%, never -15% 49% | step rule/run 2.8 | whole history: 15 pauses, 11 stopped short of -20%
+hold 30%: pauses/run mean 0.8 median 1 max 4 none 32% | never reached -20% (settled) 69%, never -15% 51% | step rule/run 1.1 | whole history: 7 pauses, 5 stopped short of -20%
+mix3 100%: pauses/run mean 3.4 median 3 max 6 none 0% | never reached -20% (settled) 74%, never -15% 49% | step rule/run 4.5 | whole history: 30 pauses, 22 stopped short of -20%
+mix3 70%: pauses/run mean 1.9 median 2 max 3 none 0% | never reached -20% (settled) 80%, never -15% 63% | step rule/run 2.3 | whole history: 18 pauses, 14 stopped short of -20%
+ma 100%: pauses/run mean 3.4 median 4 max 6 none 0% | never reached -20% (settled) 79%, never -15% 59% | step rule/run 4.2 | whole history: 31 pauses, 25 stopped short of -20%
