@@ -38,5 +38,23 @@ So: Kyle picks a ticker, and it gives an opinion in a blunt, friendly voice, the
 - "Min and max" read as the price range to buy in. It could mean the amount of money.
 - Keep each verdict with its date and price, to check later whether the advisor was any good.
 
+## Two models: Kyle, 2026-12-23
+> I think this is a gateway for Hermes honestly, it runs the Qwen model for data then it scrapes the facts into a .MD/JSON etc basically gives a full history of whatever, and a frontier model like Sonnet/Opus will recommend it. Its a router
+
+This settles who writes the opinion: Sonnet or Opus, from facts Qwen has collected on the Mac.
+
+Claude's proposals on top, not confirmed:
+- Prices, ranges and dates come from code, never through Qwen. Qwen only turns news into short facts, each with its link, date and the original words.
+- Big price files can be deleted; the small facts file per ticker is kept, so the history grows.
+
+## Ways to build it
+| Way | For | Against |
+| --- | --- | --- |
+| **A. A facts file in the middle (Claude's pick).** Argus gathers, Qwen adds news facts, Claude reads the file and writes the verdict, the Argus app shows it | Each step can be checked and swapped; Hermes can read the same files later | Most parts to build |
+| B. Hermes in charge. You ask in chat, and it calls the tools and Claude | No new screens | Qwen decides what to fetch and when to ask Claude, which is untested; portfolios are hard to see in chat |
+| C. Claude only, no Qwen | Simplest, one less place for mistakes | No free daily history; more use of Claude |
+
 ## Open
-- Who writes the opinion: Claude, or the model on the Mac. Asked on 2026-12-23.
+- Which way: asked on 2026-12-23.
+- How Argus calls Claude (his plan or a paid key), and what it costs: not checked.
+- What Yahoo's news calls really return, and whether Qwen pulls facts from it correctly: not tested.

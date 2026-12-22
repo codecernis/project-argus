@@ -50,3 +50,4 @@ On the unmerged branch `brainstorm/next`. On 2026-12-23 Kyle set a new direction
 | 2026-12-23 | Game design, education and Opus critic reviews of the one-slot draft. The critic: it drifted, having dropped the picks and the portfolio. On hold until Kyle picks A or B |
 | 2026-12-23 | Kyle dropped the crisis game, both A and B: the tries "confirmed what I don't want". New direction: [a portfolio picker](brainstorm/2026-12-23-portfolio-picker.md) |
 | 2026-12-23 | Kyle refined it: an advisor that gives an opinion on a ticker, what others say, and a plan if they buy anyway |
+| 2026-12-23 | Kyle: Qwen on the Mac collects the facts into files, and Sonnet or Opus writes the recommendation |
