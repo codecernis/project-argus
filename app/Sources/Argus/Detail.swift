@@ -1,24 +1,30 @@
 import ArgusCore
 import SwiftUI
 
-/// One ticker: its chart, the table, and what the picked strategy is doing.
+extension Verdict {
+    var icon: String { switch self { case .beats: "checkmark.circle.fill"; case .maybe: "questionmark.circle"; case .no: "minus.circle" } }
+}
+
+/// One ticker: how it did overall, its price with the strategies over it, and a small chart of each.
 struct Detail: View {
     @ObservedObject var m: Model
     let r: TickerResult
+
+    private var picked: Strategy? { m.hidden ? nil : r.strategies.first { $0.id == m.selected } }
+    private func color(_ s: Strategy) -> Color { Theme.lines[(r.strategies.firstIndex { $0.id == s.id } ?? 0) % Theme.lines.count] }
+    private func worth(_ s: Strategy) -> [Double] { s.balance.map { $0 * r.price.start } }
 
     var body: some View {
         GeometryReader { space in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     header
-                    if let s = r.strategies.first(where: { $0.id == m.selected }) {
-                        chart(s).frame(height: min(320, max(180, space.size.height * 0.32)))
-                        table
-                        failed
-                        about(s)
-                    } else {
-                        table
-                        failed
+                    overall
+                    price.frame(height: min(700, max(250, space.size.height * (m.hidden ? 0.7 : 0.47))))
+                    if !m.hidden {
+                        small
+                        ForEach(r.failed.sorted { $0.key < $1.key }, id: \.key) { id, why in warning(failedLine(id, why)).font(.system(size: 12)) }
+                        if let picked { about(picked) }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -27,93 +33,96 @@ struct Detail: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Button { m.back() } label: { Label("Search", systemImage: "chevron.left") }.keyboardShortcut(.cancelAction).accessibilityLabel("Back to search")
                 Text(r.ticker).font(.system(size: 22, weight: .bold))
                 Text(r.name).font(.system(size: 15)).whole()
                 Spacer(minLength: 8)
                 if earlierDay(r.ran, now: .now) {
-                    Button("Test again") { m.test(r.ticker) }.controlSize(.small).disabled(m.running != nil).accessibilityLabel("Test \(r.ticker) again")
+                    Button("Test again") { m.test(Found(ticker: r.ticker, name: r.name)) }.accessibilityLabel("Test \(r.ticker) again with the newest prices")
                 }
             }
-            Text("Tested \(day(r.from)) to \(day(r.through)), from \(r.years.formatted(.number.precision(.fractionLength(0...1)))) years of prices · \(r.currency)")
-                .foregroundStyle(Theme.subtext).whole()
             ForEach(r.notes, id: \.self) { warning($0).font(.system(size: 12)) }
         }
     }
 
-    private func chart(_ s: Strategy) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 14) {
-                Text("Growth of 10,000").fontWeight(.semibold)
+    private var overall: some View {
+        HStack(alignment: .top, spacing: 12) {
+            block("Just holding", nil, percent(r.hold.measures.annual) + " a year", "Worst drop \(percent(r.hold.measures.drop))", "Return for risk \(score(r.hold.measures.risk))")
+            if !m.hidden, let s = picked ?? ranked(r.strategies).first {
+                block(picked == nil ? "Best strategy: \(s.name)" : s.name, color(s), percent(s.measures.annual) + " a year", "Worst drop \(percent(s.measures.drop))", "Return for risk \(score(s.measures.risk))")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Verdict").font(.system(size: 11)).foregroundStyle(Theme.subtext)
+                    Label(s.verdict.word, systemImage: s.verdict.icon).font(.system(size: 17, weight: .semibold)).whole()
+                    if s.luck != nil { Text("Its timing was \(luckText(s.luck))").font(.system(size: 12)).foregroundStyle(Theme.subtext).whole() }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.padding(12).card().accessibilityElement(children: .combine)
+    }
+
+    private func block(_ title: String, _ color: Color?, _ big: String, _ rest: String...) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                if let color { Capsule().fill(color).frame(width: 12, height: 3) }
+                Text(title).font(.system(size: 11)).foregroundStyle(Theme.subtext).whole()
+            }
+            Text(big).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+            ForEach(rest, id: \.self) { Text($0).font(.system(size: 12)).foregroundStyle(Theme.subtext) }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var price: some View {
+        let shown = m.hidden ? [] : picked.map { [$0] } ?? r.strategies
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("Price since \(day(r.price.dates[0]))").fontWeight(.semibold)
+                Text("\(r.currency), dividends included\(m.hidden ? "" : ". Strategies start with one share's worth on \(day(r.from))")").foregroundStyle(Theme.subtext).lineLimit(2).whole()
                 Spacer(minLength: 0)
-                key(s.name, Theme.accent, [])
-                key("Just holding", Theme.subtext, Theme.holdDash)
-            }.font(.system(size: 12))
-            GrowthChart(strategy: s.balance, hold: r.hold.balance, dates: r.dates)
-                .accessibilityLabel("Chart, log scale. 10,000 grew to \(short(10_000 * s.balance.last!)) with \(s.name), and \(short(10_000 * r.hold.balance.last!)) just holding.")
+                if picked != nil { Button("Show all") { m.selected = nil }.accessibilityLabel("Show all strategies") }
+                Button(m.hidden ? "Show strategies" : "Hide strategies") { m.hidden.toggle() }
+            }.font(.system(size: 12)).controlSize(.small)
+            LineChart(lines: [Line(name: "Price", color: Theme.text, values: r.price.close, width: 2)] + shown.map { Line(name: $0.name, color: color($0), values: worth($0)) },
+                      dates: r.price.dates, fit: [r.price.close] + (m.hidden ? [] : r.strategies.map(worth)))
+                .accessibilityLabel("Price chart, log scale, from \(short(r.price.close[0])) to \(short(r.price.close.last!)). " + shown.map { "\($0.name) ends at \(short(worth($0).last!))." }.joined(separator: " "))
         }.padding(12).card()
     }
 
-    private func key(_ name: String, _ color: Color, _ dash: [CGFloat]) -> some View {
-        HStack(spacing: 5) {
-            Path { $0.move(to: .init(x: 0, y: 4)); $0.addLine(to: .init(x: 22, y: 4)) }.stroke(color, style: .init(lineWidth: 2, dash: dash)).frame(width: 22, height: 8)
-            Text(name)
-        }
-    }
-
-    private var table: some View {
-        VStack(spacing: 1) {
-            row(["Strategy", "Return for risk", "Per year", "Worst drop", "Luck", "Verdict"], icon: nil)
-                .font(.system(size: 11)).foregroundStyle(Theme.subtext)
-            row(["Just holding"] + numbers(r.hold.measures) + ["—", "The one to beat"], icon: nil)
-                .foregroundStyle(Theme.subtext).background(Theme.surface.opacity(0.5), in: .rect(cornerRadius: 6))
-            ForEach(ranked(r.strategies)) { s in
-                let on = s.id == m.selected
-                let cells = [s.name] + numbers(s.measures) + [luckText(s.luck), s.verdict.word]
-                Button { m.selected = s.id } label: {
-                    row(cells, icon: s.verdict == .beats ? "checkmark.circle.fill" : s.verdict == .maybe ? "questionmark.circle" : "minus.circle")
-                        .fontWeight(on ? .semibold : .regular)
-                        .background(on ? Theme.accent.opacity(0.22) : .clear, in: .rect(cornerRadius: 6))
-                        .overlay(alignment: .leading) { if on { Capsule().fill(Theme.accent).frame(width: 3).padding(.vertical, 5) } }
-                        .contentShape(.rect)
+    private var small: some View {
+        let fit = [r.hold.balance] + r.strategies.map(\.balance)
+        return HStack(alignment: .top, spacing: 10) {
+            ForEach(r.strategies) { s in
+                let on = s.id == picked?.id
+                Button { m.pick(s.id) } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 5) {
+                            Capsule().fill(color(s)).frame(width: 12, height: 3)
+                            Text(s.name).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                        }
+                        LineChart(lines: [Line(name: "Just holding", color: Theme.subtext, values: r.hold.balance, width: 1, dash: Theme.holdDash), Line(name: s.name, color: color(s), values: s.balance, width: 1.5)],
+                                  dates: r.dates, fit: fit, bare: true).frame(height: 64)
+                        Text("\(percent(s.measures.annual)) a year").monospacedDigit()
+                        Label(s.verdict.word, systemImage: s.verdict.icon).font(.system(size: 11)).foregroundStyle(Theme.subtext).labelStyle(.titleAndIcon).whole()
+                    }
+                    .padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(on ? Theme.surface : Theme.mantle, in: .rect(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? color(s) : .clear, lineWidth: 2))
+                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(s.name). Return for risk \(cells[1]), per year \(cells[2]), worst drop \(cells[3]), luck \(s.luck == nil ? "not measured" : cells[4]). \(s.verdict.word).")
+                .buttonStyle(.plain).help(on ? "Show all strategies" : "Show only \(s.name)")
+                .accessibilityLabel("\(s.name), \(percent(s.measures.annual)) a year, worst drop \(percent(s.measures.drop)). \(s.verdict.word).")
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
-        }.padding(6).card()
-    }
-
-    private func numbers(_ x: Measures) -> [String] { [score(x.risk), percent(x.annual), percent(x.drop)] }
-
-    /// Fixed widths for the short columns; name, luck and verdict share the rest and wrap.
-    private func row(_ cells: [String], icon: String?) -> some View {
-        HStack(spacing: 8) {
-            Text(cells[0]).whole().frame(maxWidth: .infinity, alignment: .leading)
-            ForEach(1..<4, id: \.self) { i in
-                Text(cells[i]).monospacedDigit().multilineTextAlignment(.trailing).whole().frame(width: i == 1 ? 64 : 60, alignment: .trailing)
-            }
-            Text(cells[4]).whole().frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 8)
-            HStack(spacing: 4) {
-                if let icon { Image(systemName: icon).accessibilityHidden(true) }
-                Text(cells[5]).whole()
-            }.frame(width: 150, alignment: .leading)
-        }.padding(.horizontal, 10).padding(.vertical, 6)
-    }
-
-    @ViewBuilder private var failed: some View {
-        ForEach(r.failed.sorted { $0.key < $1.key }, id: \.key) { id, why in warning(failedLine(id, why)).font(.system(size: 12)) }
+        }.fixedSize(horizontal: false, vertical: true)
     }
 
     private func about(_ s: Strategy) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(s.name).font(.system(size: 15, weight: .semibold))
-            Text(s.description).foregroundStyle(Theme.subtext).whole()
+            Text(s.description).whole()
             HStack(alignment: .top, spacing: 24) {
                 fact("Latest decision, \(day(s.now.decided))", s.now.reason)
                 if let setting = s.windows.last?.setting, !setting.isEmpty { fact("Setting in use", setting) }
+                if let promised = s.promised { fact("Return for risk", promisedText(promised, s.measures.risk)) }
             }
-            if let promised = s.promised { Text(promisedText(promised, s.measures.risk)).whole() }
         }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12).card()
     }
 

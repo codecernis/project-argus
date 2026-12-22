@@ -1,39 +1,95 @@
 import ArgusCore
 import SwiftUI
 
-/// 10,000 put into the strategy against 10,000 just held, on a log scale.
-struct GrowthChart: View {
-    let strategy, hold: [Double]
-    let dates: [String]
+struct Line {
+    let name: String, color: Color, values: [Double]     // the last value is on the last date
+    var width = 1.6, dash: [CGFloat] = []
+}
+
+/// Lines on a log scale that all end on the last date. Shorter ones start later.
+struct LineChart: View {
+    let lines: [Line], dates: [String]
+    /// What the scale has to fit, so picking a strategy doesn't make the others jump.
+    let fit: [[Double]]
+    var bare = false
+    @StateObject private var at = Box<Int?>(nil)
+    private let left: CGFloat = 46, bottom: CGFloat = 20
 
     var body: some View {
-        Canvas { g, size in
-            let n = dates.count, left: CGFloat = 46, bottom: CGFloat = 20
-            let w = size.width - left - 6, h = size.height - bottom - 8
-            guard n > 1, w > 0, h > 0 else { return }
-            let all = (strategy + hold).map { max($0, 1e-12) * 10_000 }
-            var low = all.min()!, high = all.max()!
-            if high / low < 1.02 { low *= 0.99; high *= 1.01 }
-            let x = { (i: Int) in left + w * CGFloat(i) / CGFloat(n - 1) }
-            let y = { (v: Double) in 4 + h * CGFloat(log(high / v) / log(high / low)) }
-            let label = { (s: String) in Text(s).font(.system(size: 11)).foregroundStyle(Theme.subtext) }
+        GeometryReader { space in
+            let size = space.size, plot = Plot(count: dates.count, fit: fit, left: bare ? 0 : left, width: size.width - (bare ? 0 : left + 6), height: size.height - (bare ? 0 : bottom) - 8)
+            ZStack(alignment: .topLeading) {
+                Canvas { g, size in draw(g, size, plot) }
+                if let i = at.value, !bare, dates.indices.contains(i) { reading(i, plot, size) }
+            }
+            .contentShape(.rect)
+            .onContinuousHover { phase in
+                guard !bare, dates.count > 1 else { return }
+                if case .active(let p) = phase { at.value = min(max(0, Int(((p.x - left) / plot.width * CGFloat(dates.count - 1)).rounded())), dates.count - 1) } else { at.value = nil }
+            }
+        }
+    }
 
-            for v in ticks(low, high) {
-                g.stroke(Path { $0.move(to: .init(x: left, y: y(v))); $0.addLine(to: .init(x: size.width, y: y(v))) }, with: .color(Theme.surface), lineWidth: 1)
-                g.draw(label(short(v)), at: .init(x: left - 6, y: y(v)), anchor: .trailing)
+    private struct Plot {
+        let count: Int, left, width, height: CGFloat, low, high: Double
+        init(count: Int, fit: [[Double]], left: CGFloat, width: CGFloat, height: CGFloat) {
+            var low = Double.infinity, high = 0.0
+            for line in fit { for v in line where v > 0 { low = min(low, v); high = max(high, v) } }
+            if !(low < .infinity) { low = 1; high = 1 }
+            if high / low < 1.02 { low *= 0.99; high *= 1.01 }
+            (self.count, self.left, self.width, self.height, self.low, self.high) = (count, left, max(1, width), max(1, height), low, high)
+        }
+        func x(_ i: Int) -> CGFloat { left + width * CGFloat(i) / CGFloat(max(1, count - 1)) }
+        func y(_ v: Double) -> CGFloat { 4 + height * CGFloat(log(high / max(v, low)) / log(high / low)) }
+    }
+
+    private func draw(_ g: GraphicsContext, _ size: CGSize, _ plot: Plot) {
+        let n = dates.count
+        guard n > 1 else { return }
+        if !bare {
+            let label = { (s: String) in Text(s).font(.system(size: 11)).foregroundStyle(Theme.subtext) }
+            for v in ticks(plot.low, plot.high) {
+                g.stroke(Path { $0.move(to: .init(x: left, y: plot.y(v))); $0.addLine(to: .init(x: size.width, y: plot.y(v))) }, with: .color(Theme.surface), lineWidth: 1)
+                g.draw(label(short(v)), at: .init(x: left - 6, y: plot.y(v)), anchor: .trailing)
             }
             // A year's label where it starts, leaving room between them.
             var end = -CGFloat.infinity
-            for i in 1..<n where dates[i].prefix(4) != dates[i - 1].prefix(4) && x(i) - end > 52 && x(i) < size.width - 18 {
-                g.draw(label(String(dates[i].prefix(4))), at: .init(x: x(i), y: size.height - 7))
-                end = x(i)
-            }
-            let points = thinned(n, to: Int(w * 1.5))
-            for (line, color, width, dash) in [(hold, Theme.subtext, 1.3, Theme.holdDash), (strategy, Theme.accent, 1.8, [])] {
-                var p = Path()
-                p.addLines(points.map { .init(x: x($0), y: y(max(line[$0], 1e-12) * 10_000)) })
-                g.stroke(p, with: .color(color), style: .init(lineWidth: width, lineJoin: .round, dash: dash))
+            for i in 1..<n where dates[i].prefix(4) != dates[i - 1].prefix(4) && plot.x(i) - end > 52 && plot.x(i) < size.width - 18 {
+                g.draw(label(String(dates[i].prefix(4))), at: .init(x: plot.x(i), y: size.height - 7))
+                end = plot.x(i)
             }
         }
+        for line in lines where line.values.count > 1 {
+            let offset = n - line.values.count
+            var p = Path()
+            p.addLines(thinned(line.values.count, to: Int(plot.width * 1.5)).map { .init(x: plot.x($0 + offset), y: plot.y(line.values[$0])) })
+            g.stroke(p, with: .color(line.color), style: .init(lineWidth: line.width, lineJoin: .round, dash: line.dash))
+        }
+    }
+
+    /// The date and values under the pointer.
+    private func reading(_ i: Int, _ plot: Plot, _ size: CGSize) -> some View {
+        let x = plot.x(i), wide: CGFloat = 190
+        return ZStack(alignment: .topLeading) {
+            Rectangle().fill(Theme.subtext.opacity(0.6)).frame(width: 1, height: plot.height).offset(x: x, y: 4)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(day(dates[i])).fontWeight(.semibold)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    let j = i - (dates.count - line.values.count)
+                    if line.values.indices.contains(j) {
+                        HStack(spacing: 6) {
+                            Capsule().fill(line.color).frame(width: 12, height: 3)
+                            Text(line.name)
+                            Spacer(minLength: 6)
+                            Text(short(line.values[j])).monospacedDigit()
+                        }
+                    }
+                }
+            }
+            .font(.system(size: 11)).padding(8).frame(width: wide)
+            .background(Theme.base.opacity(0.95), in: .rect(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.surface))
+            .offset(x: x + 12 + wide > size.width ? x - wide - 12 : x + 12, y: 6)
+        }.allowsHitTesting(false)
     }
 }

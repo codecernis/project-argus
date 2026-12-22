@@ -126,7 +126,7 @@ class Odd(test_report.Home):
     def test_one_damaged_result_spoils_nothing(self):
         self.run_one()
         (self.home / "tickers/BAD").mkdir()
-        (self.home / "tickers/BAD/result.json").write_text('{"format": 1}')
+        (self.home / "tickers/BAD/result.json").write_text('{"format": 2}')
         self.assertEqual([t["ticker"] for t in report.index()["tickers"]], ["AAA"])
 
     def test_check_says_what_it_skipped(self):

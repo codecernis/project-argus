@@ -1,13 +1,12 @@
 [project]
 name = "argus"
-version = "5.0.0"
+version = "5.1.0"
 description = "A walk-forward engine that tests simple trading rules on any ticker"
 requires-python = ">=3.14"
 license = "MIT"
 dependencies = [
     "numpy",
     "pandas",
-    "scikit-learn>=1.10.0",
     "yfinance",
 ]
 

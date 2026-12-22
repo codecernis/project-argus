@@ -49,7 +49,7 @@ class Run(Home):
     def test_the_file_has_what_the_app_needs(self):
         self.run_one()
         r = self.read("AAA/result.json")
-        self.assertEqual((r["format"], r["ticker"], r["name"], r["days"], r["cost"], r["short"]), (1, "AAA", "Made Up Inc", 252, 5.0, True))
+        self.assertEqual((r["format"], r["ticker"], r["name"], r["days"], r["cost"], r["short"]), (2, "AAA", "Made Up Inc", 252, 5.0, True))
         self.assertEqual([s["id"] for s in r["strategies"]], ["momentum", "steady_risk"])
         n = len(r["dates"])
         self.assertEqual(n, 1600 - 504 - 1)

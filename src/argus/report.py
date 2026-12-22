@@ -10,10 +10,11 @@ import pandas as pd
 from argus import data
 from argus.files import home, write_json
 from argus.score import luck, measures
+from argus.search import PLAIN
 from argus.strategy import FOLDER, find
 from argus.walk import simulate, walk_forward
 
-FORMAT = 1
+FORMAT = 2
 SURE = 0.95         # the share of random timings a result has to beat
 
 
@@ -65,9 +66,10 @@ def run(ticker: str, folder: Path = FOLDER, download=data.yahoo, now: datetime |
             failed[s.name] = str(error) if type(error) is ValueError else f"{type(error).__name__}: {error}"
     dates = [str(d.date()) for d in tested[1:]]
     result = {
-        "format": FORMAT, "ticker": ticker, "name": p.name, "kind": p.kind, "currency": p.currency,
+        "format": FORMAT, "ticker": ticker, "name": PLAIN.get(ticker, p.name), "kind": p.kind, "currency": p.currency,
         "days": market.days, "cost": market.cost, "years": p.years, "short": p.short, "notes": p.notes,
         "from": dates[0], "through": dates[-1], "ran": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
+        "price": {"dates": [str(d.date()) for d in df.index], "close": [float(f"{x:.6g}") for x in df.Close], "start": float(f"{df.Open[tested[1]]:.6g}")},
         "dates": dates, "hold": {"balance": balance(hold.returns), "measures": held},
         "strategies": entries, "failed": failed,
     }

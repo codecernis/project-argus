@@ -3,12 +3,13 @@ import argparse
 import keyword
 import os
 import re
+import sys
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from argus import data, lookahead, report
+from argus import data, lookahead, report, search
 from argus.strategy import FOLDER, find
 
 STARTER = '''from argus.strategy import Strategy
@@ -147,6 +148,21 @@ def new(args, folder, download, now, say) -> int:
     return 0
 
 
+def look(args, folder, download, now, say) -> int:
+    search.quiet()
+    got = search.answer({"words": " ".join(args.words), "exchange": args.exchange, "kind": args.type})
+    for r in got["found"]:
+        say(f"{r['ticker']:<14}{r['name'][:44]:<46}{r['kind']:<13}{r['exchange']}")
+    if not got["found"]:
+        say(got["trouble"] or "Nothing found.")
+    return 0 if got["found"] else 1
+
+
+def serve(args, folder, download, now, say) -> int:
+    search.serve(sys.stdin, say)
+    return 0
+
+
 def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=out) -> int:
     parser = argparse.ArgumentParser(prog="argus", description="Tests simple trading rules on any ticker, without letting them see the future.")
     commands = parser.add_subparsers(required=True, metavar="command")
@@ -160,6 +176,12 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
     p = commands.add_parser("check", help="check that no strategy sees the future")
     p.add_argument("ticker", nargs="*")
     p.set_defaults(go=check)
+    p = commands.add_parser("search", help="find a ticker by name, exchange or type")
+    p.add_argument("words", nargs="*")
+    p.add_argument("--exchange", choices=[search.ANY, *search.EXCHANGES], default=search.ANY, metavar="NAME", help="such as NYSE, or \"Bursa Malaysia\"")
+    p.add_argument("--type", choices=[search.EVERYTHING, *search.KINDS], default=search.EVERYTHING, metavar="TYPE", help=", ".join(search.KINDS))
+    p.set_defaults(go=look)
+    commands.add_parser("serve", help="answer the app's searches").set_defaults(go=serve)
     p = commands.add_parser("new", help="write a starter strategy file")
     p.add_argument("name")
     p.set_defaults(go=new)

@@ -1,12 +1,19 @@
 import ArgusCore
 import SwiftUI
 
-/// Catppuccin Mocha, as before. One accent for the picked strategy, grey dashes for holding.
+/// Catppuccin Mocha, as before. The five line colours were checked together for colour blindness on this background.
 enum Theme {
     static func hex(_ h: UInt32) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
     static let base = hex(0x1E1E2E), mantle = hex(0x181825), surface = hex(0x313244)
     static let subtext = hex(0xA6ADC8), text = hex(0xCDD6F4), yellow = hex(0xF9E2AF), accent = hex(0x338CED)
-    static let holdDash: [CGFloat] = [6, 4]
+    static let lines = [0x338CED, 0xE76624, 0x00A888, 0xD28E05, 0xE24D8B, 0x0AAC23, 0x9887EF, 0xEB6263].map { hex(UInt32($0)) }
+    static let holdDash: [CGFloat] = [4, 3]
+}
+
+/// Stands in for @State, whose macro comes with Xcode and not with the Command Line Tools.
+final class Box<Value>: ObservableObject {
+    @Published var value: Value
+    init(_ value: Value) { self.value = value }
 }
 
 extension View {
@@ -17,68 +24,119 @@ extension View {
 
 struct Root: View {
     @ObservedObject var m: Model
-    @FocusState private var typing: Bool
 
     var body: some View {
         VStack(spacing: 12) {
-            top
             if let trouble = m.trouble { warning(trouble).padding(10).frame(maxWidth: .infinity, alignment: .leading).card() }
-            HStack(alignment: .top, spacing: 14) {
-                if let index = m.index, !index.tickers.isEmpty { list(index.tickers) }
-                if let result = m.result { Detail(m: m, r: result) } else { empty }
-            }.frame(maxHeight: .infinity)
-            if let tally = m.index.flatMap({ tallyText($0.tally) }) {
-                Text(tally).font(.system(size: 11)).foregroundStyle(Theme.subtext).whole()
+            switch m.page {
+            case .search: SearchPage(m: m)
+            case .testing: Testing(m: m)
+            case .result: if let r = m.result { Detail(m: m, r: r) }
             }
         }
         .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.base).foregroundStyle(Theme.text).font(.system(size: 13))
-        .onAppear { typing = true }
     }
+}
 
-    private var top: some View {
-        HStack(spacing: 10) {
-            Text("Argus").font(.system(size: 17, weight: .semibold))
-            TextField("Any ticker: NVDA, GLD, BTC-USD", text: $m.typed)
-                .textFieldStyle(.roundedBorder).frame(width: 250).focused($typing)
-                .onSubmit { m.test() }.disabled(m.running != nil).accessibilityLabel("Ticker to test")
-            Button("Test") { m.test() }.disabled(m.running != nil || clean(m.typed).isEmpty).accessibilityLabel("Test this ticker")
-            if let line = m.running {
-                ProgressView().controlSize(.small).accessibilityLabel("Running")
-                Text(line).foregroundStyle(Theme.subtext).lineLimit(2).whole()
-                Button("Stop") { m.stop() }.accessibilityLabel("Stop the test")
+/// The first page: exchange on the left, words in the middle, type on the right.
+struct SearchPage: View {
+    @ObservedObject var m: Model
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 10) {
+                menu("Exchange", m.menus.exchanges, m.exchange) { m.choose(exchange: $0) }
+                TextField("Search a name or ticker", text: $m.words)
+                    .textFieldStyle(.plain).font(.system(size: 17)).padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(Theme.mantle, in: .rect(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(typing ? Theme.accent : Theme.surface))
+                    .overlay(alignment: .trailing) { if m.searching { ProgressView().controlSize(.small).padding(.trailing, 10).accessibilityLabel("Searching") } }
+                    .focused($typing).onSubmit { m.enter() }
+                    .onKeyPress(.downArrow) { m.move(1); return .handled }
+                    .onKeyPress(.upArrow) { m.move(-1); return .handled }
+                    .accessibilityLabel("Search a name or ticker")
+                menu("Type", m.menus.kinds, m.kind) { m.choose(kind: $0) }
             }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func list(_ tickers: [Listed]) -> some View {
-        ScrollView {
-            VStack(spacing: 2) {
-                ForEach(tickers, id: \.ticker) { t in
-                    let on = t.ticker == m.result?.ticker
-                    Button { m.open(t.ticker) } label: {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(t.ticker).fontWeight(.semibold)
-                            Text(t.name).font(.system(size: 11)).foregroundStyle(Theme.subtext).whole()
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        if m.words.isEmpty, !m.tested.isEmpty {
+                            title("Already tested")
+                            ForEach(m.tested, id: \.ticker) { t in     // never also in the list below, or their ids clash
+                                HStack(spacing: 4) {
+                                    row(Found(ticker: t.ticker, name: t.name), beatsText(t.beats), marked: false)
+                                    Button { m.remove(t.ticker) } label: { Image(systemName: "xmark").foregroundStyle(Theme.subtext).padding(7).contentShape(.rect) }
+                                        .buttonStyle(.plain).help("Remove \(t.ticker)").accessibilityLabel("Remove \(t.ticker)")
+                                }
+                            }
                         }
-                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(8)
-                        .background(on ? Theme.surface : .clear, in: .rect(cornerRadius: 7)).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu { Button("Remove") { m.remove(t.ticker) }.disabled(m.running != nil) }
-                    .accessibilityLabel("Open \(t.ticker), \(t.name)").accessibilityAddTraits(on ? .isSelected : [])
+                        if let trouble = m.searchTrouble { warning(trouble).padding(10) }
+                        else if m.found.isEmpty, !m.searching { Text("Nothing found. Try another name, exchange or type.").foregroundStyle(Theme.subtext).padding(10) }
+                        else if !m.listed.isEmpty {
+                            title(m.words.isEmpty ? heading : "Matches")
+                            ForEach(Array(m.listed.enumerated()), id: \.element.id) { i, f in
+                                row(f, [f.kind, f.exchange].filter { !$0.isEmpty }.joined(separator: " · "), marked: i == m.marked && !m.words.isEmpty)
+                            }
+                        }
+                    }.padding(8)
                 }
-            }.padding(6)
-        }.frame(width: 150).card()
+                .card()
+                .onChange(of: m.marked) { if m.listed.indices.contains(m.marked) { scroll.scrollTo(m.listed[m.marked].id) } }
+            }
+            if let tally = m.index.flatMap({ tallyText($0.tally) }) { Text(tally).font(.system(size: 11)).foregroundStyle(Theme.subtext).whole() }
+        }.onAppear { typing = true }
     }
 
-    private var empty: some View {
-        VStack(spacing: 10) {
-            Text(m.index?.tickers.isEmpty == false ? "Nothing open" : "Nothing tested yet").font(.system(size: 20, weight: .semibold))
-            Text("Type a ticker above, such as NVDA, GLD or BTC-USD, and press Return.")
-            Text("Argus tests some simple trading rules on its history, and says whether any beat just holding it.").foregroundStyle(Theme.subtext)
-        }.multilineTextAlignment(.center).padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
+    private var heading: String {
+        if m.exchange != m.menus.exchanges[0] { return "Biggest on \(m.exchange)" }
+        return m.kind == m.menus.kinds[0] ? "Some to start with" : m.menus.unlisted.contains(m.kind) ? m.kind : "Biggest in the US"
+    }
+
+    private func title(_ text: String) -> some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.subtext).padding(.horizontal, 10).padding(.top, 8).accessibilityAddTraits(.isHeader)
+    }
+
+    private func menu(_ name: String, _ all: [String], _ now: String, _ pick: @escaping @MainActor @Sendable (String) -> Void) -> some View {
+        Picker(name, selection: Binding(get: { now }, set: pick)) { ForEach(all, id: \.self) { Text($0) } }
+            .labelsHidden().pickerStyle(.menu).controlSize(.large).frame(width: 150).accessibilityLabel(name)
+    }
+
+    private func row(_ f: Found, _ right: String, marked: Bool) -> some View {
+        Button { m.open(f) } label: {
+            HStack(spacing: 12) {
+                Text(f.ticker).fontWeight(.semibold).lineLimit(1).frame(width: 100, alignment: .leading)
+                Text(f.name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                Text(right).font(.system(size: 12)).foregroundStyle(Theme.subtext).lineLimit(1)
+            }.padding(.horizontal, 10).padding(.vertical, 7).contentShape(.rect)
+        }
+        .buttonStyle(Row(marked: marked))
+        .accessibilityLabel("\(f.ticker), \(f.name), \(right)")
+    }
+}
+
+/// Lights up under the pointer.
+struct Row: ButtonStyle {
+    let marked: Bool
+    @StateObject private var over = Box(false)
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(marked || over.value || configuration.isPressed ? Theme.surface : .clear, in: .rect(cornerRadius: 7))
+            .onHover { over.value = $0 }
+    }
+}
+
+struct Testing: View {
+    @ObservedObject var m: Model
+    var body: some View {
+        VStack(spacing: 12) {
+            ProgressView()
+            Text("Testing \(m.testing.ticker)").font(.system(size: 20, weight: .semibold))
+            if m.testing.name != m.testing.ticker { Text(m.testing.name).foregroundStyle(Theme.subtext) }
+            Text(m.line).foregroundStyle(Theme.subtext).multilineTextAlignment(.center).whole()
+            Button("Stop") { m.stop() }.keyboardShortcut(.cancelAction).accessibilityLabel("Stop the test")
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
