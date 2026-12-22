@@ -1,5 +1,7 @@
 # Draft 2: one slot, one rule, one crisis
 
+**Replaced later on 2026-12-23 by [the portfolio picker](2026-12-23-portfolio-picker.md).** Kept for its findings.
+
 Status: **on hold. A second review found it drifted from the vision; Kyle is choosing between this and a small portfolio version (see the end).** Not approved, nothing built. A throwaway page to answer one question before six slots are built: **is the loop fun, and does it teach you to build a rule?**
 
 ## Why

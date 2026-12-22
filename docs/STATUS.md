@@ -12,7 +12,7 @@ The old Bitcoin backtester is at the tag `v3.3-bitcoin`.
 
 ## Next version (brainstorm)
 
-Kyle isn't happy with the pokedex as the main idea. On the unmerged branch `brainstorm/next` they agreed a new vision on 2026-12-23: **a handpicked portfolio with a strategy slotted into each pick, tested one crisis at a time.** Building it isn't approved yet. **Start with [the handover](brainstorm/HANDOVER.md), then [the one-slot draft](brainstorm/2026-12-23-one-slot-draft.md),** which is on hold: a second review found it had drifted from the vision. Kyle is choosing between it (A) and a small portfolio version (B). The throwaway pages in `spike/` are earlier tries, not the start of the real app. Parked ideas are in [IDEAS.md](../IDEAS.md).
+On the unmerged branch `brainstorm/next`. On 2026-12-23 Kyle set a new direction: **a picker for modern stocks: search and download any ticker, build a portfolio with an amount of money, give each ticker a strategy from the pokedex, and get bull and bear cases on what to look at.** Building it isn't approved yet. **Start with [the direction](brainstorm/2026-12-23-portfolio-picker.md).** The games in `spike/`, [the handover](brainstorm/HANDOVER.md) and [the one-slot draft](brainstorm/2026-12-23-one-slot-draft.md) are earlier tries that showed what Kyle doesn't want. Parked ideas are in [IDEAS.md](../IDEAS.md).
 
 ## Open
 
@@ -48,3 +48,4 @@ Kyle isn't happy with the pokedex as the main idea. On the unmerged branch `brai
 | 2026-12-23 | Kyle agreed the vision: a handpicked portfolio with strategies slotted in, a turn being one crisis. Written up in [the handover](brainstorm/HANDOVER.md) for a fresh session |
 | 2026-12-23 | Kyle set two objectives: teach building a strategy, and make learning to invest fun. Drafted a one-slot test page, reviewed by three Sonnet subagents: the numbers matched a separate rebuild, and eight design faults were fixed in the draft. Nothing built |
 | 2026-12-23 | Game design, education and Opus critic reviews of the one-slot draft. The critic: it drifted, having dropped the picks and the portfolio. On hold until Kyle picks A or B |
+| 2026-12-23 | Kyle dropped the crisis game, both A and B: the tries "confirmed what I don't want". New direction: [a portfolio picker](brainstorm/2026-12-23-portfolio-picker.md) |
