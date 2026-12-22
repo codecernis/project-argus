@@ -77,10 +77,24 @@ So: up to four tickers at once, one finder on each, and a last model that compar
 - The finders take turns on one loaded copy of Qwen. Running them at the same time is untested.
 - The first version does one ticker. The same finder then runs up to four times.
 
+## The full loop: Kyle, 2026-12-23
+> yes and the upfront model will recommend a strategy with some handpicked tickers and then the four models run to verify and get back with the facts
+
+1. **Suggest.** Sonnet or Opus proposes a strategy and up to four tickers.
+2. **Verify.** One Qwen finder per ticker gets the facts.
+3. **Decide.** The frontier model reads the facts and Kyle's holdings and gives a verdict.
+
+Claude's proposals:
+- Each suggestion comes with two or three claims that can be checked. Finders mark each one backed up, contradicted or not found, with the source. Code checks claims about prices and the strategy.
+- The last step may drop its own suggestions, and shows which claims failed.
+- Kyle can skip step 1 and type in tickers.
+- A model picking from memory favours famous past winners and may be out of date. The screen says so.
+- Build order: one ticker Kyle picks; the portfolio; up to four compared; suggestions last.
+
 ## Next: one small test, waiting on Kyle's yes
-Fetch about ten NVDA news items (headline, summary, link) from Yahoo with the installed `yfinance`, have `qwen3.5:9b` turn them into facts, and check each fact against its item. Throwaway, kept out of the repo.
-- Pass: no invented or reversed facts, and every fact has the right link and date.
-- Fail: Claude reads the news directly (way C's step inside way A), and Qwen is dropped.
+Fetch about ten NVDA news items (headline, summary, link) from Yahoo with the installed `yfinance`. Give `qwen3.5:9b` six claims written after reading them: two backed up, two contradicted, two not mentioned. Throwaway, kept out of the repo, news deleted afterwards.
+- Pass: all six marked correctly, each with the right link.
+- Fail: Claude reads the news directly, and Qwen is dropped.
 - Then the written design.
 
 ## Open
