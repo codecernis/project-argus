@@ -13,7 +13,7 @@ Evidence for each "Done means" item in the [window design](docs/superpowers/spec
 | The three chart states work | Driven on Maybank: all five, a click for one, another click for all five. Hidden: looked at in pictures for 11 tickers |
 | The strategies' numbers are the same as in 5.0 | 55 of 55 results and all 11 holding results identical. Run twice: identical again |
 | Searching feels instant, a test takes seconds | Measured on Kyle's Mac by an agent, with others running. Last key to answer: 0.44 s. A new test: about 5 s. Opening a saved one: under 0.1 s, and 0.13 s for the S&P 500's 99 years. The first word searched within an exchange takes 1 to 2 s, then it's remembered |
-| Checked by subagents | Three: speed, ease of use, bugs. 15 faults logged in [CHECKS.md](CHECKS.md). Declined: asking before a remove, since testing again takes seconds |
+| Checked by subagents | Three: speed, ease of use, bugs. With what driving the window turned up, 15 faults are logged in [CHECKS.md](CHECKS.md). Declined: asking before a remove, since testing again takes seconds |
 
 What this doesn't show:
 

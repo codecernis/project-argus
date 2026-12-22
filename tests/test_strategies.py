@@ -79,8 +79,6 @@ class Rules(unittest.TestCase):
     def test_nobody_leaves_a_gap_while_warming_up(self):
         df = prices(700)
         for s in FIVE:
-            if s.id == "argus_forest":
-                continue
             for setting in s.settings:
                 with self.subTest(s.id, setting=setting):
                     self.assertFalse(s.position(df, setting).isna().any())
