@@ -171,7 +171,9 @@ function play(r, plan0) {
   show(head, big, under, pic, buttons, edit, lanes); paint();
 }
 
-const EVENTS = [['1963-11', 'President Kennedy is killed'], ['1966-08', 'Credit squeeze'], ['1969-12', 'Recession begins'], ['1971-08', 'The dollar is cut loose from gold'], ['1973-10', 'Oil embargo'], ['1974-08', 'President Nixon resigns'], ['1979-10', 'The Fed fights inflation with much higher rates'], ['1981-07', 'Recession begins'], ['1987-10', 'Black Monday'], ['1990-08', 'Iraq invades Kuwait'], ['1994-02', 'The Fed starts raising rates'], ['1997-07', 'Asian financial crisis begins'], ['1998-08', 'Russia defaults'], ['2000-03', 'Dot-com bubble peaks'], ['2001-09', 'September 11 attacks'], ['2002-07', 'WorldCom goes bankrupt'], ['2007-08', 'Credit markets seize up'], ['2008-09', 'Lehman Brothers fails'], ['2010-05', 'Greek debt crisis'], ['2011-08', 'The US loses its top credit rating'], ['2015-08', 'China devalues its currency'], ['2020-03', 'Covid is declared a pandemic'], ['2022-02', 'Russia invades Ukraine'], ['2022-03', 'The Fed starts raising rates'], ['2023-03', 'Silicon Valley Bank fails'], ['2025-04', 'US announces broad tariffs']];
+const EVENTS = [['1963-11', 'President Kennedy is killed'], ['1966-08', 'Credit squeeze'], ['1969-12', 'Recession begins'], ['1971-08', 'The dollar is cut loose from gold'], ['1973-10', 'Oil embargo'], ['1974-08', 'President Nixon resigns'], ['1979-10', 'The Fed fights inflation with much higher rates'], ['1980-01', 'Recession begins'], ['1981-07', 'Recession begins'], ['1987-10', 'Black Monday'], ['1990-08', 'Iraq invades Kuwait'], ['1994-02', 'The Fed starts raising rates'], ['1997-07', 'Asian financial crisis begins'], ['1998-08', 'Russia defaults'], ['2000-03', 'Dot-com bubble peaks'], ['2001-09', 'September 11 attacks'], ['2002-07', 'WorldCom goes bankrupt'], ['2007-08', 'Credit markets seize up'], ['2007-12', 'Recession begins'], ['2008-09', 'Lehman Brothers fails'], ['2010-05', 'Greek debt crisis'], ['2011-08', 'The US loses its top credit rating'], ['2015-08', 'China devalues its currency'], ['2020-03', 'Covid is declared a pandemic'], ['2022-02', 'Russia invades Ukraine'], ['2022-03', 'The Fed starts raising rates'], ['2023-03', 'Silicon Valley Bank fails'], ['2025-04', 'US announces broad tariffs']];
+// What was in the news as shares turned up.
+const TURNS = [['1982-07', 'The Fed starts cutting rates'], ['1991-01', 'The US-led air war against Iraq begins'], ['2008-11', 'The Fed starts buying mortgage bonds to steady the markets'], ['2020-12', 'The UK approves the first Pfizer Covid vaccine'], ['2022-11', 'ChatGPT is released'], ['2025-04', 'Most of the new tariffs are paused']];
 const month = d => new Date(`${d.slice(0, 7)}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
 
 function why(k, f) {
@@ -190,6 +192,30 @@ function story(r) {
   r.path.forEach((v, i) => { if (v > peak) peak = v; const d = v / peak - 1; if (d < low) { low = d; lowAt = i; top = peak; } if (d < -r.limit) { days++; if (first < 0) first = i; } });
   const back = r.path.findIndex((v, i) => i > lowAt && v >= top), yr = i => Math.min(r.years, Math.floor(i / (r.end - r.start) * r.years) + 1);
   return `${first < 0 ? 'You never passed your limit.' : `You passed your limit in year ${yr(first)} and spent ${months(days)} beyond it.`} ${low < -0.005 ? `From the lowest point, in year ${yr(lowAt)}, ${back < 0 ? 'you hadn’t got back to your old high by the end.' : `it took ${months(back - lowAt)} to get back to your old high.`}` : ''}`;
+}
+
+// One of the best or worst cases: what it held, its worst fall and what came next, with the news of the time.
+function fate(name, c, ask) {
+  const D = E.data(), at = i => D.dates[i].slice(0, 7), news = (list, a, b) => list.filter(([d]) => d >= a && d <= b);
+  const moved = v => `${v < 0 ? 'fell' : 'rose'} ${pct(Math.abs(v))}`, tell = ev => ev.length > 0 && $('div', { className: 'dim', textContent: `In the news: ${ev.map(([d, t]) => `${t} (${month(d)})`).join('; ')}.` });
+  const s = c.inShares, o = E.outlook(c.plan, ask), flat = c.worst > -0.02, room = c.later - c.low >= 21;
+  const back = new Date(`${at(c.low)}-15T12:00:00Z`); back.setUTCMonth(back.getUTCMonth() - 4);
+  return $('div', { className: 'fail' }, $('b', { textContent: `${name}: ${usd(c.money)}` }), $('div', { textContent: words(c.plan) }),
+    $('div', { textContent: s < 0.005 ? 'It held no shares.' : s > 1.05 ? `It borrowed to own more, and averaged ${s.toFixed(1)} times its own money in shares.` : `It averaged ${pct(s)} of its money in shares.` }),
+    flat ? $('div', { textContent: 'It never fell more than 2%.' }) : [
+      $('div', {}, 'Worst fall: ', $('span', { className: 'bad', textContent: pct(c.worst) }), `, ${month(D.dates[c.from])} to ${month(D.dates[c.low])}. Shares ${moved(c.sharesFell)} over the same time.`), tell(news(EVENTS, at(c.from), at(c.low))),
+      room && $('div', { textContent: `In the next ${months(c.later - c.low)} it ${moved(c.rose)}. Shares ${moved(c.sharesRose)}.` }), room && tell(news(TURNS, back.toISOString().slice(0, 7), at(c.later)))],
+    $('div', { className: 'dim', textContent: `From every start since 1963, this split reached ${usd(ask.amount)}: ${often(o.reach).toLowerCase()}. Typical worst fall over 10 years: ${pct(-o.typical)}.` }));
+}
+
+function extremes(r, mine) {
+  const x = E.extremes(r.start, r.limit, r.need), ask = { amount: r.need.amount, money: r.money, years: r.years }, same = words(x.best.plan) === words(x.within.plan);
+  const paid = x.shares > x.cash;
+  return [$('h2', { textContent: 'The best and worst these years could do' }),
+    $('p', { textContent: `Left in shares, your ${usd(r.money)} became ${usd(x.shares)}. In cash it became ${usd(x.cash)}. ${paid ? 'So these years paid you for taking risk.' : 'So these years punished you for taking risk.'}${mine.money > x.best.money + 1 ? ' You beat every split left alone, by changing yours.' : mine.money < x.worst.money - 1 ? ' With your changes, you ended below every split left alone.' : ''}` }),
+    chart([{ path: r.path, name: 'You', cls: 'you' }, { path: x.best.path, name: 'Best case', cls: 'best' }, !same && { path: x.within.path, name: 'Best within your limit', cls: 'same' }, { path: x.worst.path, name: 'Worst case', cls: 'worst' }].filter(Boolean), { span: r.end - r.start, years: r.years, need: r.need.amount, label: `Your money against the best case, ${usd(x.best.money)}, and the worst, ${usd(x.worst.money)}` }),
+    $('div', { className: 'rules' }, fate(same ? 'Best case, and within your limit' : 'Best case', x.best, ask), !same && fate('Best within your limit', x.within, ask), fate('Worst case', x.worst, ask)),
+    $('p', { className: 'dim small gap', textContent: `From ${x.tried.toLocaleString('en-US')} splits in steps of 5%, each left alone. You can only pick the best one afterwards. The news is what was happening at the time, not proof of what moved prices.` })];
 }
 
 function review(r) {
@@ -216,8 +242,9 @@ function review(r) {
     changed && $('ul', {}, choices.map(c => $('li', {}, `${month(D.dates[c.day])}: changed to ${words(c.plan)}. “${c.why}”`, $('div', { textContent: effect(c) })))),
     changed && $('p', { className: 'dim', textContent: 'Each change is judged as if you’d made no more after it. One run is mostly luck: the same change could do the opposite in other years.' }),
     $('div', { className: 'scroll' }, $('table', {}, $('tr', {}, ['', 'Worst fall', 'Ended with'].map(t => $('th', { textContent: t }))), row('You', mine, words(r.plan0)), changed && row('Changed nothing', sj, 'Your starting plan, left alone'), row('Plain mix', pj, `${plain.w > 1 ? `${pct(plain.w)} shares, partly bought with borrowed money` : `${pct(plain.w)} shares, ${pct(1 - plain.w)} cash`}. The same average amount in shares as you, with no rules.`))),
-    $('h2', { textContent: 'Where each strategy hurt most, and why' }),
-    $('div', { className: 'rules' }, used.map(k => { const f = E.failure(k, r.start, r.end), a = D.dates[f.from], b = D.dates[f.low], ev = within(a, b); return $('div', { className: 'fail' }, $('b', { textContent: INFO[k][0] }), $('span', { className: 'bad', textContent: ` ${pct(f.fall)}` }), $('span', { className: 'dim', textContent: `  ${month(a) === month(b) ? month(a) : `${month(a)} to ${month(b)}`}` }), $('div', { textContent: why(k, f) }), ev.length > 0 && $('div', { className: 'dim', textContent: `Going on at the time: ${ev.map(([d, t]) => `${t} (${month(d)})`).join('; ')}.` })); })),
+    ...extremes(r, mine),
+    $('h2', { textContent: 'Where each strategy hurt most while you held it, and why' }),
+    $('div', { className: 'rules' }, used.map(k => { const f = E.hurt(r, k); if (!f || f.fall > -0.01) return $('div', { className: 'fail' }, $('b', { textContent: INFO[k][0] }), $('div', { textContent: 'It barely fell while you held it.' })); const a = D.dates[f.from], b = D.dates[f.low], ev = within(a, b); return $('div', { className: 'fail' }, $('b', { textContent: INFO[k][0] }), $('span', { className: 'bad', textContent: ` ${pct(f.fall)}` }), $('span', { className: 'dim', textContent: `  ${month(a) === month(b) ? month(a) : `${month(a)} to ${month(b)}`}` }), $('div', { textContent: why(k, f) }), ev.length > 0 && $('div', { className: 'dim', textContent: `Going on at the time: ${ev.map(([d, t]) => `${t} (${month(d)})`).join('; ')}.` })); })),
     $('h2', { textContent: 'Was it you, or the times?' }),
     $('p', { textContent: any.met ? `Of ${any.tried} splits I tried over these same years, ${any.met} got to ${usd(amount)} and ${any.passed} of those stayed within your limit too.` : `None of the ${any.tried} splits I tried got to ${usd(amount)} over these years. These were hard years for everyone.` }),
     $('p', { textContent: `Your starting split, left alone, did both in ${wins} of ${dec.length} separate ${r.years}-year stretches:` }),

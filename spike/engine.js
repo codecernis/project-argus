@@ -144,5 +144,35 @@ globalThis.Engine = (() => {
     const later = Math.min(D.dates.length - 1, low + 126);
     return { fall: w, from, low, shares: grow(from, low), heldStart: held(from, Math.min(low, from + 5)), heldFall: held(from, low), rebound: grow(low, later), heldRebound: held(low, later) };
   }
-  return { RULES, NEEDS, load, outlook, data: () => D, deal, starts, begin, advance, change, untouched, choices, lane, plainMix, judge, stretches, anyMix, failure, total, worst };
+  function spells(r, k) {                             // [from, to] for each time strategy k was held
+    const out = [], cuts = [{ day: r.start - 1, plan: r.plan }, ...r.changes];
+    cuts.forEach((c, i) => {
+      const from = c.day + 1, to = Math.min(r.end, i + 1 < cuts.length ? cuts[i + 1].day + 1 : r.end);
+      if (!(c.plan[k] > 0) || from >= to) return;
+      if (out.at(-1)?.[1] === from) out.at(-1)[1] = to; else out.push([from, to]);
+    });
+    return out;
+  }
+  const hurt = (r, k) => spells(r, k).map(([a, b]) => failure(k, a, b)).reduce((p, f) => !p || f.fall < p.fall ? f : p, null);
+  function extremes(start, limit, need) {             // the best and worst of every split in steps of 5%, up to three strategies, left alone
+    const end = after(start, need.years), ks = [...RULES, 'cash'], g = ks.map(k => grown[k].subarray(start, end + 1).map(v => v / grown[k][start])), all = [];
+    const go = (k, left, held, w) => {
+      if (k === RULES.length) { const all20 = left ? [...w, [k, left]] : w; all.push({ w: all20, money: all20.reduce((a, [j, x]) => a + x / 20 * g[j].at(-1), 0) }); return; }
+      go(k + 1, left, held, w);
+      if (held < 3) for (let x = 1; x <= left; x++) go(k + 1, left - x, held + 1, [...w, [k, x]]);
+    };
+    go(0, 20, 0, []);
+    all.sort((a, b) => b.money - a.money);
+    const keeps = ({ w }) => { let peak = 0; for (let i = 0; i <= end - start; i++) { let v = 0; for (const [j, x] of w) v += x / 20 * g[j][i]; if (v > peak) peak = v; else if (v / peak - 1 < -limit) return false; } return true; };
+    const grow = (path, a, b) => path[b] / path[a] - 1, hold = g[RULES.indexOf('hold')];
+    const tell = ({ w }) => {
+      const plan = Object.fromEntries(w.map(([j, x]) => [ks[j], x / 20])), r = untouched(start, plan, need), p = r.path;
+      let top = 0, from = 0, low = 0, fall = 0;
+      p.forEach((v, i) => { if (v > p[top]) top = i; if (v / p[top] - 1 < fall) { fall = v / p[top] - 1; from = top; low = i; } });
+      const later = Math.min(p.length - 1, low + 252);
+      return { plan, path: p, money: p.at(-1), worst: fall, from: start + from, low: start + low, later: start + later, sharesFell: grow(hold, from, low), rose: grow(p, low, later), sharesRose: grow(hold, low, later), inShares: r.shares.reduce((a, b) => a + b, 0) / r.shares.length };
+    };
+    return { tried: all.length, best: tell(all[0]), within: tell(all.find(keeps)), worst: tell(all.at(-1)), shares: 50000 * hold.at(-1), cash: 50000 * g.at(-1).at(-1) };
+  }
+  return { RULES, NEEDS, load, outlook, data: () => D, deal, starts, begin, advance, change, untouched, choices, lane, plainMix, judge, stretches, anyMix, failure, spells, hurt, extremes, total, worst };
 })();
