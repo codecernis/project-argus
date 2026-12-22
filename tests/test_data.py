@@ -100,6 +100,21 @@ class Days(Home):
         self.assertEqual(got.frame.Volume.iloc[-1], 7.0)
         self.assertEqual(got.notes, ["Only 5.5 years of prices, so these results are shaky."])
 
+    def test_a_few_weekend_sessions_are_not_365_days(self):
+        frame = made(2000)                 # India's exchange opens on the odd Sunday
+        days = frame.index.tolist()
+        for n in (100, 700):
+            days[n] = next(d for d in pd.date_range(days[n - 1], periods=7) if d.day_of_week >= 5)
+        frame.index = pd.DatetimeIndex(days, name="Date").sort_values()
+        self.assertEqual(self.get(frame, ticker="M&M.NS").market.days, 252)
+        sunday_to_thursday = made(2800, freq="D")
+        sunday_to_thursday = sunday_to_thursday[~sunday_to_thursday.index.day_of_week.isin((4, 5))]
+        self.assertEqual(self.get(sunday_to_thursday, ticker="2222.SR").market.days, 252)
+
+    def test_saved_only_never_downloads(self):
+        with self.assertRaises(data.NoData):
+            data.get("AAA", data.saved_only, NOW)
+
     def test_weekend_rows_mean_365_days(self):
         self.assertEqual(self.get(made(1400)).market.days, 252)
         self.assertEqual(self.get(made(2000, freq="D"), ticker="BTC-USD").market.days, 365)

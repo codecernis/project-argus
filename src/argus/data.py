@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from argus.files import home, write_json
-from argus.market import Market
+from argus.market import Market, days_in_year
 
 PRICES = ["Open", "High", "Low", "Close"]
 COLUMNS = PRICES + ["Volume", "Dividends", "Splits"]
@@ -90,6 +90,11 @@ def yahoo(ticker: str) -> tuple[pd.DataFrame, dict]:
                    "timezone": meta.get("exchangeTimezoneName") or "UTC"}
 
 
+def saved_only(ticker: str):
+    """A download that never happens, for when the saved copy is what's wanted."""
+    raise Offline("not asked for")
+
+
 def finished(frame: pd.DataFrame, zone: str, now: datetime) -> pd.DataFrame:
     """One row for each day that is over at the exchange and has a price."""
     try:
@@ -144,7 +149,7 @@ def widen(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
 def build(ticker: str, raw: pd.DataFrame, info: dict) -> Prices:
     frame, cut = usable(raw)
     frame, widened = widen(frame)
-    days = 365 if (frame.index.day_of_week >= 5).any() else 252
+    days = days_in_year(frame.index)
     if len(frame) < 5 * days:
         has = int(10 * len(frame) / days) / 10       # rounded down, so it never says "has 5.0"
         raise NoData(f"{ticker} needs 5 years of daily prices, and has {has:.1f}.")
