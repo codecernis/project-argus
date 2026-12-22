@@ -21,6 +21,8 @@ The earlier brainstorm (games, picker, advisor) is on `brainstorm/next`, unmerge
 
 ## Timeline
 
+Files from the brainstorms are on `brainstorm/next`, not here.
+
 | When | What |
 | --- | --- |
 | 2026-02-26 | v3.3, the Bitcoin backtester |
@@ -35,20 +37,20 @@ The earlier brainstorm (games, picker, advisor) is on `brainstorm/next`, unmerge
 | 2026-12-22 | Brainstorm for the next version, with four research agents. Kyle said yes to a throwaway page |
 | 2026-12-22 | Throwaway page built in `spike/`. Kyle played two runs: "actually quite entertaining" |
 | 2026-12-22 | On his feedback: runs play out past the loss limit, strategies are labelled safe, medium or high risk from measured falls, and choosing is in 5% steps. Kyle then asked for a design team |
-| 2026-12-22 | Three Sonnet designers, an Opus 5.6 advisor and two Sonnet builders: runs now have a need and a date, lanes show what each strategy is doing, pauses are clearer, and the review covers the need ([spec](brainstorm/team/SPEC.md)). Kyle played one: the review punished a sensible switch to safety, and blamed strategies for falls before they were held (since fixed; the first isn't). Added the best and worst case to the review, with the news behind them |
-| 2026-12-22 | Second design round, five agents: [findings](brainstorm/team/ROUND2.md). One habit beats the game, and the review should judge by the need first. Then Kyle pointed out the drift from Epic Seven, so the workshop came first: a saved portfolio, three slots and a stat sheet. The five changes are still open. Waiting on Kyle to try it |
-| 2026-12-23 | Kyle found the workshop too wordy and missing turns, and asked for portfolios as characters with six slots. Four agents designed it, and a second throwaway page, `spike/team.html`, was built: three characters, ten turns, three swaps ([findings](brainstorm/team/ROUND3.md)). Kyle: "its lost its original vision". Longer price history needs downloads Kyle hasn't approved |
-| 2026-12-23 | Kyle agreed the vision: a handpicked portfolio with strategies slotted in, a turn being one crisis. Written up in [the handover](brainstorm/HANDOVER.md) for a fresh session |
+| 2026-12-22 | Three Sonnet designers, an Opus 5.6 advisor and two Sonnet builders: runs now have a need and a date, lanes show what each strategy is doing, pauses are clearer, and the review covers the need (spec). Kyle played one: the review punished a sensible switch to safety, and blamed strategies for falls before they were held (since fixed; the first isn't). Added the best and worst case to the review, with the news behind them |
+| 2026-12-22 | Second design round, five agents: findings. One habit beats the game, and the review should judge by the need first. Then Kyle pointed out the drift from Epic Seven, so the workshop came first: a saved portfolio, three slots and a stat sheet. The five changes are still open. Waiting on Kyle to try it |
+| 2026-12-23 | Kyle found the workshop too wordy and missing turns, and asked for portfolios as characters with six slots. Four agents designed it, and a second throwaway page, `spike/team.html`, was built: three characters, ten turns, three swaps (findings). Kyle: "its lost its original vision". Longer price history needs downloads Kyle hasn't approved |
+| 2026-12-23 | Kyle agreed the vision: a handpicked portfolio with strategies slotted in, a turn being one crisis. Written up in the handover for a fresh session |
 | 2026-12-23 | Kyle set two objectives: teach building a strategy, and make learning to invest fun. Drafted a one-slot test page, reviewed by three Sonnet subagents: the numbers matched a separate rebuild, and eight design faults were fixed in the draft. Nothing built |
 | 2026-12-23 | Game design, education and Opus critic reviews of the one-slot draft. The critic: it drifted, having dropped the picks and the portfolio. On hold until Kyle picks A or B |
-| 2026-12-23 | Kyle dropped the crisis game, both A and B: the tries "confirmed what I don't want". New direction: [a portfolio picker](brainstorm/2026-12-23-portfolio-picker.md) |
+| 2026-12-23 | Kyle dropped the crisis game, both A and B: the tries "confirmed what I don't want". New direction: a portfolio picker |
 | 2026-12-23 | Kyle refined it: an advisor that gives an opinion on a ticker, what others say, and a plan if they buy anyway |
 | 2026-12-23 | Kyle: Qwen on the Mac collects the facts into files, and Sonnet or Opus writes the recommendation |
 | 2026-12-23 | Kyle picked the Argus app, with a facts file per ticker between Qwen and Claude. Next is a small news test, waiting on a yes |
 | 2026-12-23 | Kyle set the storage modes: one-off deletes, keep saves a small dated file, compare loads the full picture |
 | 2026-12-23 | Kyle set the full loop: a frontier model suggests a strategy and up to four tickers, a Qwen finder checks each, and the facts come back for a verdict |
 | 2026-12-23 | News test run: Qwen caught only 5 of 10 contradicted claims, so it failed, and Yahoo's news proved thin. Waiting on Kyle: Sonnet as the checker? |
-| 2026-12-23 | Kyle: use Sonnet. It got 60 of 60 on the news test. [Advisor design](superpowers/specs/2026-12-23-argus-advisor-design.md) drafted, waiting on Kyle's approval |
-| 2026-12-23 | Kyle asked if it's just a wrapper. Three agents: mostly yes, and the buy range shows no edge. Design on hold; [recommendation](brainstorm/2026-12-23-wrapper-review.md) waiting on Kyle |
-| 2026-12-23 | Kyle floated scrapping this and building Argus elsewhere, after a review. [Review](brainstorm/2026-12-23-argus-review.md): sound engine, purpose never settled. Nothing scrapped; waiting on Kyle |
+| 2026-12-23 | Kyle: use Sonnet. It got 60 of 60 on the news test. Advisor design drafted, waiting on Kyle's approval |
+| 2026-12-23 | Kyle asked if it's just a wrapper. Three agents: mostly yes, and the buy range shows no edge. Design on hold; recommendation waiting on Kyle |
+| 2026-12-23 | Kyle floated scrapping this and building Argus elsewhere, after a review. Review: sound engine, purpose never settled. Nothing scrapped; waiting on Kyle |
 | 2026-12-23 | Kyle chose a simple walk-forward engine for any ticker, as a rewrite of the whole repo, built by several agents. Engine and app built and joined; outside checks and docs still to do |
