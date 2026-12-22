@@ -5,7 +5,7 @@ Kyle approved this in chat on 2026-12-23: "perfect, fix the Feb version as a rew
 ## What it's for
 Finding out whether a simple rule beats just holding, on any ticker you type in.
 
-**Beats** means both: a better return for risk than holding after costs, and better than 95% of random timings.
+**Beats** means both: a better return for risk than holding after costs, and better than 95% of random timings. A strategy that lost money or never traded is never better.
 
 ## Using it
 1. Type `NVDA`. Argus downloads its daily prices and checks them.
@@ -60,7 +60,9 @@ Data lives in `~/Library/Application Support/Argus/tickers/<TICKER>/`: `prices.c
 - A price that doubles or halves in a day (10% for a currency) with no split is mentioned as a possible mistake.
 - A high or low that doesn't fit the open and close is widened, and counted in the notes if it was out by over 0.01%.
 - Fewer than 5 years left after that is refused. Under 10 years carries a short-history warning.
-- A later download with fewer days than the saved copy is not used. One that changes old closes by over 0.5%, after allowing for splits, is used, and the notes say how many.
+- If the newest price is over 15 days old, or 20% of opens only repeat the last close, a note says so.
+- A dividend on a day left out is paid on the next day kept.
+- A later download missing old days is not used, unless it is over 15 days newer than the saved copy. One that changes old closes by over 0.5%, after allowing for splits, is used, and the notes say how many.
 - No network: the saved copy is used, and the notes say so.
 - Costs, one way, are guesses: fund 3 bp, share 5, crypto 15, future 3, currency 3, index 3, anything else 5.
 - An index can't be bought: say so in a note. A future's price jumps between contracts: say so.

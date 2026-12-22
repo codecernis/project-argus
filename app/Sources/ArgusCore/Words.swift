@@ -3,7 +3,7 @@ import Foundation
 private let english = Locale(identifier: "en_US")
 
 public func percent(_ v: Double) -> String {
-    let p = (v * 100).rounded()
+    let p = min(max((v * 100).rounded(), -1e15), 1e15)
     return (p > 0 ? "+" : "") + Int(p).formatted(.number.locale(english)) + "%"
 }
 
@@ -66,6 +66,7 @@ public func ticks(_ low: Double, _ high: Double) -> [Double] {
 
 /// 2_500_000 becomes 2.5M.
 public func short(_ v: Double) -> String {
+    if v < 1 { return v.formatted(.number.precision(.significantDigits(1...2)).locale(english)) }
     let (size, letter) = v >= 1e9 ? (1e9, "B") : v >= 1e6 ? (1e6, "M") : v >= 1e3 ? (1e3, "k") : (1, "")
     return (v / size).formatted(.number.precision(.fractionLength(0...2)).locale(english)) + letter
 }

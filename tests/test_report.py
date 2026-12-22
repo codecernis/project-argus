@@ -90,7 +90,7 @@ class Run(Home):
 class Verdict(unittest.TestCase):
     def test_words(self):
         for mine, hold, luck, word in ((1.0, 0.5, 0.96, "beats"), (1.0, 0.5, 0.95, "maybe luck"), (1.0, 0.5, None, "maybe luck"), (0.5, 0.5, 0.99, "no better"), (0.4, 0.5, 0.99, "no better")):
-            self.assertEqual(report.verdict(mine, hold, luck), word)
+            self.assertEqual(report.verdict(mine, hold, luck, 0.1), word)
 
 
 class Index(Home):

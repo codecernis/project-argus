@@ -19,6 +19,7 @@ PRICES = ["Open", "High", "Low", "Close"]
 COLUMNS = PRICES + ["Volume", "Dividends", "Splits"]
 COSTS = {"ETF": 3.0, "MUTUALFUND": 3.0, "EQUITY": 5.0, "CRYPTOCURRENCY": 15.0,
          "FUTURE": 3.0, "CURRENCY": 3.0, "INDEX": 3.0}
+STOPPED = pd.Timedelta(days=15)     # longer than any holiday
 SETTLING = 5              # the newest days, which Yahoo may still correct
 
 
@@ -68,7 +69,8 @@ def folder(ticker: str) -> Path:
 
 
 def unknown(ticker: str) -> NoData:
-    return NoData(f"Yahoo has no daily prices for {ticker}; check the spelling.")
+    dash = f" Try {ticker.replace('.', '-')}." if re.fullmatch(r"[A-Z]+\.[AB]", ticker) else ""
+    return NoData(f"Yahoo has no daily prices for {ticker}. Check the spelling, or it may have stopped trading.{dash}")
 
 
 def yahoo(ticker: str) -> tuple[pd.DataFrame, dict]:
@@ -100,14 +102,20 @@ def saved_only(ticker: str):
     raise Offline("not asked for")
 
 
+def without(frame: pd.DataFrame, gone: pd.Series) -> pd.DataFrame:
+    """Leave days out, but pay their dividends on the next day kept."""
+    kept, column = frame[~gone].copy(), frame.columns.get_loc("Dividends")
+    for date, paid in frame.Dividends[gone & (frame.Dividends > 0)].items():
+        after = kept.index.searchsorted(date)
+        if after < len(kept) and kept.index[after] != date:     # the same date twice is one dividend
+            kept.iloc[after, column] += paid
+    return kept
+
+
 def finished(frame: pd.DataFrame, zone: str, now: datetime) -> pd.DataFrame:
     """One row for each day that is over at the exchange and has a price."""
-    try:
-        local = now.astimezone(ZoneInfo(zone))
-    except (KeyError, ValueError):
-        local = now.astimezone(timezone.utc)
-    frame = frame[frame.index < pd.Timestamp(local.date())].dropna(subset=PRICES, how="all")
-    frame = frame.sort_index(kind="stable")
+    frame = frame[frame.index < pd.Timestamp(today(zone, now))].sort_index(kind="stable")
+    frame = without(frame, frame[PRICES].isna().all(axis=1))
     frame = frame[~frame.index.duplicated(keep="last")].astype(float)
     whole = np.flatnonzero(frame[PRICES].notna().all(axis=1))       # Yahoo can take a day to fill in the newest close
     return frame.iloc[:whole[-1] + 1] if len(whole) else frame.iloc[:0]
@@ -145,7 +153,7 @@ def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
 
 def filled(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     """Only days with all four prices."""
-    whole = frame.dropna(subset=PRICES)
+    whole = without(frame, frame[PRICES].isna().any(axis=1))
     count = len(frame) - len(whole)
     return whole, f"Left out {count} {'day' if count == 1 else 'days'} with a missing price." if count else None
 
@@ -159,7 +167,7 @@ def untraded(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     fake = ((ratio > 1.5) | (ratio < 1 / 1.5)) & ~traded & (frame.Splits == 0)
     count = int(fake.sum())
     days = "1 day" if count == 1 else f"{count} days"
-    return frame[~fake], f"Left out {days} when nobody traded but the price jumped." if count else None
+    return without(frame, fake), f"Left out {days} when nobody traded but the price jumped." if count else None
 
 
 def huge(frame: pd.DataFrame, kind: str) -> str | None:
@@ -172,6 +180,14 @@ def huge(frame: pd.DataFrame, kind: str) -> str | None:
     return f"The price moved {ratio[when] - 1:+.0%} in one day on {day(when)}, which could be a mistake at Yahoo."
 
 
+def repeated(frame: pd.DataFrame) -> str | None:
+    """Whether many opens are only the last close again, as in old indexes."""
+    share = np.isclose(frame.Open, frame.Close.shift(), rtol=1e-9).mean()
+    if share < 0.2:
+        return None
+    return f"On {share:.0%} of days the open only repeats the last close, so trades may look better than they were."
+
+
 def widen(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     """Stretch each high and low to fit the open and close."""
     out = frame.copy()
@@ -181,7 +197,7 @@ def widen(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     return out, f"Widened the high or low on {days} to fit the open and close." if count else None
 
 
-def build(ticker: str, raw: pd.DataFrame, info: dict) -> Prices:
+def build(ticker: str, raw: pd.DataFrame, info: dict, now: datetime) -> Prices:
     whole, missing = filled(raw)
     real, fakes = untraded(whole)
     frame, cut = usable(real)
@@ -191,9 +207,11 @@ def build(ticker: str, raw: pd.DataFrame, info: dict) -> Prices:
         raise NoData(f"{ticker} needs 5 years of daily prices, and has {years(frame, days)}.")
     kind = info["kind"]
     got = Prices(ticker, info["name"], kind, info["currency"], frame,
-                 [note for note in (cut, missing, fakes, huge(frame, kind), widened) if note], Market(days, COSTS.get(kind, 5.0)))
+                 [note for note in (cut, missing, fakes, huge(frame, kind), widened, repeated(frame)) if note], Market(days, COSTS.get(kind, 5.0)))
     if got.short:
         got.notes.append(f"Only {got.years} years of prices, so these results are shaky.")
+    if pd.Timestamp(now.date()) - frame.index[-1] > STOPPED:
+        got.notes.append(f"The newest price is from {day(frame.index[-1])}, so the latest decision is out of date.")
     if kind == "INDEX":
         got.notes.append(f"{ticker} is an index, which can't be bought, so treat these results as a guide.")
     if kind == "FUTURE":
@@ -218,8 +236,12 @@ def changes(new: pd.DataFrame, old: pd.DataFrame) -> pd.Series:
 
 def compare(new: pd.DataFrame, old: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     """Which prices to use, the download or the saved copy, and what to say about it."""
-    if len(new) < len(old):
-        return old, [f"Yahoo sent fewer days than before ({len(new)}, not {len(old)}), so the saved prices are used."]
+    before = int((new.index <= old.index[-1]).sum())
+    if before < len(old):
+        # Usually a hiccup at Yahoo, so wait it out. After a while it's here to stay, and old prices are worse.
+        if new.empty or new.index[-1] - old.index[-1] <= STOPPED:
+            return old, [f"Yahoo sent fewer days than before ({before}, not {len(old)}), so the saved prices are used, up to {day(old.index[-1])}."]
+        return new, [f"Yahoo has dropped {len(old) - before} old days, so this has less history than before."]
     moved = len(changes(new, old.iloc[:-SETTLING]))
     prices = "price" if moved == 1 else "prices"
     return new, [f"Yahoo has changed {moved} old closing {prices}, and the new ones are used."] if moved else []
@@ -254,14 +276,22 @@ def save(ticker: str, frame: pd.DataFrame, info: dict) -> None:
     write_json(path / "info.json", info | {"checked": info["checked"].isoformat()})
 
 
+def today(zone: str, now: datetime):
+    """The date at the exchange."""
+    try:
+        return now.astimezone(ZoneInfo(zone)).date()
+    except (KeyError, ValueError):
+        return now.astimezone(timezone.utc).date()
+
+
 def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
     ticker = clean(ticker)
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     saved = load(ticker)
     if saved:
-        checked = saved[1]["checked"]
-        if checked.date() == now.date() and timedelta(0) <= now - checked < timedelta(hours=12):
-            return build(ticker, *saved)
+        checked, zone = saved[1]["checked"], saved[1]["timezone"]
+        if today(zone, checked) == today(zone, now) and timedelta(0) <= now - checked < timedelta(hours=12):
+            return build(ticker, *saved, now)
     try:
         frame, facts = download(ticker)
     except (NoData, Offline) as error:
@@ -272,14 +302,14 @@ def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
         old, info = saved
         why = "Couldn't reach Yahoo" if isinstance(error, Offline) else "Yahoo sent nothing this time"
         info["said"] = info["said"] + [f"{why}, so this uses the prices saved on {day(info['checked'])}."]
-        return build(ticker, old, info)
+        return build(ticker, old, info, now)
     frame, said = finished(frame, facts["timezone"], now), []
     if saved:
         frame, said = compare(frame, saved[0])
     if frame.empty:
         raise unknown(ticker)
     info = facts | {"checked": now, "said": said}
-    got = build(ticker, frame, info)      # a refused ticker raises here, before anything is written
+    got = build(ticker, frame, info, now)      # a refused ticker raises here, before anything is written
     save(ticker, frame, info)
     return got
 

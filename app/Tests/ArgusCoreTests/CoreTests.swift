@@ -92,6 +92,8 @@ func home(_ files: [String: String]) throws -> Home {
     // Bitcoin's few years need more than two lines.
     #expect(ticks(5_500, 46_000) == [7_000, 10_000, 15_000, 20_000, 30_000])
     #expect([500, 10_000, 2_500_000, 1_000_000, 9_950].map { short($0) } == ["500", "10k", "2.5M", "1M", "9.95k"])
+    #expect([0.5, 0.01, 0.00002].map { short($0) } == ["0.5", "0.01", "0.00002"])
+    #expect(percent(1e20).hasPrefix("+"))
 }
 
 @Test func testedEarlier() {

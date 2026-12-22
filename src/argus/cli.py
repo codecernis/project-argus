@@ -1,6 +1,10 @@
 """argus run, list, remove, check and new."""
 import argparse
+import keyword
+import os
 import re
+import threading
+import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -80,6 +84,17 @@ def remove(args, folder, download, now, say) -> int:
     return 0 if gone else 1
 
 
+def follow() -> None:
+    """Runs in each worker: when the main process is gone, however it went, stop too."""
+    parent = os.getppid()
+
+    def watch():
+        while os.getppid() == parent:
+            time.sleep(0.5)
+        os._exit(1)
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def check_one(ticker: str, folder: Path, name: str | None) -> str | None:
     """What's wrong with one strategy on one ticker. No name means the planted cheat, which has to be caught."""
     p = data.get(ticker, data.saved_only)
@@ -105,12 +120,15 @@ def check(args, folder, download, now, say) -> int:
     strategies, broken = find(folder)
     said = [f"FAIL {name}: {problem}" for name, problem in broken.items()]
     jobs = [(t, folder, name) for t in wanted for name in [None, *(s.id for s in strategies)]]
-    with ProcessPoolExecutor(min(4, len(jobs))) as pool:
+    with ProcessPoolExecutor(min(4, len(jobs)), initializer=follow) as pool:
         said += [line for line in pool.map(check_one, *zip(*jobs)) if line]
     for line in said:
         say(line)
     bad = sum(line.startswith("FAIL") for line in said)
-    say(f"{bad} failed." if bad else f"No strategy sees the future on {', '.join(wanted)}, and the planted cheat was caught.")
+    skipped = sorted({line.split(": ")[0].removeprefix("skip ") for line in said if line.startswith("skip")})
+    missed = f" Not checked: {', '.join(skipped)}." if skipped else ""
+    say(f"{bad} failed.{missed}" if bad else
+        f"No peeking found in the last two years on {', '.join(wanted)}, and the planted cheat was caught.{missed}")
     return 1 if bad else 0
 
 
@@ -119,11 +137,12 @@ def new(args, folder, download, now, say) -> int:
     if not re.match(r"[a-z]", slug):
         say("The name needs to start with a letter.")
         return 1
+    cls = "".join(w.capitalize() for w in slug.split("_"))
     path = folder / f"{slug}.py"
     if path.exists():
         say(f"{path.name} already exists.")
         return 1
-    path.write_text(STARTER.format(cls="".join(w.capitalize() for w in slug.split("_")), name=args.name), encoding="utf-8")
+    path.write_text(STARTER.format(cls=cls + "_" * keyword.iskeyword(cls), name=args.name), encoding="utf-8")
     say(f"Wrote {path}. Edit it, test a ticker, then run argus check.")
     return 0
 
@@ -145,7 +164,14 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
     p.add_argument("name")
     p.set_defaults(go=new)
     args = parser.parse_args(argv)
-    return args.go(args, folder, download, now, say)
+    try:
+        return args.go(args, folder, download, now, say)
+    except KeyboardInterrupt:
+        say("Stopped.")
+        return 130
+    except Exception as error:
+        say(" ".join(f"Argus hit a fault. {type(error).__name__}: {error}".split()))
+        return 1
 
 
 def entry() -> int:
