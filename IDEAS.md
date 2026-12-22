@@ -2,6 +2,14 @@
 
 Parked. Not promised.
 
+From building Argus 5:
+
+- Futures prices joined up between contracts, so gold and oil can be tested without a fund.
+- Interest on cash, so strategies that sit out aren't marked down for it.
+- Your own costs, per ticker.
+
+From the earlier versions (trading games, a portfolio picker and an advisor, on `brainstorm/next`):
+
 - Other trading hubs, each with its own currency and local shares. Unlock more hubs during a run.
 - Random age, savings and starting point for each run.
 - Remixed history: real 12-month blocks in a new order, clearly labelled.
@@ -9,7 +17,7 @@ Parked. Not promised.
 - Simple adjustments to a strategy, such as "get out after a 10% fall", compared with the original.
 - A ten-ticker portfolio from 2010, and a locked portfolio followed from today.
 - Changing a strategy's settings.
-- The advisor's end game: up to four tickers at once, a finder on each, and one last model to compare them ([notes](docs/brainstorm/2026-12-23-portfolio-picker.md)).
+- The advisor's end game: up to four tickers at once, a finder on each, and one last model to compare them.
 - Four AI models each start with RM10,000 in the same simulated market, and you see who ends up richest. From Kyle's chats on 2026-12-21, where it was one episode idea for a video series.
 
 From the design team, not built:

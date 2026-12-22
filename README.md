@@ -1,48 +1,55 @@
 # Project Argus
 
-A Mac app that collects trading strategies like Pokémon, runs each one through up to 32 years of history, and shows you how badly it would have gone. No live trading. No advice. Mostly humility.
+Type a ticker. Argus tests six simple trading strategies on its history, without letting any of them peek at the future, and tells you whether you'd have been better off doing nothing. Usually, yes.
 
-![Four strategies compared on SPY, with just holding as the dashed line](docs/compare.png)
+![Six strategies tested on Bitcoin, with just holding as the dashed line](docs/bitcoin.png)
+
+No live trading. No advice. Mostly humility.
 
 ## What Is This
 
-Everyone on the internet has a trading strategy. Argus is where I put them to find out which ones work. Each strategy gets a number, a type, a plain description and the same unforgiving test. Tick up to four, press Space, and watch them live through 2008 together.
+A walk-forward engine with a small Mac app on top. "Walk-forward" means each strategy:
 
-It used to be a Bitcoin bot with a Random Forest and big dreams. That's now entry No. 007. It does not win.
+1. learns from the past two years, picking whichever of its settings did best,
+2. trades the next three months with that setting, on prices it has never seen,
+3. rolls forward and does it again, until today.
 
-![The catalogue of seven strategies](docs/strategies.png)
+Only step 2 counts. That's the difference between a test and a brag.
 
-## The Collection
+It works on anything [Yahoo Finance](https://finance.yahoo.com) has at least five years of daily prices for: shares (`NVDA`), foreign shares (`1155.KL`), funds (`GLD`), crypto (`BTC-USD`), futures (`GC=F`), currencies (`EURUSD=X`) and indexes (`^GSPC`).
 
-| No. | Strategy | The idea | Beat just holding* |
+This is the fifth Argus. The first was a Bitcoin bot with a Random Forest and big dreams. The forest is still here, as one strategy of six, with its cheating fixed. It does not win.
+
+## The Strategies
+
+| Strategy | The idea | Beat just holding* | Probably not luck |
 | --- | --- | --- | --- |
-| 001 | Buy and hold | Do nothing, forever | It *is* just holding |
-| 002 | Moving average cross | Hold while the short average is above the long one | 6 of 11 assets |
-| 003 | Momentum | What went up keeps going up, until it doesn't | 3 of 11 |
-| 004 | Breakout | Buy new highs, sell new lows | 3 of 11 |
-| 005 | Buy the dip | Wait for a crash. Buy it. Regret it | 0 of 11 |
-| 006 | Steady risk | Hold less when prices get wild | 6 of 11 |
-| 007 | Argus forest | 200 decision trees vote on it | 2 of 11 |
+| Steady risk | Hold less when prices get wild | 10 of 11 | 3 |
+| Moving average cross | Hold while the short average is above the long one | 7 of 11 | 1 |
+| Momentum | What went up keeps going up, until it doesn't | 4 of 11 | 1 |
+| Breakout | Buy new highs, sell new lows | 2 of 11 | 2 |
+| Argus forest | 200 decision trees vote on it | 2 of 8 | 1 |
+| Buy the dip | Wait for a crash. Buy it. Regret it | 1 of 11 | 1 |
 
-<sub>*On return for risk, not on money made, on prices up to 18 December 2026 (Bitcoin to the 20th).</sub>
+<sub>*On return for risk, not on money made, over 11 tickers up to 21 December 2026. The forest needs trading volume, which three of them don't have.</sub>
 
-Before you quit your job: I also slid each one's trades to 1,000 other dates and ran them again. Out of 66 results, 4 beat 95% of the shuffled versions. Luck alone would give you about 3.
+Before you quit your job: "probably not luck" means it beat 95% of 1,000 copies of itself with the timing shuffled. That happened in 9 of 63 results. Luck alone would give about 3, and three of the 11 tickers are more or less the same American shares, so they tend to win together.
 
 ## Why You Can (Mostly) Trust It
 
-- **It can't see the future.** Each strategy learns from the past two years, trades the next three months, then rolls on. `argus check` hides the future, then rewrites it, and makes sure no decision changes. It also plants a cheat, to prove the check works.
+- **It can't see the future.** `argus check` hides the future one day at a time, then scrambles it, and makes sure no decision changes. It also plants a cheat, to prove the check works.
 - **It decides at the close and trades at the next open,** because you can't buy at a price you've only just seen.
 - **It pays costs and collects dividends.**
-- **It refuses bad data.** Missing prices, impossible prices, history that quietly changed. It keeps the last good copy and tells you.
-- **It keeps the losers.** Hiding them is how backtests lie.
+- **It doesn't trust Yahoo.** Impossible prices, missing days and history that quietly changed are dropped, or pointed out above the chart.
+- **It keeps the losers.** Hiding them is how backtests lie. The app counts how many combinations you've tried, because if you try enough of them, something always wins.
 
-What it doesn't do: earn interest on cash, know your real trading costs (they're guesses), or check Yahoo's prices against anyone else's.
+What it can't do:
 
-## The Assets
-
-SPY, QQQ, IWM, EFA, EEM, TLT, GLD, SLV, USO, DBC and Bitcoin. One price a day, from Yahoo.
-
-These are the big names, and I picked them today, knowing they survived. That flatters every result here.
+- **Know your real costs.** They're guesses: 0.03% a trade for funds, 0.05% for shares, 0.15% for crypto.
+- **Earn interest on cash.** Strategies that sit in cash look a bit worse than they should.
+- **Check Yahoo against anyone else.**
+- **Handle futures properly.** `GC=F` jumps whenever one contract hands over to the next. For commodities, use a fund such as `GLD`.
+- **Forgive hindsight.** You picked NVDA knowing how it turned out.
 
 ## Build It
 
@@ -52,32 +59,33 @@ You need an Apple silicon Mac on macOS 15 or newer, Python 3.14, [uv](https://do
 scripts/build-app --install
 ```
 
-The app runs the Python engine from this folder, so if you move the folder, build it again. The first launch downloads every price and tests every strategy, which takes about a minute. After that it catches up once a day by itself.
+The app runs the Python engine from this folder, so if you move the folder, build it again.
 
-## Add Your Own
+## Add Your Own Strategy
 
 ```bash
 uv run argus new "My Genius Idea"
 ```
 
-That writes one file in `strategies/`. Edit it, run `uv run argus check`, then press **Refresh now** in the app. There's nothing else to change.
+That writes one file in `strategies/`. Edit it, run `uv run argus check`, then test a ticker again. There's nothing else to change.
 
 ## Working On It
 
 | Command | Does |
 | --- | --- |
-| `uv run argus refresh` | Downloads, checks and saves prices |
-| `uv run argus run` | Tests every strategy on every asset |
+| `uv run argus run NVDA GLD` | Tests every strategy on each ticker |
+| `uv run argus list` | Lists what's been tested |
+| `uv run argus remove NVDA` | Forgets a ticker |
 | `uv run argus check` | Checks that no strategy sees the future |
 | `scripts/test` | Runs the Python and Swift tests |
 | `scripts/build-app` | Builds the app into `dist/` |
 
-- `src/argus/` is the engine (Python). `app/` is the window (SwiftUI). They only talk through files in `~/Library/Application Support/Argus/`.
-- [Design](docs/superpowers/specs/2026-12-21-argus-strategy-pokedex-design.md) · [Status](docs/STATUS.md) · [Proof](PROOF.md) · [Decisions](DECISIONS.md) · [Checks](CHECKS.md)
+- `src/argus/` is the engine (Python). `app/` is the window (SwiftUI). They only talk through files in `~/Library/Application Support/Argus/tickers/`.
+- [Design](docs/superpowers/specs/2026-12-23-walk-forward-design.md) · [Status](docs/STATUS.md) · [Proof](PROOF.md) · [Decisions](DECISIONS.md) · [Checks](CHECKS.md) · [Ideas](IDEAS.md)
 
 ## Why "Argus"
 
-I name my projects after Greek mythology. Argus was a giant with a hundred eyes who never fully slept, which is also a fair description of people who trade Bitcoin. When he died, his eyes ended up on the peacock's tail. Here, each strategy is an eye. Ninety-three to go.
+I name my projects after Greek mythology. Argus was a giant with a hundred eyes who never fully slept, which is also a fair description of people who trade Bitcoin. When he died, his eyes ended up on the peacock's tail.
 
 ## Disclaimer
 
