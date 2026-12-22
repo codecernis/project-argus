@@ -121,6 +121,15 @@ Two runs, 1970 to 1980 and 2004 to 2014. "Actually quite entertaining."
 
 Also: "steady risk" measured as high risk (typical worst fall 30%), so it's now called "Step back". Double shares borrows money, which the old design ruled out. It's Claude's call, as the clearest high-risk example.
 
+## What the design team changed (2026-12-22)
+
+Kyle asked for game designers, with Opus as advisor, and for their ideas to be built. [Their reports](team/REPORTS.md), [the spec](team/SPEC.md).
+
+- **A need each run:** $60,000 in 3 years, $75,000 in 5, or $125,000 in 10. This replaces "cash plus 2% a year" and the fixed ten years.
+- **Lanes** show when each strategy is in shares, bonds or cash. **Pauses** also come halfway and on first reaching the need.
+- **The 10-month average is the strongest all-rounder.** Checked by the lead and the advisor. Easy needs made it an automatic win, so the amounts were raised, and its card says it has grown more slowly than holding since 1987. Nothing was handicapped.
+- **Broken on purpose:** setup says "About 7 in 10" of start dates, though the rule above says never to use a share of start dates. Separate stretches are too few for the sliders to move. If Kyle only chases that number, hide it until the review.
+
 ## Still unknown
 
 - Whether it's any fun. Only trying it will tell.
