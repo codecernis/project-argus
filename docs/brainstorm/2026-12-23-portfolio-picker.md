@@ -22,5 +22,21 @@ So games, turns, crises as levels, and guessing are what Kyle doesn't want.
 ## Known problem
 Recommending whichever strategy did best on a ticker would mostly recommend luck: in the README's check, 4 of 66 results beat 95% of shuffled versions, and luck alone would give about 3.
 
+## Refined the same day: an advisor
+> I think it boils down to a system that recommends and is an advisor. If I select NVDA and install historical data and news, its stored temporarily and will tell me; Yea Jensen kinda cooked the whole AI market up, I don't really recommend it but here are what others are saying... And if you do decide to buy, here is the min and max, here is the entry, here is the bull and bear case, here is the strategy. According to what you have now, its not really advisable but hey you do you, keep an eye on these things
+
+So: Kyle picks a ticker, and it gives an opinion in a blunt, friendly voice, then what others say, then a plan if they buy anyway, judged against what they already hold.
+
+## What's there to build on
+- `yfinance` 1.9.0, already installed, has calls for news, analyst price targets, upgrades and downgrades, and earnings dates. Seen in its code; not called, so what they return is unknown.
+- Ticker search and quotes for any Yahoo ticker: `~/developer/project/hermes-2027/markets/`.
+- Hermes with `qwen3.5:9b` runs on the Mac. It was tested on logging and lookups, never on weighing up news.
+
+## Claude's proposals, not confirmed by Kyle
+- Code works out every number; the model only writes the opinion, and names its sources.
+- A looked-up ticker is dropped later unless it's added to the portfolio.
+- "Min and max" read as the price range to buy in. It could mean the amount of money.
+- Keep each verdict with its date and price, to check later whether the advisor was any good.
+
 ## Open
-- What "recommends what to look at" means: asked on 2026-12-23.
+- Who writes the opinion: Claude, or the model on the Mac. Asked on 2026-12-23.
