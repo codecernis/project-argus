@@ -1,0 +1,121 @@
+# Argus as hidden history: the idea so far
+
+Status: **brainstorm, not an approved design.** Nothing here is built. Written 2026-12-22 on `brainstorm/next`.
+
+## Purpose
+
+Argus teaches a beginner to prepare for a crisis they can't see coming, by living through real market history with simple strategies they chose.
+
+It promises to show how strategies behave and whether you stick to a plan. It doesn't promise to make you good at trading: we found no evidence that simulators do.
+
+## What Kyle said
+
+- Today's Argus isn't what he had in mind. He asked for a research app, not a game, that gives him the way of working he loved in Epic Seven: fitting a build to a need.
+- The portfolio is the build. He wants to prepare it for a crisis.
+- Simple, disciplined strategies that are easy to keep in mind, from 5 to 10 reputable sources, settings left alone for now.
+- He wants to see where each strategy failed and why, with notable events.
+- History since the start of modern trading. He has no real trading experience and wants to learn.
+- Also wanted: ticker search and download, a summary and key events per ticker, update-all, bulk delete, and pokedex-style pages for strategies and tickers.
+- Challenge him. Purpose before shape, walk through it before approving, define the key word.
+
+## One run
+
+1. **Set up.** New York, year hidden, $50,000. Choose the biggest fall from the peak you could live with, up to three strategies, and a share in cash. Write what you'll do if you're down 10%, and why.
+2. **Live through 10 years,** a quarter at a time. The strategies trade by their own rules.
+3. **Pause** when the portfolio is down 10% from its peak, and again at each further 10%. Keeping the plan is the default. Changing it needs a reason.
+4. **Reveal.** Real dates and events, then the review.
+
+```text
+REVIEW                                  It was 19xx to 19xx
+Loss limit 20%      worst fall 23%      MISSED
+Growth goal         cash + 2% a year    MET
+
+                    Worst fall   Money   Where it failed, and why
+Your run            ..           ..
+Changed nothing     ..           ..
+Plain mix, same     ..           ..      did the rules help, or did
+  amount in shares                       you just own less?
+
+Your starting plan, decade by decade:  o o x o x o   (one dot each)
+Could any mix have passed this one?    yes / no
+```
+
+## Rules the evidence forced
+
+| Rule | Why |
+|---|---|
+| A growth goal beside the loss limit: cash + 2% a year | All cash never breaks a loss limit. It would have beaten holding shares in 95% of 10-year runs at a 20% limit |
+| A plain mix with the same amount in shares beside every result | The 50/200 average had a smaller worst fall than holding in 84% of runs, but only 55% against a plain mix |
+| Count separate decades, never a percentage of start dates | About 98 years of prices is about 10 separate decades |
+| Pause again at each further 10% | Otherwise 1929 to 1932 can pause just once |
+| Say when no mix could have passed | At limits of 20% or more, no mix passed in 12% of runs. Runs starting in the 1960s nearly always failed |
+| Never grade one run alone | One run is mostly luck |
+| No streaks, badges, daily prompts or score for money made | They encourage more trading, and Kyle has gone off them |
+
+## Does one mix always win?
+
+No. 121 mixes of five strategies and cash, 647 overlapping 10-year runs starting 1963 to 2016:
+
+| Loss limit | Best mix | Passed | Typical mix passed |
+|---|---|---|---|
+| 10% | three tied, each 75% cash | 44% | 0% |
+| 15% | 60/40 25, 10-month 25, cash 50 | 55% | 11% |
+| 20% | 60/40 25, 10-month 25, dip 25, cash 25 | 70% | 31% |
+| 25% | 60/40 25, 10-month 50, dip 25 | 77% | 52% |
+| 30% | 10-month 75, dip 25 | 79% | 61% |
+
+The best mix changes with the limit, and it's nearly always a blend. Two warnings: many mixes score close to the best, and from 1980 on, the best mixes at 25% and 30% pass nearly every time, so those runs may be too easy.
+
+Rough: shares are the S&P 500 plus a flat 3% a year for dividends, bonds are worked out from the 10-year yield, 60/40 is reset daily, and there's no tax. Script: `checks/mixes.py`.
+
+## Starter strategies
+
+| Strategy | Rule | Fails when |
+|---|---|---|
+| Buy and hold | Buy, never sell | Every crash, in full |
+| 60/40 | 60% shares, 40% bonds, reset yearly | Both fall together, as in 2022 |
+| 10-month average | In shares while the month ends above its 10-month average, otherwise cash | Choppy markets, and crashes that are over quickly |
+| Steady risk | Hold less when prices get wild | Sudden crashes from calm, then fast rebounds |
+| Buy the dip | Buy after a sharp fall, sell on recovery | Long slides |
+
+- The permanent portfolio (shares, bonds, gold, cash) joins when gold does.
+- Set aside: moving average cross, momentum and breakout (they fail much like the 10-month average) and the forest (can't be kept in mind). They'd stay in today's catalogue.
+- Sources so far: Graham, Perold and Sharpe, Faber, Moreira and Muir, Wilder, Browne. Several were read only as summaries, so each needs opening before its page is written. Buy the dip has no source for its exact rule: label it a folk rule.
+
+## Data
+
+| You can hold | Daily from | Source |
+|---|---|---|
+| Shares and cash | July 1926 | Kenneth French data library, dividends included |
+| Plus bonds | January 1962 | Returns worked out from the Fed's 10-year yield |
+| Plus gold | November 2004 | GLD. From 1975 if gold may update monthly |
+
+- **French's data can't be passed on, "including in software that is distributed".** Download it to the Mac; never commit it, even in tests.
+- The Fed's download page goes on 1 July 2027, so don't build on it.
+- US history flatters buying the dip. Japan's index peaked in December 1989 and got back there in February 2024. Japan is the second market.
+
+## Calls Claude made, for Kyle to overturn
+
+- First version: New York, 1962 onwards, shares, bonds and cash. Without bonds there are too few real choices. 1926 comes later as a shares-and-cash mode.
+- Pretend money, in dollars.
+- Extend today's Argus instead of starting again.
+- Remixed history comes later, if at all. Shuffling breaks the trends some strategies need, so it could only be for practising nerves.
+
+## Roadmap
+
+1. **Throwaway page** to try the run. Stop here if a third run isn't tempting.
+2. **The run,** properly built: long history, five strategies, pauses, review.
+3. **Strategy pages** with rule, source, and every past failure explained.
+4. **Tickers:** search, download, update, delete, summary and events.
+5. **Japan,** then Singapore with SGD.
+
+## Still unknown
+
+- Whether it's any fun. Only trying it will tell.
+- Whether 2 to 5 pauses a run is enough to do.
+- Whether Kyle will recognise the years anyway.
+- Closest existing app: [Blindfolio](https://blindfolio.app/en), which hides real history and has you pick stocks. An agent read its page; nobody has tried it.
+
+## Evidence
+
+`checks/` holds the scripts. `redteam/` was written by an agent; its headline numbers were rerun separately in `verify.py`. Findings on learning come mostly from summaries of papers.

@@ -1,0 +1,8 @@
+INCOME
+hold 100%: pauses/run mean 4.1 median 4 max 8 none 0% | never reached -20% (settled) 64%, never -15% 45% | step rule/run 7.4 | whole history: 34 pauses, 22 stopped short of -20%
+hold 70%: pauses/run mean 2.2 median 2 max 6 none 0% | never reached -20% (settled) 60%, never -15% 45% | step rule/run 3.9 | whole history: 20 pauses, 12 stopped short of -20%
+hold 50%: pauses/run mean 1.2 median 1 max 5 none 15% | never reached -20% (settled) 60%, never -15% 40% | step rule/run 1.9 | whole history: 11 pauses, 6 stopped short of -20%
+hold 30%: pauses/run mean 0.7 median 1 max 3 none 40% | never reached -20% (settled) 94%, never -15% 70% | step rule/run 0.8 | whole history: 7 pauses, 6 stopped short of -20%
+mix3 100%: pauses/run mean 3.0 median 3 max 6 none 0% | never reached -20% (settled) 80%, never -15% 63% | step rule/run 3.7 | whole history: 28 pauses, 23 stopped short of -20%
+mix3 70%: pauses/run mean 1.2 median 1 max 4 none 28% | never reached -20% (settled) 79%, never -15% 55% | step rule/run 1.4 | whole history: 12 pauses, 9 stopped short of -20%
+ma 100%: pauses/run mean 3.1 median 3 max 7 none 0% | never reached -20% (settled) 80%, never -15% 60% | step rule/run 3.8 | whole history: 30 pauses, 24 stopped short of -20%
