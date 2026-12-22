@@ -110,3 +110,25 @@ test('no look-ahead', () => {
   assert.deepStrictEqual(upto(b), upto(a));
   assert.notStrictEqual(b.r.path.at(-1), a.r.path.at(-1));
 });
+test('extremes: best, best within the limit and worst of every 5% split', () => {
+  const s = data.dates.indexOf('1977-04-01'), x = E.extremes(s, 0.3, uni);
+  assert.strictEqual(x.tried, 69321);
+  assert.strictEqual(x.best.plan.double, 1); near(x.best.money, 294290, 1, 'best'); near(x.best.worst, -0.54, 0.001, 'best fall');
+  for (const n of E.NEEDS) for (const a of spread(n, 8)) {
+    const { best, within, worst } = E.extremes(a, 0.2, n), mine = E.untouched(a, SPLIT, n).path.at(-1);
+    assert.ok(worst.money <= mine && mine <= best.money && worst.money <= within.money && within.money <= best.money && within.worst >= -0.2);
+    for (const c of [best, within, worst]) {
+      const again = E.untouched(a, c.plan, n); near(c.money, again.path.at(-1), 0.01, 'replayed'); near(c.worst, E.worst(again.path), 1e-9, 'fall');
+      near(again.path[c.low - a] / again.path[c.from - a] - 1, c.worst, 1e-9, 'fall dates');
+    }
+  }
+});
+test('a strategy is only judged while it was held', () => {
+  const r = changed();                                // hold+trend, cash, mix+double, trend
+  for (const [k, n] of [['trend', 2], ['double', 1], ['bonds', 0]]) assert.strictEqual(E.spells(r, k).length, n, k);
+  const [a, b] = E.spells(r, 'double')[0];
+  assert.deepStrictEqual([a, b], [r.changes[1].day + 1, r.changes[2].day + 1]);
+  const f = E.hurt(r, 'double'); assert.ok(f.from >= a && f.low <= b);
+  const h = E.begin(r.start, { hold: 1 }, 0.2, cafe); while (E.advance(h) !== 'end');
+  near(E.hurt(h, 'hold').fall, E.worst(h.path), 1e-9, 'whole run');
+});

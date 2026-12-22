@@ -72,3 +72,4 @@ ul { padding-left: 20px; }
 [tabindex="-1"]:focus { outline: none; }
 .k.inshares::before, .k.inbonds::before, .k.incash::before { height: 10px; border: 1px solid var(--line); background: var(--accent); } .k.inbonds::before { background: color-mix(in srgb, var(--accent) 35%, transparent); } .k.incash::before { background: none; }
 .facts .dim { font-size: 13px; }
+.line.best { stroke: var(--good); } .line.worst { stroke: var(--bad); stroke-dasharray: 2 3; } .k.best::before { border-top-color: var(--good); } .k.worst::before { border-top: 2.5px dotted var(--bad); }

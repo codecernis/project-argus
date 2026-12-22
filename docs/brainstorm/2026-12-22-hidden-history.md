@@ -137,6 +137,9 @@ University, Apr 1977 to Apr 1987. Started 30% 10-month average, 35% Step back, 3
 - **The review judged that change wrongly.** It said only "$38,893 worse off". From about $123,000 (mid-April; the exact day isn't saved) with two years left, 30/70 reached the need from 93% of starts against 84% for staying, and the least it ended with was $104,099 against $75,867. Same rough method as the setup odds.
 - **It blames strategies for falls before they were held.** 30/70 was shown falling in 1979-80, five years before Kyle bought it.
 - These were easy years: 424 of 425 splits got there. The starting split did both in 0 of 6 separate stretches.
+- **Then asked for the best and worst case, with reasons from world events. Built.** The review shows the best split, the best within the limit and the worst, from 69,321 left alone, with what shares did and the news of the time. This reverses the advisor's "no best mix". Each case also shows how that split did from other starts, and the page says news isn't proof of cause.
+- The second fault above is fixed: strategies are only judged while held. The first is not.
+- Event dates were checked on the web. Recession months came from a summary of Wikipedia's table, because NBER's page refused.
 - Not known yet: what Kyle was thinking, or whether the years were recognised.
 
 ## Still unknown
