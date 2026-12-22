@@ -1,6 +1,6 @@
 # Draft 2: one slot, one rule, one crisis
 
-Status: **draft, reviewed by three subagents, not approved, nothing built.** A throwaway page to answer one question before six slots are built: **is the loop fun, and does it teach you to build a rule?**
+Status: **on hold. A second review found it drifted from the vision; Kyle is choosing between this and a small portfolio version (see the end).** Not approved, nothing built. A throwaway page to answer one question before six slots are built: **is the loop fun, and does it teach you to build a rule?**
 
 ## Why
 Kyle set two objectives on 2026-12-23: teach the player to build a strategy, and make learning to invest fun. Where they meet is this loop:
@@ -80,7 +80,7 @@ Moving only the sell dial from 20% to 10%, with buy-back at 20%:
 | 20/20 | both | holds | too far (34%) | holds | both |
 | 10/20 | holds | trails | holds (fell 17%) | trails | holds |
 
-A second script, written from scratch by a reviewer, matched these results ([one_slot.py](checks/one_slot.py), which tries all 36 rules of the first draft). No rule holds up in all five, and that stayed true with other limits, margins and start dates. **10/20 is not a secret answer:** it manages three, but passes 2022 by under one point, so the page must not call it the best rule.
+A second script, written from scratch by a reviewer, matched these results ([one_slot.py](checks/one_slot.py), which tries all 36 rules of the first draft). No rule holds up in all five, and that stayed true with other limits, margins and start dates. **10/20 is not a secret answer:** it manages three, but in 2022 it beat SPY by only 0.7 points, so the page must not call it the best rule.
 
 ## What the reviews changed
 | Found | Change |
@@ -123,3 +123,23 @@ More tickers, position sizes, six slots, points, a money goal, moving averages, 
 - The sums match a separate Python rebuild for all 24 rules on all five stretches.
 - Played through on screen, all five stretches, light and dark.
 - Kyle plays it and answers: Did you want another go? Can you say why your last rule failed? Did you change a dial for a reason?
+
+## Second review, 2026-12-23
+A game designer and an educator (Sonnet), then an Opus critic who judged the draft and both reports.
+
+**Verdict: it drifted.** The agreed vision is a handpicked portfolio with strategies slotted in. This draft has one fixed ticker and two dials: no picking, no portfolio, no "which slot broke". Ask Kyle to point at one:
+- **A:** this draft, two dials on SPY.
+- **B:** a small portfolio, a few slots with Kyle's tickers and a strategy in each. **Claude's pick:** B, with A's "change the rule" screen opening from the slot that broke.
+
+**Take, whichever wins**
+- Guess after changing something ("will v2 hold up?"), not before the first stretch, when there is nothing to go on. Kyle liked a loop that guessed first, so tell them.
+- After a change, replay the same crisis with the new line over the faded old one.
+- Draw the level where the rule will act, so there's something to watch for.
+- Say when the damage came: "Fell 27% before you sold", only when true.
+- Grid cells say Fell, Trailed or Both, not a cross. A rule that never traded says "Not tested", not a tick.
+- Nothing preset: the player sets the rule.
+- No "held up" total. Leaving 20/20 alone passes 2 of 5, only 10/20 beats that, and 18 of the 34 passes are rules that never traded.
+
+**Skipped:** live dials at the end (invites hunting for the answer), a before-and-after test (too formal for one player), cutting 2015-16 (all 12 rules selling at 5% or 10% fail there, so it charges for the obvious 2020 fix).
+
+**Still a risk:** in a simulation by the critic, a player making sensible one-notch fixes passed 1 of 5, worse than never touching the dials. The loop could teach luck. Kyle has also seen the 10/20 results, so their own play of A is less of a test.
