@@ -57,3 +57,4 @@ On the unmerged branch `brainstorm/next`. On 2026-12-23 Kyle set a new direction
 | 2026-12-23 | News test run: Qwen caught only 5 of 10 contradicted claims, so it failed, and Yahoo's news proved thin. Waiting on Kyle: Sonnet as the checker? |
 | 2026-12-23 | Kyle: use Sonnet. It got 60 of 60 on the news test. [Advisor design](superpowers/specs/2026-12-23-argus-advisor-design.md) drafted, waiting on Kyle's approval |
 | 2026-12-23 | Kyle asked if it's just a wrapper. Three agents: mostly yes, and the buy range shows no edge. Design on hold; [recommendation](brainstorm/2026-12-23-wrapper-review.md) waiting on Kyle |
+| 2026-12-23 | Kyle floated scrapping this and building Argus elsewhere, after a review. [Review](brainstorm/2026-12-23-argus-review.md): sound engine, purpose never settled. Nothing scrapped; waiting on Kyle |
