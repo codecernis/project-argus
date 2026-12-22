@@ -1,5 +1,7 @@
 # Argus as hidden history: the idea so far
 
+**Replaced on 2026-12-23 by [the handover](HANDOVER.md).** Kept for its research.
+
 Status: **brainstorm, not an approved design.** Nothing here is built. Written 2026-12-22 on `brainstorm/next`.
 
 ## Purpose

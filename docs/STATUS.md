@@ -12,7 +12,7 @@ The old Bitcoin backtester is at the tag `v3.3-bitcoin`.
 
 ## Next version (brainstorm)
 
-Kyle isn't happy with the pokedex as the main idea. The next version is being worked out on the unmerged branch `brainstorm/next`: living through hidden market history with simple strategies. No design is approved. A throwaway page in `spike/` lets Kyle try one run; it isn't the start of the real app. Read [the idea so far](brainstorm/2026-12-22-hidden-history.md); parked ideas are in [IDEAS.md](../IDEAS.md).
+Kyle isn't happy with the pokedex as the main idea. On the unmerged branch `brainstorm/next` they agreed a new vision on 2026-12-23: **a handpicked portfolio with a strategy slotted into each pick, tested one crisis at a time.** Building it isn't approved yet. **Start with [the handover](brainstorm/HANDOVER.md).** The throwaway pages in `spike/` are earlier tries, not the start of the real app. Parked ideas are in [IDEAS.md](../IDEAS.md).
 
 ## Open
 
@@ -44,4 +44,5 @@ Kyle isn't happy with the pokedex as the main idea. The next version is being wo
 | 2026-12-22 | On his feedback: runs play out past the loss limit, strategies are labelled safe, medium or high risk from measured falls, and choosing is in 5% steps. Kyle then asked for a design team |
 | 2026-12-22 | Three Sonnet designers, an Opus 5.6 advisor and two Sonnet builders: runs now have a need and a date, lanes show what each strategy is doing, pauses are clearer, and the review covers the need ([spec](brainstorm/team/SPEC.md)). Kyle played one: the review punished a sensible switch to safety, and blamed strategies for falls before they were held (since fixed; the first isn't). Added the best and worst case to the review, with the news behind them |
 | 2026-12-22 | Second design round, five agents: [findings](brainstorm/team/ROUND2.md). One habit beats the game, and the review should judge by the need first. Then Kyle pointed out the drift from Epic Seven, so the workshop came first: a saved portfolio, three slots and a stat sheet. The five changes are still open. Waiting on Kyle to try it |
-| 2026-12-23 | Kyle found the workshop too wordy and missing turns, and asked for portfolios as characters with six slots. Four agents designed it, and a second throwaway page, `spike/team.html`, was built: three characters, ten turns, three swaps ([findings](brainstorm/team/ROUND3.md)). Waiting on Kyle to try it. Longer price history needs downloads Kyle hasn't approved |
+| 2026-12-23 | Kyle found the workshop too wordy and missing turns, and asked for portfolios as characters with six slots. Four agents designed it, and a second throwaway page, `spike/team.html`, was built: three characters, ten turns, three swaps ([findings](brainstorm/team/ROUND3.md)). Kyle: "its lost its original vision". Longer price history needs downloads Kyle hasn't approved |
+| 2026-12-23 | Kyle agreed the vision: a handpicked portfolio with strategies slotted in, a turn being one crisis. Written up in [the handover](brainstorm/HANDOVER.md) for a fresh session |
