@@ -22,7 +22,7 @@ public func day(_ iso: String) -> String {
     return "\(p[2]) \(months[p[1] - 1]) \(p[0])"
 }
 
-/// "argus_forest" has no name in the file, so its id is made readable.
+/// "my_idea" has no name in the file, so its id is made readable.
 public func failedLine(_ id: String, _ why: String) -> String {
     let name = id.replacingOccurrences(of: "_", with: " ")
     return "\(name.prefix(1).uppercased())\(name.dropFirst()): \(why)"
@@ -77,5 +77,7 @@ public func earlierDay(_ ran: String, now: Date) -> Bool {
     guard let then = ISO8601DateFormatter().date(from: plain) else { return true }
     return then < Calendar.current.startOfDay(for: now)
 }
+
+public func beatsText(_ beats: Int) -> String { beats == 0 ? "None beat holding" : "\(beats) beat holding" }
 
 public func clean(_ ticker: String) -> String { ticker.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }

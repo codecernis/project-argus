@@ -7,8 +7,8 @@ from argus import lookahead, strategy, walk
 from argus.market import Market
 from tests.made_up import prices
 
-SIX, ERRORS = strategy.find()
-BY_ID = {s.id: s for s in SIX}
+FIVE, ERRORS = strategy.find()
+BY_ID = {s.id: s for s in FIVE}
 FUND = Market(252, 3)
 
 
@@ -17,14 +17,14 @@ def closes(*values, start="2024-01-01", freq="B"):
 
 
 class Catalogue(unittest.TestCase):
-    def test_all_six(self):
+    def test_all_five(self):
         self.assertEqual(ERRORS, {})
-        self.assertEqual([s.id for s in SIX], [
-            "argus_forest", "breakout", "buy_the_dip", "momentum", "moving_average_cross", "steady_risk"])
+        self.assertEqual([s.id for s in FIVE], [
+            "breakout", "buy_the_dip", "momentum", "moving_average_cross", "steady_risk"])
 
     def test_none_sees_the_future(self):
         df = prices(1100)
-        for s in SIX:
+        for s in FIVE:
             with self.subTest(s.id):
                 self.assertIsNone(lookahead.leak(df, s, FUND))
 
@@ -78,79 +78,12 @@ class Rules(unittest.TestCase):
 
     def test_nobody_leaves_a_gap_while_warming_up(self):
         df = prices(700)
-        for s in SIX:
+        for s in FIVE:
             if s.id == "argus_forest":
                 continue
             for setting in s.settings:
                 with self.subTest(s.id, setting=setting):
                     self.assertFalse(s.position(df, setting).isna().any())
-
-
-class Forest(unittest.TestCase):
-    def setUp(self):
-        self.forest = BY_ID["argus_forest"]
-        self.labels = type(self.forest).fit.__globals__["labels"]
-
-    def label(self, highs, lows, vol=0.02):
-        """Buy at 100 on day 1. Win at about +4.1%, lose at about -2.0%."""
-        n = 11
-        df = pd.DataFrame({"Open": 100.0, "High": 100.5, "Low": 99.5, "Close": 100.0}, index=range(n))
-        for day, value in highs.items():
-            df.loc[day, "High"] = value
-        for day, value in lows.items():
-            df.loc[day, "Low"] = value
-        return self.labels(df, pd.Series(vol, index=df.index))
-
-    def test_labels(self):
-        self.assertEqual(self.label({3: 105}, {})[0], 1)
-        self.assertEqual(self.label({10: 105}, {})[0], 1)
-        self.assertEqual(self.label({5: 105}, {3: 97})[0], 0)
-        self.assertEqual(self.label({3: 105}, {3: 97})[0], 0)      # both on one day
-        self.assertEqual(self.label({}, {})[0], 0)                 # neither
-        self.assertEqual(self.label({0: 105}, {})[0], 0)           # before it was bought
-
-    def test_unfinished_trades_have_no_label(self):
-        self.assertTrue(np.isnan(self.label({}, {})[1:]).all())
-
-    def test_same_seed_same_answer(self):
-        df = prices(804)
-        one, two = (self.forest.fit(df, 504, FUND) for _ in range(2))
-        self.assertEqual((one.setting, one.promised), ("", None))
-        got = self.forest.decide(df, one.model)
-        pd.testing.assert_frame_equal(got, self.forest.decide(df, two.model))
-        self.assertEqual(list(got.columns), ["position", "reason"])
-        self.assertEqual(set(got.position), {0.0, 1.0})
-        self.assertTrue(got.reason[got.position == 1].str.startswith("Holding").all())
-
-    def test_no_volume_is_said_plainly(self):
-        df = prices(900)
-        df["Volume"] = 0.0
-        with self.assertRaises(ValueError) as caught:
-            walk.walk_forward(df, self.forest, FUND)
-        self.assertEqual(str(caught.exception), "needs trading volume, which Yahoo doesn't have for all of this ticker's history")
-        df.iloc[::3, 4] = 1000.0                                  # still zero on most days
-        with self.assertRaisesRegex(ValueError, "needs trading volume"):
-            self.forest.fit(df, 504, FUND)
-
-    def test_a_few_days_without_volume_do_not_stop_it(self):
-        df = prices(700)                    # Kuala Lumpur's holidays come through as days with none
-        df.iloc[5::20, df.columns.get_loc("Volume")] = 0.0
-        fitted = self.forest.fit(df, 504, FUND)
-        self.assertEqual(len(self.forest.decide(df, fitted.model)), 700)
-
-    def test_a_price_that_never_moves_is_said_plainly_too(self):
-        df = prices(804)
-        df[["Open", "High", "Low", "Close"]] = 100.0
-        with self.assertRaisesRegex(ValueError, "too few days"):
-            self.forest.fit(df, 504, FUND)
-
-    def test_only_one_kind_of_outcome_is_not_a_crash(self):
-        rises, falls = prices(804, drift=0.05), prices(804, drift=-0.05)
-        rises["Low"] = rises.Open * 0.999                         # never near the lose level
-        for df in (rises, falls):                                 # every trade wins, or every trade loses
-            fitted = self.forest.fit(df, 504, FUND)
-            self.assertEqual(len(fitted.model[0].classes_), 1)
-            self.assertEqual(set(self.forest.decide(df, fitted.model).position), {0.0})
 
 
 if __name__ == "__main__":

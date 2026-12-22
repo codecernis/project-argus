@@ -31,11 +31,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.setFrameAutosaveName("main")
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
+            model.goLive()
         }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_: Notification) { model.stop() }
+    func applicationWillTerminate(_: Notification) { model.quit() }
 }
 
 let app = NSApplication.shared

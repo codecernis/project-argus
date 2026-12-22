@@ -7,19 +7,28 @@ import SwiftUI
 func takeShots(_ window: NSWindow, into folder: String) {
     let home = Home.standard
     let tickers = (try? home.index())?.tickers.map(\.ticker) ?? []
+    let some = [Found(ticker: "GLD", name: "Gold, as a fund", kind: "Commodities"), Found(ticker: "GC=F", name: "Gold futures", kind: "Commodities"),
+                Found(ticker: "GOLD", name: "Gold.com, Inc.", exchange: "NYSE", kind: "Shares"), Found(ticker: "GDX", name: "VanEck Gold Miners ETF", exchange: "NYSE", kind: "Funds")]
     var states: [(String, Double, Double, Model)] = []
     func add(_ name: String, _ w: Double = 1280, _ h: Double = 860, home: Home = home, _ set: (Model) -> Void = { _ in }) {
         let m = Model(home: home)
         set(m)
         states.append((name, w, h, m))
     }
-    add("results-wide")
-    add("results-narrow", 900, 700)
-    for t in tickers.dropFirst() { add("ticker-\(t)") { $0.open(t) } }
-    for t in tickers.dropFirst() { add("ticker-\(t)-narrow-tall", 900, 1100) { $0.open(t) } }
-    add("empty", home: Home(URL(fileURLWithPath: "/nonexistent")))
-    add("error", 900, 700) { $0.typed = "NVDAA"; $0.trouble = "Yahoo has no daily prices for NVDAA. Check the spelling, or it may have stopped trading." }
-    add("running", 900, 700) { $0.typed = "BTC-USD"; $0.running = "Testing Argus forest on BTC-USD (5 of 6)" }
+    add("search") { $0.found = some }
+    add("search-first", 900, 640, home: Home(URL(fileURLWithPath: "/nonexistent"))) { $0.found = some }
+    add("search-typed", 900, 640) { $0.words = "gold"; $0.found = some; $0.marked = 1 }
+    add("search-nothing", 900, 640) { $0.words = "zzzz" }
+    add("search-error", 900, 640) { $0.words = "NVDAA"; $0.found = some; $0.trouble = "Yahoo has no daily prices for NVDAA. Check the spelling, or it may have stopped trading." }
+    add("search-offline", 900, 640) { $0.words = "gold"; $0.searchTrouble = "Couldn't reach Yahoo. Check the network." }
+    add("testing", 900, 640) { $0.page = .testing; $0.line = "Testing Breakout (1 of 5)" }
+    for t in tickers {
+        let open = { (m: Model) in m.open(Found(ticker: t, name: t)) }
+        add("\(t)-all", 1280, 860, open)
+        add("\(t)-one", 1280, 860) { open($0); $0.selected = $0.result?.strategies.last?.id }
+        add("\(t)-hidden") { open($0); $0.hidden = true }
+        add("\(t)-small", 900, 640, open)
+    }
 
     try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     window.makeKeyAndOrderFront(nil)
@@ -28,7 +37,7 @@ func takeShots(_ window: NSWindow, into folder: String) {
             let view = hosting(model)
             window.contentView = view
             window.setContentSize(.init(width: w, height: h))
-            try? await Task.sleep(for: .milliseconds(900))
+            try? await Task.sleep(for: .milliseconds(400))
             guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
             view.cacheDisplay(in: view.bounds, to: image)
             do { try image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(folder)/\(name).png")) } catch { print(error); exit(1) }

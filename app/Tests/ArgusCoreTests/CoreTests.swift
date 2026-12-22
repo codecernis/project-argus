@@ -4,13 +4,14 @@ import Testing
 @testable import ArgusCore
 
 /// A small result file, with room to break it.
-func sample(format: Int = 1, dates: Int = 3, held: Int = 3, luck: String = "0.91") -> String {
+func sample(format: Int = 2, dates: Int = 3, held: Int = 3, luck: String = "0.91", start: Double = 5) -> String {
     let list = { (n: Int) in "[" + Array(repeating: "1.0", count: n).joined(separator: ",") + "]" }
     let m = #"{"risk":0.6,"money":7.2,"annual":0.07,"drop":-0.3}"#
     return """
     {"format":\(format),"ticker":"SPY","name":"S&P","kind":"ETF","currency":"USD","days":252,"cost":3,"years":33.9,"short":false,"notes":["n"],
      "from":"1995-01-30","through":"2026-12-22","ran":"2026-12-23T01:00:00.5+00:00",
      "dates":["1995-01-30","1995-01-31","1995-02-01"\(dates == 3 ? "" : ",\"x\"")],
+     "price":{"dates":["1993-01-29","1995-01-30","1995-01-31","1995-02-01"],"close":[4,5,6,7],"start":\(start)},
      "hold":{"balance":\(list(3)),"measures":\(m)},
      "strategies":[{"id":"a","name":"A","description":"d","balance":\(list(3)),"held":\(list(held)),"measures":\(m),"luck":\(luck),"promised":null,
        "verdict":"maybe luck","now":{"decided":"2026-12-22","position":1,"reason":"r"},"windows":[{"learned_from":"a","from":"b","to":"c","setting":"126 days","promised":1.4}]}],
@@ -35,7 +36,7 @@ func home(_ files: [String: String]) throws -> Home {
 }
 
 @Test func refusesWhatItCantTrust() throws {
-    for bad in [sample(format: 2), sample(dates: 4), sample(held: 2), "{", "{}"] {
+    for bad in [sample(format: 1), sample(start: 0), sample(dates: 4), sample(held: 2), "{", "{}"] {
         let h = try home(["tickers/SPY/result.json": bad])
         #expect(throws: (any Error).self) { try h.result("SPY") }
     }
@@ -50,6 +51,13 @@ func home(_ files: [String: String]) throws -> Home {
     #expect(throws: (any Error).self) { try home(["tickers/index.json": "no"]).index() }
 }
 
+@Test func goldIsOnNoExchange() {
+    let menus = Menus(exchanges: ["All exchanges", "NYSE"], kinds: ["Everything", "Shares", "Commodities"], unlisted: ["Commodities"])
+    #expect(settled(exchange: "NYSE", kind: "Commodities", menus: menus, changed: .kind) == ("All exchanges", "Commodities"))
+    #expect(settled(exchange: "NYSE", kind: "Commodities", menus: menus, changed: .exchange) == ("NYSE", "Shares"))
+    #expect(settled(exchange: "NYSE", kind: "Shares", menus: menus, changed: .kind) == ("NYSE", "Shares"))
+}
+
 @Test func wording() {
     #expect(percent(0.104) == "+10%" && percent(-0.553) == "-55%" && percent(-0.001) == "0%" && percent(12.5) == "+1,250%")
     #expect(score(0.5555) == "0.56")
@@ -57,7 +65,7 @@ func home(_ files: [String: String]) throws -> Home {
     #expect(luckText(1) == "better than 99% of random timings" && luckText(nil) == "—")
     #expect(day("2026-12-02") == "2 Dec 2026" && day("junk") == "junk")
     #expect([Verdict.beats, .maybe, .no].map(\.word) == ["Beats holding", "Better, could be luck", "No better"])
-    #expect(failedLine("argus_forest", "needs trading volume") == "Argus forest: needs trading volume")
+    #expect(failedLine("my_idea", "broke") == "My idea: broke")
     #expect(promisedText(1.1, 0.561) == "While learning it scored 1.10. When tested it scored 0.56.")
 }
 
@@ -102,4 +110,21 @@ func home(_ files: [String: String]) throws -> Home {
     #expect(!earlierDay("2026-12-23T11:59:00+00:00", now: now))
     #expect(earlierDay("rubbish", now: now))
     #expect(clean(" nvda\n") == "NVDA")
+}
+
+/// Foundation's own `bytes` fails this: an idle pipe (the search) holds up every other one (the test).
+@Test(.timeLimit(.minutes(1))) func aQuietPipeDoesNotHoldUpAnother() async {
+    let quiet = Pipe(), busy = Pipe()
+    let idle = Task { for await _ in printed(quiet.fileHandleForReading) {} }
+    try? await Task.sleep(for: .milliseconds(100))
+    busy.fileHandleForWriting.write(Data("one\ntwo é\nlast".utf8))
+    try? busy.fileHandleForWriting.close()
+    let got = Task { var all: [String] = []; for await line in printed(busy.fileHandleForReading) { all.append(line) }; return all }
+    let late = Task { try? await Task.sleep(for: .seconds(5)); try? quiet.fileHandleForWriting.close() }
+    let began = Date()
+    #expect(await got.value == ["one", "two é", "last"])
+    #expect(Date().timeIntervalSince(began) < 2)
+    late.cancel()
+    try? quiet.fileHandleForWriting.close()
+    await idle.value
 }
