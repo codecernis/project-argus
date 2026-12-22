@@ -53,3 +53,4 @@ On the unmerged branch `brainstorm/next`. On 2026-12-23 Kyle set a new direction
 | 2026-12-23 | Kyle: Qwen on the Mac collects the facts into files, and Sonnet or Opus writes the recommendation |
 | 2026-12-23 | Kyle picked the Argus app, with a facts file per ticker between Qwen and Claude. Next is a small news test, waiting on a yes |
 | 2026-12-23 | Kyle set the storage modes: one-off deletes, keep saves a small dated file, compare loads the full picture |
+| 2026-12-23 | Kyle set the full loop: a frontier model suggests a strategy and up to four tickers, a Qwen finder checks each, and the facts come back for a verdict |
