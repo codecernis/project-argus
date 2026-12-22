@@ -130,6 +130,15 @@ Kyle asked for game designers, with Opus as advisor, and for their ideas to be b
 - **The 10-month average is the strongest all-rounder.** Checked by the lead and the advisor. Easy needs made it an automatic win, so the amounts were raised, and its card says it has grown more slowly than holding since 1987. Nothing was handicapped.
 - **Broken on purpose:** setup says "About 7 in 10" of start dates, though the rule above says never to use a share of start dates. Separate stretches are too few for the sliders to move. If Kyle only chases that number, hide it until the review.
 
+## Kyle's first run with a need (2026-12-22)
+
+University, Apr 1977 to Apr 1987. Started 30% 10-month average, 35% Step back, 35% Double shares, limit 30%. In Apr 1985, with about $123,000 of the $125,000, changed to all 30/70: "Time to save". Ended with $195,123; worst fall 25.3%.
+
+- **The review judged that change wrongly.** It said only "$38,893 worse off". From about $123,000 (mid-April; the exact day isn't saved) with two years left, 30/70 reached the need from 93% of starts against 84% for staying, and the least it ended with was $104,099 against $75,867. Same rough method as the setup odds.
+- **It blames strategies for falls before they were held.** 30/70 was shown falling in 1979-80, five years before Kyle bought it.
+- These were easy years: 424 of 425 splits got there. The starting split did both in 0 of 6 separate stretches.
+- Not known yet: what Kyle was thinking, or whether the years were recognised.
+
 ## Still unknown
 
 - Whether it's any fun. Only trying it will tell.
