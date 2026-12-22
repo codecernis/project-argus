@@ -12,7 +12,7 @@ The old Bitcoin backtester is at the tag `v3.3-bitcoin`.
 
 ## Next version (brainstorm)
 
-Kyle isn't happy with the pokedex as the main idea. The next version is being worked out on the unmerged branch `brainstorm/next`: living through hidden market history with simple strategies. Nothing is approved or built. Read [the idea so far](brainstorm/2026-12-22-hidden-history.md); parked ideas are in [IDEAS.md](../IDEAS.md).
+Kyle isn't happy with the pokedex as the main idea. The next version is being worked out on the unmerged branch `brainstorm/next`: living through hidden market history with simple strategies. No design is approved. A throwaway page in `spike/` lets Kyle try one run; it isn't the start of the real app. Read [the idea so far](brainstorm/2026-12-22-hidden-history.md); parked ideas are in [IDEAS.md](../IDEAS.md).
 
 ## Open
 
@@ -39,4 +39,5 @@ Kyle isn't happy with the pokedex as the main idea. The next version is being wo
 | 2026-12-22 | Replayed on top of the renamed history on GitHub (another session renamed the old commits on 2026-12-21). Same files, new commit ids; the working branches are gone because `main` holds all of it |
 | 2026-12-22 | On Kyle's word: `main` and the tag `v3.3-bitcoin` pushed |
 | 2026-12-22 | Permanent clone at `~/developer/project/argus`; installed to `~/Applications` and a full first run tested from there |
-| 2026-12-22 | Brainstorm for the next version, with four research agents. Still open: Kyle's yes to a throwaway page |
+| 2026-12-22 | Brainstorm for the next version, with four research agents. Kyle said yes to a throwaway page |
+| 2026-12-22 | Throwaway page built in `spike/`. Waiting on Kyle: play three runs, then keep, change or stop |
