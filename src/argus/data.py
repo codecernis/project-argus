@@ -149,7 +149,7 @@ def huge(frame: pd.DataFrame, kind: str) -> str | None:
     """The biggest one-day move, if it's big enough to be a mistake."""
     ratio = (frame.Close / frame.Close.shift()).where(frame.Splits == 0)
     size = np.log(ratio).abs()
-    if not size.max() > np.log(1.1 if kind == "CURRENCY" else 1.5):
+    if not size.max() > np.log(1.1 if kind == "CURRENCY" else 2):
         return None
     when = size.idxmax()
     return f"The price moved {ratio[when] - 1:+.0%} in one day on {day(when)}, which could be a mistake at Yahoo."

@@ -56,7 +56,7 @@ Data lives in `~/Library/Application Support/Argus/tickers/<TICKER>/`: `prices.c
 - **Finished days only:** a day counts once the date at the exchange has moved on.
 - **One rule for bad data:** history starts after the last unusable day, and the notes say so. Unusable: a price that is zero or negative; a dividend that is negative or over half the price; a jump of more than 10 times either way with no split; the first day after a gap of over 15 days (that day itself is kept).
 - Days with a missing price are left out, and counted. Yahoo can take a day to fill in the newest close.
-- A one-day move of over 50% (10% for a currency) with no split is mentioned as a possible mistake.
+- A price that doubles or halves in a day (10% for a currency) with no split is mentioned as a possible mistake.
 - A high or low that doesn't fit the open and close is widened, and counted in the notes.
 - Fewer than 5 years left after that is refused. Under 10 years carries a short-history warning.
 - A later download with fewer days than the saved copy is not used. One that changes old closes by over 0.5%, after allowing for splits, is used, and the notes say how many.
