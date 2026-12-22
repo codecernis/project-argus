@@ -1,7 +1,7 @@
 [project]
 name = "argus"
-version = "4.0.0a1"
-description = "A local pokedex of trading strategies"
+version = "5.0.0"
+description = "A walk-forward engine that tests simple trading rules on any ticker"
 requires-python = ">=3.14"
 license = "MIT"
 dependencies = [

@@ -6,7 +6,3 @@ dist/
 .DS_Store
 # prices belong to Yahoo, not to this repo
 *.csv
-
-# Throwaway page: prices are never committed
-spike/data.json
-spike/team.json
