@@ -12,7 +12,7 @@ The old Bitcoin backtester is at the tag `v3.3-bitcoin`.
 
 ## Next version (brainstorm)
 
-On the unmerged branch `brainstorm/next`. On 2026-12-23 Kyle set a new direction: **a picker for modern stocks: search and download any ticker, build a portfolio with an amount of money, give each ticker a strategy from the pokedex, and get bull and bear cases on what to look at.** Building it isn't approved yet. **Start with [the direction](brainstorm/2026-12-23-portfolio-picker.md).** The games in `spike/`, [the handover](brainstorm/HANDOVER.md) and [the one-slot draft](brainstorm/2026-12-23-one-slot-draft.md) are earlier tries that showed what Kyle doesn't want. Parked ideas are in [IDEAS.md](../IDEAS.md).
+On the unmerged branch `brainstorm/next`. On 2026-12-23 Kyle set a new direction: **a picker for modern stocks: search and download any ticker, build a portfolio with an amount of money, give each ticker a strategy from the pokedex, and get bull and bear cases on what to look at.** It's an advisor: pick a ticker, get an opinion with checked reasons, and a plan if Kyle buys anyway. **Start with [the design](superpowers/specs/2026-12-23-argus-advisor-design.md), a draft waiting on Kyle's approval,** then [the notes behind it](brainstorm/2026-12-23-portfolio-picker.md). The games in `spike/`, [the handover](brainstorm/HANDOVER.md) and [the one-slot draft](brainstorm/2026-12-23-one-slot-draft.md) are earlier tries that showed what Kyle doesn't want. Parked ideas are in [IDEAS.md](../IDEAS.md).
 
 ## Open
 
@@ -55,3 +55,4 @@ On the unmerged branch `brainstorm/next`. On 2026-12-23 Kyle set a new direction
 | 2026-12-23 | Kyle set the storage modes: one-off deletes, keep saves a small dated file, compare loads the full picture |
 | 2026-12-23 | Kyle set the full loop: a frontier model suggests a strategy and up to four tickers, a Qwen finder checks each, and the facts come back for a verdict |
 | 2026-12-23 | News test run: Qwen caught only 5 of 10 contradicted claims, so it failed, and Yahoo's news proved thin. Waiting on Kyle: Sonnet as the checker? |
+| 2026-12-23 | Kyle: use Sonnet. It got 60 of 60 on the news test. [Advisor design](superpowers/specs/2026-12-23-argus-advisor-design.md) drafted, waiting on Kyle's approval |

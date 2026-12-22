@@ -1,6 +1,8 @@
 # The portfolio picker: Kyle's direction, 2026-12-23
 
-**This is the current direction.** It replaces [the crisis-by-crisis vision](HANDOVER.md) and [the one-slot draft](2026-12-23-one-slot-draft.md). Not a design yet, nothing approved to build.
+**Now written up as [a design](../superpowers/specs/2026-12-23-argus-advisor-design.md), waiting on Kyle's approval.** These are the notes behind it.
+
+**This is the current direction.** It replaces [the crisis-by-crisis vision](HANDOVER.md) and [the one-slot draft](2026-12-23-one-slot-draft.md). Nothing approved to build.
 
 ## Kyle's words
 > We didn't steer too far, it just confirmed what I don't want.
@@ -110,9 +112,10 @@ Fetch about ten NVDA news items (headline, summary, link) from Yahoo with the in
 - **Yahoo's news is thin.** All ten items were from one six-hour stretch of 22 December, four were videos, and each was a headline and a sentence or two. Nothing on sales or profits.
 - Only one ticker, one day and one prompt. Checking one claim at a time wasn't tried.
 
-**Claude's proposal:** code saves the headlines and links, which needs no AI. Sonnet checks the claims, one call per ticker, seeing only public news. The last model alone sees holdings.
+**Kyle, 2026-12-23: "Yes, use Sonnet".** Sonnet then took the same test on the same ten items: 30 of 30, and 30 of 30 on six new claims.
+
+**How it will work:** code saves the headlines and links, which needs no AI. Sonnet checks the claims, one call per ticker, seeing only public news. The last model alone sees holdings.
 
 ## Open
 - How Argus calls Claude (his plan or a paid key), and what it costs: not checked.
-- Whether Sonnet replaces Qwen as the checker: asked on 2026-12-23. Sonnet hasn't been given this test.
 - A better source than Yahoo's headlines, such as company filings.
