@@ -21,6 +21,7 @@ struct Detail: View {
             ZStack(alignment: .topTrailing) {
                 HStack(alignment: .top, spacing: Space.cards) {
                     page.disabled(m.panel && !beside).accessibilityHidden(m.panel && !beside)
+                        .transaction(value: m.panel) { if !glides { $0.animation = nil } }
                     if beside { scrolling { Panel(m: m, r: r) }.frame(width: panelWidth(inside)).transition(slide) }
                 }.frame(maxWidth: .infinity)
                 if m.panel, !beside { over }
@@ -28,6 +29,8 @@ struct Detail: View {
         }.animation(Motion.glide, value: m.panel)
     }
 
+    /// The page glides over if it keeps its columns. If two become one, its cards would fly across each other, so it's there at once.
+    private var glides: Bool { twoColumns(pageWidth(inside, panel: true)) == twoColumns(pageWidth(inside, panel: false)) }
     private var slide: AnyTransition { Motion.reduced ? .opacity : .offset(x: 60).combined(with: .opacity) }
 
     /// Where there's no room beside the page, the panel goes over it. Clicking beside it closes it.
