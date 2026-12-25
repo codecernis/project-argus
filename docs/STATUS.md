@@ -4,15 +4,14 @@ Read this first.
 
 ## Now
 
-**Argus 5.2 is on `main`, not pushed, and installed in `~/Applications`.** It opens on a dry joke and one large search bar, and jokes while it tests ([design](superpowers/specs/2026-12-25-dry-opening-design.md)). Underneath is 5.1: a walk-forward engine for any ticker, with a Mac app that opens on search and shows a ticker's price since its first day, five strategies over it, and one small chart for each. Designs: [engine](superpowers/specs/2026-12-23-walk-forward-design.md), [window](superpowers/specs/2026-12-23-search-and-price-design.md).
+**Argus 5.2 is on `main`, pushed to GitHub, and installed in `~/Applications`.** It opens on a dry joke and one large search bar, and jokes while it tests ([design](superpowers/specs/2026-12-25-dry-opening-design.md)). Underneath is 5.1: a walk-forward engine for any ticker, with a Mac app that opens on search and shows a ticker's price since its first day, five strategies over it, and one small chart for each. Designs: [engine](superpowers/specs/2026-12-23-walk-forward-design.md), [window](superpowers/specs/2026-12-23-search-and-price-design.md).
 
 **Works:** everything in both designs. Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
 ## Open
 
 1. **Kyle:** the three window checks in [PROOF.md](../PROOF.md).
-2. **Kyle:** push `main` to GitHub? It carries everything since 5.0, and the brainstorm history too.
-3. Left alone, for Kyle to keep or delete: the old version's `prices/`, `results/` and `engine.log` in `~/Library/Application Support/Argus`, the throwaway pages in `spike/` in `~/developer/project/argus-brainstorm`, and the branches `feat/dry-opening`, `rewrite/walk-forward` and `brainstorm/next`, which `main` now contains.
+2. Left alone, for Kyle to keep or delete: the old version's `prices/`, `results/` and `engine.log` in `~/Library/Application Support/Argus`, the throwaway pages in `spike/` in `~/developer/project/argus-brainstorm`, and the branches `feat/dry-opening`, `rewrite/walk-forward` and `brainstorm/next`, which `main` now contains.
 
 ## Timeline
 
@@ -54,3 +53,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-25 | Kyle, after using 5.1: make it look like a chatbot, with snarky lines and a large search bar. He agreed a working mockup and set the purpose: Argus should be fun to open, with dry jokes about finance in many permutations |
 | 2026-12-25 | 5.2 built on `feat/dry-opening`: 91 greetings and 45 waiting lines. The result page and engine are unchanged. Waiting on Kyle to try it |
 | 2026-12-25 | Kyle tried 5.2. On his word: merged into `main` and installed. Not pushed |
+| 2026-12-25 | On Kyle's word: `main` pushed, with everything from 5.0 to 5.2 |
