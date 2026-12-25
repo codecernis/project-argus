@@ -128,3 +128,34 @@ func home(_ files: [String: String]) throws -> Home {
     try? quiet.fileHandleForWriting.close()
     await idle.value
 }
+
+@Test func everyJokeIsFilledInAndFits() {
+    for (jokes, longest, least) in [(Jokes.greetings, 80, 60), (Jokes.waits, 45, 40)] {
+        #expect(jokes.count >= least && Set(jokes.map(\.text)).count == jokes.count)
+        for j in jokes { #expect(!j.text.contains { "{}".contains($0) } && j.text.count <= longest && j.text.first?.isLowercase == false, "\(j.text)") }
+    }
+}
+
+@Test func noJokeComesTwiceUntilAllHaveBeenTold() {
+    let all = Jokes.greetings
+    var deck = Deck(all), told: [String] = []
+    for i in 0..<all.count {
+        if i == 20 { deck = Deck(all, seen: deck.seen) }     // the app was closed and opened
+        told.append(deck.next())
+    }
+    #expect(Set(told).count == all.count)
+    let kind = Dictionary(uniqueKeysWithValues: all.map { ($0.text, $0.template) })
+    #expect(zip(told.prefix(30), told.dropFirst()).allSatisfy { kind[$0] != kind[$1] })
+    #expect(deck.next() != told.last)
+    // Jokes since rewritten are forgotten.
+    #expect(!Deck(all, seen: ["gone"]).seen.contains("gone"))
+}
+
+@Test func theLastTestedComeFirst() throws {
+    let h = try home(["tickers/A/result.json": "{}", "tickers/B/result.json": "{}"])
+    for (t, age) in [("A", 50.0), ("B", 100)] {
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: h.url.appendingPathComponent("tickers/\(t)/result.json").path)
+    }
+    let all = ["B", "GONE", "A"].map { Listed(ticker: $0, name: $0, beats: 0) }
+    #expect(h.recent(all).map(\.ticker) == ["A", "B", "GONE"])
+}

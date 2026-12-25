@@ -18,8 +18,18 @@ final class Model: ObservableObject {
     /// The row Return opens.
     @Published var marked = 0
 
+    /// Every tested ticker is listed, not only the last few.
+    @Published var all = false
+
+    // Jokes
+    @Published private(set) var greeting = "Let's noodle. Responsibly."
+    @Published private(set) var quip = "Noodling, with leverage"
+    private var greetings = Deck(Jokes.greetings), quips = Deck(Jokes.waits)
+
     // Result
     @Published private(set) var index: Index?
+    /// The last few tested, newest first.
+    @Published private(set) var recent: [Listed] = []
     @Published private(set) var result: TickerResult?
     /// Nil shows every strategy.
     @Published var selected: String?
@@ -43,8 +53,28 @@ final class Model: ObservableObject {
     /// Starts the search engine. Screenshots never call this.
     func goLive() {
         live = true
+        let told = UserDefaults.standard
+        greetings = Deck(Jokes.greetings, seen: told.stringArray(forKey: "greetings") ?? [])
+        quips = Deck(Jokes.waits, seen: told.stringArray(forKey: "quips") ?? [])
+        greet()
         ask(after: .zero)
     }
+
+    /// Pictures always show the same joke, and don't use any up.
+    private func greet() {
+        guard live else { return }
+        greeting = greetings.next()
+        UserDefaults.standard.set(greetings.seen, forKey: "greetings")
+    }
+
+    func joke() {
+        guard live else { return }
+        quip = quips.next()
+        UserDefaults.standard.set(quips.seen, forKey: "quips")
+    }
+
+    /// Nothing typed or chosen: the joke, the bar and the last few tickers.
+    var atRest: Bool { words.isEmpty && !all && plain }
 
     var tested: [Listed] { index?.tickers ?? [] }
     /// Only what the menus are set to is listed, and tested tickers don't say what they are, so any choice hides them.
@@ -61,6 +91,7 @@ final class Model: ObservableObject {
 
     func choose(exchange: String? = nil, kind: String? = nil) {
         (self.exchange, self.kind) = settled(exchange: exchange ?? self.exchange, kind: kind ?? self.kind, menus: menus, changed: exchange == nil ? .kind : .exchange)
+        all = false
         ask(after: .zero)
     }
 
@@ -113,7 +144,10 @@ final class Model: ObservableObject {
 
     func pick(_ id: String) { selected = selected == id ? nil : id }
 
-    func back() { (page, trouble) = (.search, nil) }
+    func back() {
+        (page, trouble) = (.search, nil)
+        greet()
+    }
 
     func test(_ wanted: Found) {
         guard !busy else { return }
@@ -130,6 +164,9 @@ final class Model: ObservableObject {
         }
     }
 
+    /// For pictures.
+    func show(testing: Found) { (self.testing, page) = (testing, .testing) }
+
     func remove(_ ticker: String) {
         Task {      // on its own, so a test can start meanwhile
             var last = ""
@@ -143,7 +180,10 @@ final class Model: ObservableObject {
 
     /// What can't be read leaves the list as it was.
     private func reload() {
-        do { index = try home.index() } catch { trouble = "The list of tested tickers couldn't be read." }
+        do {
+            index = try home.index()
+            recent = Array(home.recent(tested).prefix(4))
+        } catch { trouble = "The list of tested tickers couldn't be read." }
     }
 
     private func explain(_ error: any Error) -> String {

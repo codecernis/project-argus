@@ -17,11 +17,13 @@ func takeShots(_ window: NSWindow, into folder: String) {
     }
     add("search") { $0.found = some }
     add("search-first", 900, 640, home: Home(URL(fileURLWithPath: "/nonexistent"))) { $0.found = some }
+    add("search-small", 900, 640)
+    add("search-all", 900, 640) { $0.all = true }
     add("search-typed", 900, 640) { $0.words = "gold"; $0.found = some; $0.marked = 1 }
     add("search-nothing", 900, 640) { $0.words = "zzzz" }
     add("search-error", 900, 640) { $0.words = "NVDAA"; $0.found = some; $0.trouble = "Yahoo has no daily prices for NVDAA. Check the spelling, or it may have stopped trading." }
     add("search-offline", 900, 640) { $0.words = "gold"; $0.searchTrouble = "Couldn't reach Yahoo. Check the network." }
-    add("testing", 900, 640) { $0.page = .testing; $0.line = "Testing Breakout (1 of 5)" }
+    add("testing", 900, 640) { $0.show(testing: Found(ticker: "GLD", name: "Gold, as a fund")); $0.line = "Testing Breakout (1 of 5)" }
     for t in tickers {
         let open = { (m: Model) in m.open(Found(ticker: t, name: t)) }
         add("\(t)-all", 1280, 860, open)

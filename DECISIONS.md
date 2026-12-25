@@ -42,3 +42,14 @@ Calls made while building Argus 5, and why. Kyle's own decisions are in [STATUS.
 | Funds come before futures under commodities | Futures jump between contracts, so their results are shakier |
 | Search is one engine process that stays open | Starting Python for every search would add most of a second |
 | Results saved by 5.0 are tested again when opened | They don't hold the full price history. The saved prices are reused |
+
+## 5.2: a dry opening
+
+| Call | Why |
+|---|---|
+| It looks like a chatbot but doesn't act like one | There's no AI behind it, so the box says "Name a ticker" |
+| No jokes on results, warnings or errors | Beside a verdict, a joke could pass for advice |
+| Jokes are templates with slots, and code writes out every combination | Kyle asked for permutations. This way each one can still be read and checked |
+| Jokes already told are remembered between launches | Otherwise a few would keep coming back |
+| "Last tested" goes by when the result file was saved | The engine's list is alphabetical, and this needs no change to it |
+| The count of lucky results is under "See all" | It's a caution about many tests, so it sits with the list of them |
