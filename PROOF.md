@@ -1,5 +1,33 @@
 # Proof
 
+## 5.6: the Strategies page matches
+
+Evidence for the [design](docs/superpowers/specs/2026-12-26-strategies-page-design.md), gathered on 26 December 2026.
+
+| Done means | Evidence |
+|---|---|
+| The chart's frame is identical on both tabs | Measured in pixels on Apple's pictures at 1280 by 860, 900 by 640, 566 and 418 wide: same edges on both tabs, also with one strategy chosen. The scale's numbers can differ, because the strategies' lines need room |
+| Every keyword has a meaning and a link, every strategy two sources, and the text stays short | `GuideTests.swift`. The busiest card on 13 tickers comes to 60 words, counted by a script and then trimmed. No test counts a finished card |
+| Every link is the right page | All 14 opened in the built-in browser. One, the Sullivan PDF, drew blank there, but its text was read from the same address |
+| Pictures of a share, a fund and a coin at all three sizes | Apple, SPY and Bitcoin, with nothing chosen, one chosen and the list open. Bitcoin was tested afresh into a copy of the data |
+| The window works | Driven on a copy of the data, on NVDA at 851 wide: the button, choosing, clicking outside, two keywords, and Escape closing the list, the full chart, the strategy and the page in that order. In a short window the list scrolls to its last row. Test again kept the chosen strategy. After the review: choosing the chosen one again in the list, choosing one whose line was hidden, and the list's own Close button |
+| Checked by someone else | An Opus agent that hadn't built it reviewed the whole branch and found ten faults. All ten were confirmed in the code and fixed. It didn't look at the fixes |
+| Earlier tests pass and the engine is untouched | `scripts/test`: 11 Python files and the Swift tests. No Python file differs from `main` |
+
+What this doesn't show:
+
+- **A source link clicked in the app.** Its address was opened in a browser, but the click itself is left to Kyle.
+- **Stopping a retest that was started with the list open, and Tab with the list open.** Both were fixed in the code only.
+- **How the slide feels.** It was seen in still pictures, some of them caught halfway.
+- **VoiceOver and Reduce Motion were never switched on.**
+- **Whether the explanations are right for you.** The sources were read, but no beginner was asked.
+
+Only Kyle can tick these:
+
+- [ ] Choose a strategy, then click a source. Does your browser open the paper?
+- [ ] Does the list slide in smoothly?
+- [ ] Can you say what Breakout does, and when it struggles, after reading its cards once?
+
 ## 5.5: a roomier ticker page
 
 Evidence for the [design](docs/superpowers/specs/2026-12-25-roomier-design.md), gathered on 25 December 2026 on seven freshly tested tickers: AAPL, RIVN, 1155.KL, SPY, BTC-USD, EURUSD=X and GC=F.

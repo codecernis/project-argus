@@ -6,13 +6,13 @@ Read this first.
 
 **Argus 5.5 is on `main`, on GitHub and in `~/Applications`**, installed from `~/developer/project/argus`.
 
-5.5 replaces the sidebar with one scrolling page: a short chart on top, the questions in two columns below it, and roomier spacing on every screen. **Full chart** brings the big one back. The engine is unchanged. [Design](superpowers/specs/2026-12-25-roomier-design.md).
+**Argus 5.6 is built on `feat/strategies-page`**, in `~/developer/project/argus-brainstorm`. It isn't merged, pushed or installed. The Strategies page now matches the stock page: the same chart, the ranking behind a button on the left that slides over the page, and cards that explain the chosen strategy, with links to where it comes from and what the words mean. The engine is unchanged. [Design](superpowers/specs/2026-12-26-strategies-page-design.md).
 
 Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
 ## Next
 
-1. **5.6, the Strategies page, planned but not built:** the stock page's layout, the list behind a button, and explanations with sources. [Design](superpowers/specs/2026-12-26-strategies-page-design.md), [plan](superpowers/plans/2026-12-26-strategies-page.md), on the branch `feat/strategies-page`. Waiting for Kyle to read the plan.
+1. **5.6:** Kyle to try it, then say whether to merge, push and install.
 2. **5.7, designed but not planned** (was 5.6): four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends, and two more strategies. Its [design](superpowers/specs/2026-12-25-sidebar-design.md) assumed the sidebar, so rework where things go first.
 
 ## Open
@@ -76,3 +76,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | Kyle tried 5.5 and loves it. The price label no longer covers the lines. Merged into `main`, pushed and installed, as he asked |
 | 2026-12-26 | Opening the installed 5.5 showed it breaks in a narrow window. Fixed, then merged, pushed and installed, as he asked |
 | 2026-12-26 | Kyle asked for the Strategies page to match the stock page, with the list hidden behind a button and explanations with links to sources. He agreed the design ("So one cohesive page? I like it"). Sources found and read, plan written on `feat/strategies-page`. Nothing built |
+| 2026-12-26 | On Kyle's word ("Build it here with your team of agents"), 5.6 built by two Sonnet agents and the main session, reviewed by an Opus agent, and driven in the window. Ten review faults and a narrow-window one fixed. Not merged, pushed or installed |
