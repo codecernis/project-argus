@@ -51,6 +51,11 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?) {
         add("\(t)-small-strategies", 900, 640) { open($0); $0.tab = .strategies }
         // The narrowest: every button is over the chart, and the window can be this small when restored.
         add("\(t)-small-one", 851, 1067) { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
+        // Tiled, the window can be far narrower than its smallest size.
+        add("\(t)-tiled", 566, 1700, open)
+        add("\(t)-tiled-one", 566, 1700) { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
+        add("\(t)-tiled-label", 566, 1067) { open($0); ($0.tab, $0.pointed) = (.strategies, 0.5) }
+        add("\(t)-tiled-full", 566, 1067) { open($0); $0.tab = .strategies; $0.full = true }
         // Every question and explanation, on one tall page.
         add("\(t)-open", 1280, 3000) { m in
             open(m)

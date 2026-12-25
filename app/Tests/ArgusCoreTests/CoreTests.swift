@@ -223,6 +223,12 @@ func home(_ files: [String: String]) throws -> Home {
     }
 }
 
+/// macOS can make the window narrower than its smallest size, such as when it's tiled.
+@Test func aNarrowWindowGetsOneColumn() {
+    for w in [500.0, 566, 800] { #expect(!twoColumns(w - Space.edge * 2) && columnWidth(w - Space.edge * 2) == w - Space.edge * 2) }
+    for w in [851.0, 900, 1280] { #expect(twoColumns(w - Space.edge * 2) && columnWidth(w - Space.edge * 2) >= 360) }
+}
+
 @Test func howOld() {
     #expect(age(through: "2026-12-24", today: "2026-12-30") == ("As of 24 Dec 2026", false))
     #expect(age(through: "2026-12-24", today: "2026-12-31") == ("These figures are from 24 Dec 2026. Test again for newer ones.", true))
