@@ -12,6 +12,8 @@ enum Motion {
     static var settle: Animation { reduced ? fade : .spring(duration: 0.3, bounce: 0.15) }
     /// Things following your hand.
     static var snap: Animation { reduced ? fade : .spring(duration: 0.22, bounce: 0) }
+    /// Things that push others along. With Reduce Motion on, they're just there.
+    static var open: Animation? { reduced ? nil : settle }
     static let fade = Animation.easeOut(duration: 0.15)
 
     /// Fades in from a little way off, and is gone the moment it's not wanted.
@@ -67,15 +69,17 @@ struct Choices<Value: Equatable>: View {
                     }
                     .foregroundStyle(on ? Theme.text : Theme.subtext)
                     .padding(.horizontal, 10).frame(height: 24)
-                    .background { if on { Capsule().fill(Theme.surface).matchedGeometryEffect(id: "pick", in: slide) } }
+                    .matchedGeometryEffect(id: name, in: slide)
                     .contentShape(.rect)
                 }.buttonStyle(.plain).accessibilityLabel(label(name)).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        // One pill behind every name, so it never covers one on its way past.
+        .background { if let name = all.first(where: { $0.0 == now })?.1 { Capsule().fill(Theme.surface).matchedGeometryEffect(id: name, in: slide, isSource: false) } }
         .padding(2).background(Theme.base, in: .capsule)
         // Not a Capsule: its outline is drawn with a tick at each side.
         .overlay(RoundedRectangle(cornerRadius: 13.9, style: .circular).strokeBorder(Theme.surface))
-        .animation(Motion.snap, value: now)
+        .animation(Motion.reduced ? nil : Motion.snap, value: now)
     }
 }
 

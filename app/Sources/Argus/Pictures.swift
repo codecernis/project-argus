@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Draws a figure. One light colour for the thing itself, grey for what it's compared with, blue only for "here".
 /// No red or green, which would read as sell or buy.
+/// A loss is hollow, so a long one can't pass for a large gain.
 struct Picture: View {
     let figure: Figure
 
@@ -54,7 +55,7 @@ struct Picture: View {
                 GridRow {
                     small(x.label, x.main ? Theme.text : Theme.subtext)
                     GeometryReader { g in
-                        RoundedRectangle(cornerRadius: 3).fill(x.main ? Theme.text : Theme.grey).frame(width: max(x.size == 0 ? 0 : 2, g.size.width * min(1, abs(x.size ?? 0))))
+                        RoundedRectangle(cornerRadius: 3).fill(x.label == "Lost" ? .clear : x.main ? Theme.text : Theme.grey).strokeBorder(x.label == "Lost" ? Theme.text : .clear, lineWidth: 1.5).frame(width: max(x.size == 0 ? 0 : 2, g.size.width * min(1, abs(x.size ?? 0))))
                     }.frame(height: 8)
                     small(x.text, x.main ? Theme.text : Theme.subtext).gridColumnAlignment(.trailing)
                 }
@@ -84,8 +85,9 @@ struct Picture: View {
 
     private func column(_ x: Figure.Mark, _ height: Double, top: Bool) -> some View {
         let r = min(3, height / 2)
+        let color = x.main ? Theme.text : Theme.grey
         return UnevenRoundedRectangle(topLeadingRadius: top ? r : 0, bottomLeadingRadius: top ? 0 : r, bottomTrailingRadius: top ? 0 : r, topTrailingRadius: top ? r : 0)
-            .fill(x.main ? Theme.text : Theme.grey).frame(maxWidth: 34).frame(height: height > 0 ? max(1, height) : 0)
+            .fill(top ? color : .clear).strokeBorder(top ? .clear : color, lineWidth: 1.5).frame(maxWidth: 34).frame(height: height > 0 ? max(1, height) : 0)
     }
 
     private func parts(_ all: [Double]) -> some View {
@@ -140,7 +142,7 @@ private struct Dip: View {
             // The lowest is named under its dot, as near as the words at each end allow.
             GeometryReader { g in
                 Text(high)
-                Text(bottom).foregroundStyle(Theme.text).fixedSize().position(x: min(g.size.width - 110, max(80, 4 + (g.size.width - 8) * CGFloat(low) / CGFloat(max(1, values.count - 1)))), y: 7)
+                Text(bottom).foregroundStyle(Theme.text).fixedSize().position(x: min(g.size.width - 110, max(96, 4 + (g.size.width - 8) * CGFloat(low) / CGFloat(max(1, values.count - 1)))), y: 7)
                 Text(back ? "Back level" : "Not back yet").frame(maxWidth: .infinity, alignment: .trailing)
             }.frame(height: 14).font(.system(size: 11)).monospacedDigit().foregroundStyle(Theme.subtext).lineLimit(1)
         }
@@ -153,10 +155,10 @@ struct Spark: View {
 
     var body: some View {
         Canvas { g, size in
-            guard values.count > 1, let low = values.min(), let high = values.max() else { return }
-            let y = { (v: Double) in high > low ? 2 + (size.height - 4) * CGFloat((high - v) / (high - low)) : size.height / 2 }
+            let at = heights(values)
+            guard at.count > 1 else { return }
             var line = Path()
-            line.addLines(values.enumerated().map { CGPoint(x: size.width * CGFloat($0) / CGFloat(values.count - 1), y: y($1)) })
+            line.addLines(at.enumerated().map { CGPoint(x: size.width * CGFloat($0) / CGFloat(at.count - 1), y: 2 + (size.height - 4) * CGFloat(1 - $1)) })
             var under = line
             under.addLine(to: .init(x: size.width, y: size.height))
             under.addLine(to: .init(x: 0, y: size.height))

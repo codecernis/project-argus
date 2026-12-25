@@ -39,6 +39,8 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?) {
         add("\(t)-small", 900, 640, open)
         add("\(t)-small-wide", 900, 640) { open($0); $0.wide = true }
         add("\(t)-small-strategies", 900, 640) { open($0); $0.tab = .strategies }
+        // The narrowest: both buttons are over the chart, and the window can be this small when restored.
+        add("\(t)-small-one", 851, 1067) { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
         // Every question and explanation, on one tall page.
         add("\(t)-open", 1280, 3000) { m in
             open(m)

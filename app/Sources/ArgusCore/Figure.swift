@@ -25,6 +25,19 @@ public enum Figure: Sendable, Equatable {
     case dip([Double], low: Int, back: Bool, high: String, bottom: String)
     /// Days from today, on a line six months long.
     case ahead(days: Int, estimate: Bool)
+
+    /// What a row of years says that its sentence doesn't, for reading aloud.
+    public var spoken: String {
+        guard case .columns(let all) = self else { return "" }
+        return all.map { "\($0.label): \($0.text)" }.joined(separator: ", ") + "."
+    }
+}
+
+/// How high each value sits in a tile, from 0 to 1. The scale is never narrower than two fifths of the highest, so a quiet year looks quiet.
+public func heights(_ values: [Double]) -> [Double] {
+    guard let low = values.min(), let high = values.max(), low.isFinite, high.isFinite else { return [] }
+    let width = max(high - low, abs(high) * 0.4), start = (low + high - width) / 2
+    return values.map { width > 0 ? ($0 - start) / width : 0.5 }
 }
 
 private func finite(_ v: Double?) -> Double? { v.flatMap { $0.isFinite ? $0 : nil } }
@@ -63,6 +76,8 @@ func dip(_ x: Ride, _ price: Price, high: String, bottom: String) -> Figure? {
 /// Just enough of a saved result to draw its tile. Older formats will do.
 public struct Glance: Decodable, Sendable, Equatable {
     public let kind, currency: String
+    /// The last day it has.
+    public let through: String
     public let close: [Double]
     /// Over the last year, or as long as there is.
     public let change: Double
@@ -76,6 +91,7 @@ public struct Glance: Decodable, Sendable, Equatable {
         guard price.dates.count == price.close.count, price.close.count > 1, let last = price.dates.last, let year = Int(last.prefix(4)) else {
             throw DecodingError.dataCorruptedError(forKey: .price, in: all, debugDescription: "No prices")
         }
+        through = last
         let part = Array(price.close[min(index(of: "\(year - 1)\(last.dropFirst(4))", in: price.dates), price.close.count - 2)...])
         close = thinned(part, to: 160).map { part[$0] }
         change = part[0] > 0 ? part.last! / part[0] - 1 : 0

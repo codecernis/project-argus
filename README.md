@@ -24,7 +24,7 @@ This is the fifth Argus. The first was a Bitcoin bot with a Random Forest and bi
 
 1. **Search** by name or ticker, once Argus has finished being dry about 1929. The menus in the bar pick an exchange and a type: shares, funds, commodities, crypto, currencies or indexes. The last few you tested are underneath.
 2. **Click one.** The first time takes a few seconds. After that it opens at once.
-3. **Read the sidebar.** *The stock* answers plain questions: what is it, is the business healthy, is it expensive, how rough is the ride, does it pay you, what's coming, and what's it doing lately. Say how long you might hold it, and the questions that matter most move to the top. Every number has a "How to read this".
+3. **Read the sidebar.** *The stock* answers plain questions: what is it, is the business healthy, is it expensive, how rough is the ride, does it pay you, what's coming, and what's it doing lately. Say how long you might hold it, and the questions that matter most move to the top. Press the **?** beside a number for what it means.
 4. **Then the *Strategies* tab:** all five over the price, ranked against just holding. Choose one to see it alone, and what it does.
 5. **Pick a date range** above the chart: this year, 1 year, 5 years or everything. The worst drop and the swing follow it.
 

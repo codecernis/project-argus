@@ -35,7 +35,7 @@ Aina opens Argus and sees Apple's tile with its line. She clicks it. The page sl
 | Apple's own Charts and stock controls | Less code, but stock controls are what looks out of place beside Asteria |
 
 ## Done means
-1. The word count above, counted by a test.
+1. The word count above, counted by a test. (Met at the opening holding time. The longer ones miss it: see [PROOF.md](../../../PROOF.md).)
 2. Every picture tested at its extremes: losses, over 100%, one year only, never recovered, missing figures.
 3. Every screen looked at, at 900 by 640 and 1280 by 860, on a share, a bank or foreign share, a loss-maker, a commodity and an index.
 4. All of 5.3's tests still pass, and the engine is untouched.

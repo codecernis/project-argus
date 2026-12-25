@@ -63,6 +63,17 @@ private func count(_ text: String) -> Int { text.split(separator: " ").count { $
     #expect(kept.map(\.label) == ["Lost", "Sold"] && metric(r, "Profit margin")?.note == "It lost money")
 }
 
+/// The numbers in a picture have to reach someone who can't see it.
+@Test func picturesAreReadAloud() throws {
+    #expect(metric(try stock(), "Its own past")?.figure?.spoken == "2023: 28, 2024: 38, 2025: 34, 2026: 37, Now: 38.")
+}
+
+@Test func aQuietYearLooksQuiet() {
+    let quiet = heights([100, 90]), wild = heights([100, 40])
+    #expect(abs(quiet[0] - quiet[1] - 0.25) < 1e-9 && abs(quiet[0] + quiet[1] - 1) < 1e-9 && wild == [1, 0])
+    #expect(heights([0, 0]) == [0.5, 0.5] && heights([]).isEmpty)
+}
+
 /// Half a percent apart must not look like the whole width.
 @Test func aSmallGapLooksSmall() {
     let near = places([("a", 100, ""), ("b", 100.5, "")], narrowest: 10).map { $0.size! }
@@ -82,6 +93,8 @@ private func count(_ text: String) -> Int { text.split(separator: " ").count { $
     #expect(metric(try stock { $0.ranges[3].ride.jump = "1994-07-01" }, "Worst ever")!.note!.contains("mistake at Yahoo"))
     #expect(metric(try stock { $0.ranges[2].ride.jump = "1994-07-01" }, "Worst drop")!.note!.contains("mistake at Yahoo"))
     #expect(metric(try stock(), "Next results")!.note!.contains("not confirmed"))
+    #expect(metric(try stock(), "Next results")!.note!.contains("Prices often jump"))
+    #expect(metric(try stock { $0.ranges[2].ride.drop = -0.1 }, "Worst ever")!.note!.contains("It can happen again."))
     #expect(metric(try loss(), "Cash")!.note == "It's losing money. It owes $94.0 billion.")
     #expect(metric(try stock { $0.company!.spare = -2e10 }, "Cash")!.note!.hasPrefix("It makes a profit."))
     #expect(metric(try stock(), "Debt")!.note!.hasPrefix("If all"))
@@ -103,5 +116,6 @@ private func count(_ text: String) -> Int { text.split(separator: " ").count { $
 @Test func aTileReadsAnyFormat() throws {
     let h = try home(["tickers/SPY/result.json": sample(format: 2), "tickers/BAD/result.json": "{"])
     #expect(h.glance("SPY")?.close == [6, 7] || h.glance("SPY")?.close.last == 7)
+    #expect(h.glance("SPY")?.through.count == 10)
     #expect(h.glance("BAD") == nil && h.glance("NONE") == nil && h.glance("../x") == nil)
 }
