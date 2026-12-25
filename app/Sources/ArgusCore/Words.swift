@@ -13,7 +13,9 @@ public func score(_ v: Double) -> String { String(format: "%.2f", v) }
 public func luckText(_ luck: Double?) -> String {
     guard let luck else { return "It traded too little to tell skill from luck." }
     let beat = min(99, Int(luck * 100 + 1e-9))
-    return "It did better than \(beat)% of random buy and sell dates. That isn't a \(beat)% chance it works."
+    // Said aloud: an eight, an eleven, an eighteen, an eighty-one.
+    let a = beat == 8 || beat == 11 || beat == 18 || (80...89).contains(beat) ? "an" : "a"
+    return "It did better than \(beat)% of random buy and sell dates. That isn't \(a) \(beat)% chance it works."
 }
 
 /// "+96% over the last 5 years, dividends included", if it's a kind that can pay any. Over the whole history it's how many times over.
