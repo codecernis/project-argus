@@ -27,8 +27,17 @@ public enum Space {
     public static let widest = 1240.0
 }
 
-/// The chart's panel, a third of the window at most. Beside the strategies it's half as wide, so it can be taller.
-public func chartHeight(window: Double, beside: Bool) -> Double { min(360, (window * (beside ? 0.42 : 0.33)).rounded(.down)) }
+/// The chart's panel, a third of the window at most.
+public func chartHeight(window: Double) -> Double { min(360, (window * 0.33).rounded(.down)) }
+/// Only until the strategies tab moves to the line above.
+public func chartHeight(window: Double, beside: Bool) -> Double { chartHeight(window: window) }
+
+/// The strategy list's panel: 400 points, or the window less its margins.
+public func listWidth(window: Double) -> Double { min(400, window - Space.edge * 2) }
+
+/// What Escape can close, the top layer first.
+public enum Layer: Sendable { case list, chart, strategy, page }
+public func closes(listing: Bool, full: Bool, chosen: Bool) -> Layer { listing ? .list : full ? .chart : chosen ? .strategy : .page }
 
 /// Whether there's room for two columns. A strategy's name and its two bars need about 360 points.
 public func twoColumns(_ content: Double) -> Bool { content >= 760 }
