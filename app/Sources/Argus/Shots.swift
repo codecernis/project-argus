@@ -5,6 +5,7 @@ import SwiftUI
 /// `Argus --shots FOLDER [TICKER,TICKER] [NAME,NAME]`: draws set-up states to PNG files and quits. With names, only the ones that end in them. It runs no engine,
 /// and draws the window's own view, so it needs no screen recording permission.
 func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [String] = []) {
+    Motion.still = true
     let home = Home.standard, wanted = only?.split(separator: ",").map(String.init)
     let tickers = ((try? home.index())?.tickers.map(\.ticker) ?? []).filter { wanted?.contains($0) ?? true }
     let some = [Found(ticker: "GLD", name: "Gold, as a fund", kind: "Commodities"), Found(ticker: "GC=F", name: "Gold futures", kind: "Commodities"),

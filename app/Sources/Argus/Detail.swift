@@ -22,7 +22,7 @@ struct Detail: View {
                 HStack(alignment: .top, spacing: Space.cards) {
                     page.disabled(m.panel && !beside).accessibilityHidden(m.panel && !beside)
                         .transaction(value: m.panel) { if !glides { $0.animation = nil } }
-                    if beside { scrolling { Panel(m: m, r: r) }.frame(width: panelWidth(inside)).transition(slide) }
+                    if beside { turning { scrolling { Panel(m: m, r: r) } }.frame(width: panelWidth(inside)).transition(slide) }
                 }.frame(maxWidth: .infinity)
                 if m.panel, !beside { over }
             }
@@ -31,13 +31,18 @@ struct Detail: View {
 
     /// The page glides over if it keeps its columns. If two become one, its cards would fly across each other, so it's there at once.
     private var glides: Bool { twoColumns(pageWidth(inside, panel: true)) == twoColumns(pageWidth(inside, panel: false)) }
+    /// The list and the strategy chosen from it push each other out of the way. Each starts at its top.
+    private func turning(_ content: () -> some View) -> some View {
+        ZStack { content().id(m.selected ?? "").transition(Motion.push(from: m.selected == nil ? -70 : 70)) }.animation(Motion.glide, value: m.selected)
+    }
+
     private var slide: AnyTransition { Motion.reduced ? .opacity : .offset(x: 60).combined(with: .opacity) }
 
     /// Where there's no room beside the page, the panel goes over it. Clicking beside it closes it.
     @ViewBuilder private var over: some View {
         Theme.base.opacity(0.6).contentShape(.rect).onTapGesture { m.showStrategies() }
             .padding(.horizontal, -Space.edge).padding(.bottom, -Space.cards).accessibilityHidden(true).transition(.opacity)
-        ScrollView { Panel(m: m, r: r).padding(Space.figures) }
+        turning { ScrollView { Panel(m: m, r: r).padding(Space.figures) } }
             .background(Theme.base).clipShape(.rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.surface)).shadow(color: .black.opacity(0.45), radius: 24, y: 8)
             .frame(width: panelWidth(inside)).padding(.top, fade).transition(slide)
     }
@@ -123,7 +128,7 @@ struct Detail: View {
                 VStack(alignment: .leading, spacing: 8) { controls(nil).labelStyle(.iconOnly); change.whole() }
             }
             ZStack {
-            LineChart(lines: [Line(name: r.ticker, color: Theme.text, values: price, width: 1.75, filled: shown.isEmpty)] + shown.map { Line(name: $0.name, color: color($0, in: r), values: worth($0)) },
+            LineChart(lines: [Line(name: r.ticker, color: Theme.text, values: price, width: 1.75, filled: shown.isEmpty)] + shown.map { Line(name: $0.name, color: color($0, in: r), values: worth($0), width: m.selected == nil ? 1.6 : 2.25, traced: m.selected ?? "all") },
                       dates: Array(r.price.dates[from...]), fit: [price] + (m.panel ? r.strategies.map(worth) : []), say: { priceText($0, r) }, pointed: m.pointed)
                 .accessibilityElement().accessibilityLabel("Price chart, \(changeText(range, since: r.price.dates[from], kind: r.kind)). Ends at \(priceText(close.last!, r)). "
                     + shown.map { "\($0.name) ends at \(priceText(worth($0).last ?? 0, r))." }.joined(separator: " "))

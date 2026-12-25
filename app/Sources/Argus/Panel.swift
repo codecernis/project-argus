@@ -1,6 +1,14 @@
 import ArgusCore
 import SwiftUI
 
+/// A symbol that hops once when it appears.
+private struct Bounce: ViewModifier {
+    @StateObject private var hop = Box(0)
+    func body(content: Content) -> some View {
+        content.symbolEffect(.bounce, value: hop.value).onAppear { if !Motion.reduced { hop.value = 1 } }
+    }
+}
+
 /// The strategies, beside the page: the best and worst this year, a search, and the list. Or the one that's chosen.
 struct Panel: Explains {
     @ObservedObject var m: Model
@@ -93,7 +101,10 @@ struct Panel: Explains {
     @ViewBuilder private func one(_ p: Placed) -> some View {
         Button { m.selected = nil } label: { Label("All strategies", systemImage: "chevron.left") }.buttonStyle(Pill())
         VStack(alignment: .leading, spacing: 4) {
-            Text(p.strategy.name).serif(20, .semibold).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 9) {
+                Image(systemName: symbol(strategy: p.id)).font(.system(size: 17, weight: .semibold)).foregroundStyle(color(p.strategy, in: r)).modifier(Bounce()).accessibilityHidden(true)
+                Text(p.strategy.name).serif(20, .semibold).accessibilityAddTraits(.isHeader)
+            }
             Text("\(percent(p.year.gain)) so far in \(r.year), against \(percent(r.heldYear.gain)) for just holding.").whole().textSelection(.enabled)
         }
         StrategyCards(m: m, r: r, s: p.strategy)

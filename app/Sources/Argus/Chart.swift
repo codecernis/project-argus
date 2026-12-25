@@ -6,6 +6,18 @@ struct Line {
     var width = 1.6, dash: [CGFloat] = []
     /// Shaded underneath, with a dot at its end.
     var filled = false
+    /// Draws itself across when it appears, and fades when it goes. Another word here makes it draw again.
+    var traced: String?
+    var key: String { "\(name)/\(traced ?? "")" }
+}
+
+private struct Trace: View {
+    let line: Line, path: Path
+    @StateObject private var far = Box(0.0)
+    var body: some View {
+        path.trim(from: 0, to: Motion.reduced ? 1 : far.value).stroke(line.color, style: .init(lineWidth: line.width, lineJoin: .round))
+            .onAppear { withAnimation(Motion.trace) { far.value = 1 } }
+    }
 }
 
 private final class Pointer: ObservableObject { let at = Box<Int?>(nil) }
@@ -35,6 +47,9 @@ struct LineChart: View {
             let size = space.size, plot = Plot(count: dates.count, fit: fit, left: bare ? 0 : left, width: size.width - (bare ? 0 : left + 8), height: size.height - (bare ? 0 : bottom) - 8)
             ZStack(alignment: .topLeading) {
                 Canvas { g, size in draw(g, size, plot) }
+                ZStack {
+                    ForEach(lines.filter { $0.traced != nil && $0.values.count > 1 }, id: \.key) { Trace(line: $0, path: path($0, plot)).transition(.asymmetric(insertion: .identity, removal: .opacity)) }
+                }.animation(.easeOut(duration: 0.25), value: lines.map(\.key)).allowsHitTesting(false)
                 if !bare { Reading(at: pointer.at) { i in if dates.indices.contains(i) { reading(i, plot, size) } } }
             }
             .contentShape(.rect)
@@ -77,10 +92,8 @@ struct LineChart: View {
                 end = plot.x(i)
             }
         }
-        for line in lines where line.values.count > 1 {
-            let offset = n - line.values.count
-            var p = Path()
-            p.addLines(thinned(line.values, to: Int(plot.width * 1.5)).map { .init(x: plot.x($0 + offset), y: plot.y(line.values[$0])) })
+        for line in lines where line.values.count > 1 && line.traced == nil {
+            let offset = n - line.values.count, p = path(line, plot)
             if line.filled {
                 var under = p
                 under.addLine(to: .init(x: plot.x(n - 1), y: 4 + plot.height))
@@ -92,6 +105,11 @@ struct LineChart: View {
             }
             g.stroke(p, with: .color(line.color), style: .init(lineWidth: line.width, lineJoin: .round, dash: line.dash))
         }
+    }
+
+    private func path(_ line: Line, _ plot: Plot) -> Path {
+        let offset = dates.count - line.values.count
+        return Path { $0.addLines(thinned(line.values, to: Int(plot.width * 1.5)).map { .init(x: plot.x($0 + offset), y: plot.y(line.values[$0])) }) }
     }
 
     /// Where the lines run within `reach` of the pointer, about every 2 points across.

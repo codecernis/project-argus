@@ -14,14 +14,14 @@ Evidence for the [design](docs/superpowers/specs/2026-12-26-strategies-panel-des
 
 What this doesn't show:
 
-- **How the slide feels.** It was seen in stills. In a narrow window the page moves at once, and only the panel slides.
+- **How the motion feels.** Choosing, going back and the lines drawing were caught partway in the real window, but only in stills. In a narrow window the page moves at once, and only the panel slides.
 - **The panel over the page, in a real window.** That happens under about 800 wide, and was only seen in pictures. Clicking beside it to close it wasn't tried.
 - **Anyone else's check.** The first layout was reviewed by a second agent. This one wasn't.
 - **A source link clicked in the app, VoiceOver and Reduce Motion.**
 
 Only Kyle can tick these:
 
-- [ ] Open Strategies. Does the page move over smoothly?
+- [ ] Open Strategies and choose one. Is the motion smooth, and no longer flat?
 - [ ] Type `>5`, then `5<`. Do you get what you meant?
 - [ ] Choose a strategy, then click a source. Does your browser open the paper?
 - [ ] Can you say what Breakout does, and when it struggles, after reading its cards once?

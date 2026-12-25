@@ -40,6 +40,7 @@ Kyle tried the first layout, below, and chose one page, a panel on the right, fo
 | The strategies are only on the chart while the panel is open, and only those the search finds | It replaces the Hide button and the names under the chart |
 | A chosen strategy's cards still cover its whole test | One year is too short to judge a rule |
 | A page that keeps its columns glides over. One that goes from two to one is there at once | Its cards flew across each other |
+| Choosing a strategy pushes the list aside, its cards arrive in turn, and its line draws itself across the chart | Kyle: it "feels flat". With Reduce Motion on, it's a short fade |
 | Which strategies were less bumpy is no longer counted at the top | The list is about profit now. Each strategy's own cards still say it |
 
 ## 5.6, first layout: the Strategies page matches
