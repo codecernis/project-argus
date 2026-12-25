@@ -13,17 +13,20 @@ struct Detail: View {
     private var picked: Strategy? { r.strategies.first { $0.id == m.selected } }
     /// Only on their own tab, whose list says which line is which.
     private var strategies: Bool { m.tab == .strategies && !m.hidden }
+    private let fade = 12.0
     private var content: Double { min(Space.widest, window.width - Space.edge * 2) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.figures) {
+        VStack(alignment: .leading, spacing: 8) {
             header
             if m.full {
-                VStack(alignment: .leading, spacing: 8) { chart; caption }
+                VStack(alignment: .leading, spacing: 8) { chart; caption }.padding(.top, fade)
             } else {
                 ScrollView {
-                    page.frame(width: content).frame(maxWidth: .infinity).padding(.top, 4).padding(.bottom, Space.edge)
+                    page.frame(width: content).frame(maxWidth: .infinity).padding(.top, fade).padding(.bottom, Space.edge)
                 }
+                // What scrolls away fades out under the header.
+                .mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: fade); Rectangle() } }
                 // Out to the window's edges, so the scroll bar isn't on top of a card.
                 .padding(.horizontal, -Space.edge).padding(.bottom, -Space.cards)
                 .id(m.tab)      // each tab starts at its top

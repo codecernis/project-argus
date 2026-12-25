@@ -1,5 +1,7 @@
 # Argus 5.3 and 5.4: a sidebar that explains the stock and the strategies
 
+> **Changed on 2026-12-25 by [5.5](2026-12-25-roomier-design.md):** the sidebar is gone. What this page calls 5.4 (cards, filter, sliders, tags) is now 5.6, and goes on the Strategies tab, whose list sits beside the chart. Rework its placement before planning it.
+
 Status: **waiting for Kyle's approval.** Nothing built. Evidence is in the [research](../../research/2026-12-25-sidebar/README.md). It changes the result page of the [5.1 window](2026-12-23-search-and-price-design.md). Search, waiting and how strategies are tested stay as they are.
 
 ## Why

@@ -1,5 +1,28 @@
 # Proof
 
+## 5.5: a roomier ticker page
+
+Evidence for the [design](docs/superpowers/specs/2026-12-25-roomier-design.md), gathered on 25 December 2026 on seven freshly tested tickers: AAPL, RIVN, 1155.KL, SPY, BTC-USD, EURUSD=X and GC=F.
+
+| Done means | Evidence |
+|---|---|
+| The chart is at most a third of the window | `theChartIsAThirdOfTheWindowAtMost`. On Apple at 1280 by 860 it went from about 55% to 31% |
+| Cards stand further apart than what's in them | `roomierOutsideThanIn`, `twoColumnsFit` |
+| Every kind of screen looked at | 162 pictures taken at 900 by 640, 1280 by 860 and 851 wide. Every kind of screen was looked at, and each of the seven tickers, but not all 162 |
+| The window works | Driven at 851 by 1067, on Rivian: opening by click, scrolling, Full chart on both tabs, choosing a strategy, and Escape stepping back through chart, strategy and page |
+| Earlier tests pass and the engine is untouched | `scripts/test`: 11 Python files and 55 Swift tests. No Python file differs from `main` |
+
+What this doesn't show:
+
+- **How it feels to scroll.** It was scrolled by a tool and seen in still pictures.
+- **VoiceOver and Reduce Motion were never switched on.** Whether VoiceOver reads the two columns left to right isn't known.
+- **No agent or person reviewed it afresh.**
+
+Only Kyle can tick these:
+
+- [ ] Open a share you know. Does it feel roomy, or now too loose?
+- [ ] Is the short chart enough, or do you keep pressing Full chart?
+
 ## 5.4: symbols, pictures and polish
 
 Evidence for the [design](docs/superpowers/specs/2026-12-25-redesign-design.md), gathered on 25 December 2026 on nine freshly tested tickers: AAPL, RIVN, 1155.KL, TSM, GLD, SPY, BTC-USD, ^GSPC and EURUSD=X.

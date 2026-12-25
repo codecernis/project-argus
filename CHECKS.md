@@ -2,6 +2,16 @@
 
 Every fault found becomes a check, so it can't come back. Rows from before the rewrite are kept where the part survived; the full old list is in git, on `main` before Argus 5.
 
+## Argus 5.5
+
+Found on 2026-12-25 by looking at pictures of every screen and by driving the window.
+
+| Fault | Check |
+|---|---|
+| Figures in a card stood further apart than the cards did, so the page looked tight | `roomierOutsideThanIn` |
+| At 851 wide, the buttons over the chart pushed it a point past its column | The picture set draws `small-one` at that size. Looked at |
+| The page was cut off sharply under the header when scrolled | It fades. Driven |
+
 ## Argus 5.4
 
 Found on 2026-12-25 by two agents, by looking at pictures of every screen, and by driving the window.

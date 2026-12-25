@@ -28,6 +28,19 @@ Calls made while building Argus 5, and why. Kyle's own decisions are in [STATUS.
 | No guard against two runs of the same ticker at once | The app runs one at a time. Files are swapped in whole, so the last one wins |
 | Built by three agents on separate files, then checked by two that hadn't seen the work | Kyle asked for several agents |
 
+## 5.5: a roomier ticker page
+
+| Call | Why |
+|---|---|
+| The ticker, price and tabs stay put while the page scrolls | You always know what you're reading about, and the other tab is one click away |
+| On Strategies the chart is taller, 0.42 of the window's height | It's half as wide there, so it's still under a third of the window |
+| The chart never grows past 360 points, and the page past 1240 | On a big screen the space goes to the answers, and lines stay readable |
+| Cards fill left, right, left, right, and each column packs upwards | It keeps the order that suits the holding time, and opening one card leaves no hole beside it |
+| Escape shrinks the chart, then closes the strategy, then goes back | One step at a time, the latest first |
+| Changing tab closes the full chart | You change tab to read it |
+| The date of the figures moved up beside the tabs, and joins the warnings once it's a week old | It applies to both tabs, and can't scroll out of sight |
+| This is 5.5, and the sliders, cards, filter and tags become 5.6 | They were designed around the sidebar this removes |
+
 ## 5.1: search, and the price in the middle
 
 | Call | Why |
