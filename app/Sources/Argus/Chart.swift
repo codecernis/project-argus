@@ -67,7 +67,7 @@ struct LineChart: View {
             }
             // Each year's or month's name where it starts, leaving room between them.
             var end = -CGFloat.infinity
-            for (i, text) in dateLabels(dates, most: max(1, Int(plot.width / 60))) where plot.x(i) - end > 52 && plot.x(i) > left + 14 && plot.x(i) < size.width - 18 {
+            for (i, text) in dateLabels(dates, most: max(1, Int(plot.width / 52))) where plot.x(i) - end > 52 && plot.x(i) > left + 14 && plot.x(i) < size.width - 18 {
                 g.draw(label(text), at: .init(x: plot.x(i), y: size.height - 7))
                 end = plot.x(i)
             }
@@ -82,7 +82,7 @@ struct LineChart: View {
 
     /// The date and values under the pointer.
     private func reading(_ i: Int, _ plot: Plot, _ size: CGSize) -> some View {
-        let x = plot.x(i), wide: CGFloat = 210
+        let x = plot.x(i), wide: CGFloat = 236
         return ZStack(alignment: .topLeading) {
             Rectangle().fill(Theme.subtext.opacity(0.6)).frame(width: 1, height: plot.height).offset(x: x, y: 4)
             VStack(alignment: .leading, spacing: 3) {

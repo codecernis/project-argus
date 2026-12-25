@@ -109,7 +109,9 @@ def latest(quarters: list[dict]) -> dict | None:
         return None
     end, sales = known[-1]
     before = [n for when, n in known if 350 <= (pd.Timestamp(end) - pd.Timestamp(when)).days <= 380 and n > 0]
-    return {"end": end, "sales": sales, "before": before[-1]} if before else None
+    ends = sorted(q["end"] for q in quarters)
+    gap = round((pd.Timestamp(end) - pd.Timestamp(ends[ends.index(end) - 1])).days / 30.4)
+    return {"end": end, "sales": sales, "before": before[-1], "months": gap if gap in (3, 6) else None} if before else None
 
 
 def tidy(raw: dict, prices: pd.DataFrame, now: datetime) -> dict:

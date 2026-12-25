@@ -227,7 +227,7 @@ func home(_ files: [String: String]) throws -> Home {
     var lost = r.hold.measures
     lost.annual = -0.08
     r.strategies[0].measures.annual = -0.01
-    #expect(against(r.strategies[0], Hold(balance: [], measures: lost)).hasPrefix("It lost less: −1% a year against −8%. "))
+    #expect(against(r.strategies[0], Hold(balance: [], measures: lost)) == "It lost less: −1% a year against −8%. When both lose, the ranking says little.")
 }
 
 @Test func yearsOnTheChartAreEven() {

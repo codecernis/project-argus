@@ -33,7 +33,8 @@ public func against(_ s: Strategy, _ hold: Hold) -> String {
     let mine = percent(s.measures.annual), theirs = percent(hold.measures.annual)
     let up = s.measures.annual > hold.measures.annual, lost = max(s.measures.annual, hold.measures.annual) < 0
     let money = mine == theirs ? "It made about the same: \(mine) a year." : "It \(lost ? "lost" : "made") \(up != lost ? "more" : "less"): \(mine) a year against \(theirs)."
-    return "\(money) \(s.verdict.word)."
+    // Return for the bumps means little when there was no return.
+    return "\(money) " + (lost ? "When both lose, the ranking says little." : "\(s.verdict.word).")
 }
 
 private func count(_ n: Int, of all: Int) -> String { n == 0 ? "None" : n == all && all > 1 ? "All \(all)" : "\(n) of \(all)" }
