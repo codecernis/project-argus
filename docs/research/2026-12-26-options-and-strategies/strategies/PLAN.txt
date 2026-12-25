@@ -1,0 +1,14 @@
+Fixed 2026-12-26, before any result was run. No tuning afterwards.
+Position 0..1, one ticker, daily data. Settings are what the engine's fit() picks between each quarter.
+
+1 Average of five        hold the average of the five existing rules at their middle settings
+                         (breakout 55/20, RSI 30, momentum 126, cross 20/100, steady 15%). No settings.
+2 Turn of month          hold the last N and first M trading days of a month. (1,3) (1,4) (4,3)
+3 Winter only            hold in winter months. (Nov-Apr) (Oct-Apr) (Nov-May)
+4 Weak close (IBS)       hold one day after a close near the day's low. IBS below .1 .2 .3
+5 Dip in an uptrend      RSI(2) below X while above the 200-day average; out above 5-day average. X = 5, 10
+6 Busy day (volume)      hold H days after volume in the top tenth of the last 50 days. H = 10, 20, 40
+7 Weekly reversal        hold if close is below the close N days ago. N = 5, 10, 21
+8 Trend with steady risk if above the price 252 days ago, hold target/volatility (max 1). 10% 15% 20%
+
+Comparison: the five existing, plus Monthly trend as written in docs/research.
