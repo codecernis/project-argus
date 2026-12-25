@@ -4,16 +4,16 @@ Read this first.
 
 ## Now
 
-**Argus 5.4 is on `main` and installed in `~/Applications`, running from `~/developer/project/argus`.** It's pushed to GitHub.
+**Argus 5.5 is built on `feat/roomier`, in `~/developer/project/argus-brainstorm`. It isn't merged, installed or pushed.** 5.4 is still what's on `main`, on GitHub and in `~/Applications`.
 
-5.4 is a new look, with Asteria as the reference: tiles for recent tickers, a symbol for each question and strategy, small pictures drawn from the figures, and about 60% fewer words on a freshly opened share. The full sentences are behind a **?**. The engine is unchanged. [Design](superpowers/specs/2026-12-25-redesign-design.md).
+5.5 replaces the sidebar with one scrolling page: a short chart on top, the questions in two columns below it, and roomier spacing on every screen. **Full chart** brings the big one back. The engine is unchanged. [Design](superpowers/specs/2026-12-25-roomier-design.md).
 
 Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
 ## Next
 
-1. **Kyle:** use 5.4, and show it to the traders who asked.
-2. **5.5, designed but not planned** (it was 5.4 in the [sidebar design](superpowers/specs/2026-12-25-sidebar-design.md)): four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends that open the sidebar, and two more strategies. Start it in a new session.
+1. **Kyle:** try 5.5, then say whether to merge and install it.
+2. **5.6, designed but not planned:** four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends, and two more strategies. Its [design](superpowers/specs/2026-12-25-sidebar-design.md) assumed the sidebar, so rework where things go first. Start it in a new session.
 
 ## Open
 
@@ -72,3 +72,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-25 | On Kyle's word: 5.4 merged into `main` and installed from there. Not pushed |
 | 2026-12-25 | Soybeans, priced in US cents, read "USX" and were cut short on their tile. Fixed on Kyle's word, merged and installed. Not pushed |
 | 2026-12-25 | On Kyle's word: `main` pushed, with 5.4 |
+| 2026-12-25 | Kyle asked for less tightness and a smaller chart, based on how other apps do it. Three live ticker pages compared, and he chose one scrolling page over keeping the sidebar. 5.5 built on `feat/roomier`. Not merged, installed or pushed |
