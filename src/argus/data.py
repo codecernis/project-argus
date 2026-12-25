@@ -73,12 +73,18 @@ def unknown(ticker: str) -> NoData:
     return NoData(f"Yahoo has no daily prices for {ticker}. Check the spelling, or it may have stopped trading.{dash}")
 
 
-def yahoo(ticker: str) -> tuple[pd.DataFrame, dict]:
+def quiet_yahoo():
+    """The yfinance package, set up not to print."""
     import yfinance
-    from yfinance.exceptions import YFTickerMissingError
     logging.getLogger("yfinance").setLevel(logging.CRITICAL)
     yfinance.set_tz_cache_location(str(home() / "cache"))
     yfinance.config.debug.hide_exceptions = False      # or no network looks like no such ticker
+    return yfinance
+
+
+def yahoo(ticker: str) -> tuple[pd.DataFrame, dict]:
+    yfinance = quiet_yahoo()
+    from yfinance.exceptions import YFTickerMissingError
     try:
         found = yfinance.Ticker(ticker)
         frame = found.history(period="max", interval="1d", auto_adjust=False, actions=True)
