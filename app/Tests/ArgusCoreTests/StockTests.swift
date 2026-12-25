@@ -1,0 +1,130 @@
+import Foundation
+import Testing
+
+@testable import ArgusCore
+
+let apple = """
+{"date":"2026-12-25","currency":"USD","reports_in":"USD","sector":"Technology","industry":"Consumer Electronics","category":null,"size":5.02e12,"pe":38.49,"loss":false,
+ "bank":false,"debt":9.4e10,"spare":1.06e11,"yield":0.0031,"payout":0.118,"fee":null,"next":{"date":"2027-01-28","estimate":true},
+ "years":[{"end":"2026-09-30","sales":4.79e11,"profit":1.32e11,"pe":37.1,"loss":false},{"end":"2025-09-30","sales":4.16e11,"profit":1.12e11,"pe":34.1,"loss":false},
+          {"end":"2024-09-30","sales":3.91e11,"profit":9.37e10,"pe":38.3,"loss":false},{"end":"2023-09-30","sales":3.83e11,"profit":9.7e10,"pe":27.9,"loss":false}]}
+"""
+
+func stock(_ kind: String = "EQUITY", company: String = apple, _ change: (inout TickerResult) -> Void = { _ in }) throws -> TickerResult {
+    var r = try home(["tickers/SPY/result.json": sample(company: company)]).result("SPY")
+    r.kind = kind
+    change(&r)
+    return r
+}
+
+func asked(_ r: TickerResult, range: Int = 2, _ horizon: Horizon = .longer) -> [Chapter] { questions(r, range: range, horizon: horizon, today: "2026-12-25") }
+func metric(_ r: TickerResult, _ name: String, range: Int = 2) -> Metric? { asked(r, range: range).flatMap(\.metrics).first { $0.name.hasPrefix(name) } }
+
+func loss() throws -> TickerResult {
+    try stock {
+        $0.company!.loss = true; $0.company!.pe = nil; $0.company!.spare = -2e9
+        $0.company!.years[0].sales = 5.387e9; $0.company!.years[0].profit = -2.478e9; $0.company!.years[0].pe = nil; $0.company!.years[0].loss = true
+    }
+}
+func bank() throws -> TickerResult { try stock { $0.company!.bank = true; $0.company!.spare = nil; for i in 0..<4 { $0.company!.years[i].sales = nil } } }
+func pence() throws -> TickerResult { try stock { $0.currency = "GBp"; $0.company!.currency = "GBP"; $0.company!.reportsIn = "USD"; for i in 0..<4 { $0.company!.years[i].pe = nil } } }
+func fund() throws -> TickerResult {
+    try stock("ETF") { $0.company!.category = "Large Blend"; $0.company!.years = []; $0.company!.fee = 0.000945; $0.company!.next = nil; $0.company!.payout = nil; $0.company!.debt = nil }
+}
+
+@Test func whatEachHoldingTimePutsFirst() throws {
+    #expect(try asked(stock(), .weeks).map(\.id) == [.lately, .coming, .ride, .what, .healthy, .expensive, .pay])
+    #expect(try asked(stock(), .months).map(\.id) == [.lately, .ride, .healthy, .coming, .what, .expensive, .pay])
+    #expect(try asked(stock()).map(\.id) == [.what, .healthy, .expensive, .ride, .pay, .coming, .lately])
+    #expect(Horizon.allCases.allSatisfy { Set($0.order) == Set(Topic.allCases) && $0.order.count == 7 })
+}
+
+@Test func aShare() throws {
+    let r = try stock()
+    #expect(metric(r, "Price against")?.value == "38" && metric(r, "Price against")?.sentence == "You pay about $38 for each $1 S&P earns in a year.")
+    #expect(metric(r, "Its own past")?.value == "28, 38, 34, 37")
+    #expect(metric(r, "Sales growth")?.value == "+15%" && metric(r, "Sales growth")!.help!.contains("were +6% and +2%"))
+    #expect(metric(r, "Profit margin")?.sentence == "It keeps about $28 of every $100 it sells, after all costs.")
+    #expect(metric(r, "Profit each")?.sentence == "$132 billion, $112 billion, $93.7 billion, $97.0 billion, newest first.")
+    #expect(metric(r, "Debt")?.value == "11 months to repay" && metric(r, "Size")?.value == "$5.0 trillion")
+    #expect(metric(r, "Dividend yield")?.sentence == "$1,000 of it pays about $3 a year in cash.")
+    #expect(metric(r, "Next results")?.value == "28 Jan 2027")
+    #expect(metric(try stock { $0.company!.spare = 2.35e10 }, "Debt")?.value == "4 years to repay")
+}
+
+@Test func aLoss() throws {
+    let r = try loss()
+    #expect(metric(r, "Price against")?.value == "No number" && metric(r, "Its own past")?.value == "28, 38, 34, loss")
+    #expect(metric(r, "Profit margin")?.sentence == "It lost $46 for every $100 it sold." && metric(r, "Profit margin")?.value == "−46%")
+    #expect(metric(r, "Debt")?.sentence == "It spends more cash than it brings in, so nothing is left over to repay this.")
+    #expect(asked(r).first { $0.id == .expensive }?.short == "No profit to compare with")
+}
+
+@Test func aBank() throws {
+    let r = try bank()
+    #expect(metric(r, "Debt")?.value == "Not a useful number here" && metric(r, "Sales") == nil && metric(r, "Profit margin") == nil && metric(r, "Profit each") != nil)
+    #expect(asked(r).first { $0.id == .healthy }?.short == "Made $132 billion last year")
+}
+
+@Test func anotherCurrency() throws {
+    let r = try stock { $0.company!.reportsIn = "TWD"; for i in 0..<4 { $0.company!.years[i].pe = nil } }
+    #expect(metric(r, "Sales growth")!.sentence.contains("TWD 479 billion") && metric(r, "Size")?.value == "$5.0 trillion" && metric(r, "Its own past") == nil)
+}
+
+@Test func inPence() throws {
+    let r = try pence()
+    #expect(metric(r, "Size")?.value == "£5.0 trillion" && metric(r, "Worst drop")!.sentence.hasPrefix("£1,000") && metric(r, "Trend")!.sentence.contains("GBp 6.00"))
+}
+
+@Test func aFund() throws {
+    let r = try fund()
+    #expect(Set(asked(r).map(\.id)) == [.what, .expensive, .ride, .pay, .lately])
+    #expect(metric(r, "Yearly fee")?.sentence == "$1,000 in it costs about $0.95 a year, taken out for you." && metric(r, "Yearly fee")?.value == "0.09%")
+    #expect(metric(r, "Price against")!.sentence.contains("the companies inside it"))
+}
+
+@Test func theRest() throws {
+    for kind in ["INDEX", "CRYPTOCURRENCY", "FUTURE", "CURRENCY"] { #expect(try asked(stock(kind, company: "null")).map(\.id) == [.what, .ride, .lately], "\(kind)") }
+    #expect(try asked(stock(company: "null")).map(\.id) == [.ride, .lately])        // a share, when Yahoo said nothing
+}
+
+@Test func theRideFollowsTheRange() throws {
+    let r = try stock { $0.ranges[0].ride.drop = -0.1 }
+    #expect(metric(r, "Worst drop", range: 0)?.value == "−10%" && metric(r, "Worst ever", range: 0)?.value == "−82%, back after 5 years")
+    #expect(metric(r, "Worst drop", range: 3)?.value == "−82%" && metric(r, "Worst ever", range: 3) == nil)
+    #expect(metric(r, "Worst drop")?.sentence == "$1,000 put in at the high on 3 Jan 1994 was down to $180 by 30 Jan 1995.")
+}
+
+@Test func neverFellAndNeverBack() throws {
+    let r = try stock { $0.ranges[0].ride = Ride(drop: 0); $0.ranges[1].ride.back = nil }
+    #expect(metric(r, "Worst drop", range: 0)?.value == "None" && metric(r, "Time to", range: 0) == nil && metric(r, "Yearly swing", range: 0) == nil)
+    #expect(metric(r, "Time to", range: 1)?.value == "Not yet")
+}
+
+@Test func resultsAlreadyOut() throws {
+    #expect(metric(try stock { $0.company!.next!.date = "2026-12-24" }, "Next results")?.value == "Not known")
+    #expect(metric(try stock { $0.company!.next!.date = "2026-12-25" }, "Next results")?.value == "25 Dec 2026")
+}
+
+@Test func trends() throws {
+    let say = { (near: Double, far: Double) in metric(try stock { $0.lately.average50 = near; $0.lately.average200 = far }, "Trend")!.value }
+    #expect(try say(6, 5) == "Above both averages" && say(8, 9) == "Below both averages" && say(7.01, 7) == "About level with both averages")
+    #expect(try say(8, 5) == "Long trend up, recent trend down" && say(7, 9) == "Long trend down, recent trend flat")
+    for (v, word) in [(1.2, "Busier than usual"), (0.8, "Quieter than usual"), (1.0, "About usual")] { #expect(try metric(stock { $0.lately.volume = v }, "Trading")?.value == word) }
+    #expect(try metric(stock { $0.lately.volume = nil }, "Trading") == nil)
+}
+
+@Test func shortAndPlain() throws {
+    for r in try [stock(), loss(), bank(), pence(), fund(), stock("INDEX", company: "null"), stock("CRYPTOCURRENCY", company: "null")] {
+        for range in 0..<4 {
+            for q in asked(r, range: range) {
+                #expect(!q.short.isEmpty)
+                for m in q.metrics {
+                    let words = (m.sentence + " " + (m.help ?? "")).split(separator: " ")
+                    #expect(words.count <= 60, "\(m.name): \(words.count) words")
+                    for bad in ["nan", "inf", "nil", "Optional"] { #expect(!(m.value + m.sentence).split(separator: " ").contains { $0 == bad }, "\(m.name)") }
+                }
+            }
+        }
+    }
+}

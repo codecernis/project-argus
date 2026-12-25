@@ -52,10 +52,10 @@ struct LineChart: View {
                 g.stroke(Path { $0.move(to: .init(x: left, y: plot.y(v))); $0.addLine(to: .init(x: size.width, y: plot.y(v))) }, with: .color(Theme.surface), lineWidth: 1)
                 g.draw(label(short(v)), at: .init(x: left - 6, y: plot.y(v)), anchor: .trailing)
             }
-            // A year's label where it starts, leaving room between them.
+            // Each year's or month's name where it starts, leaving room between them.
             var end = -CGFloat.infinity
-            for i in 1..<n where dates[i].prefix(4) != dates[i - 1].prefix(4) && plot.x(i) - end > 52 && plot.x(i) < size.width - 18 {
-                g.draw(label(String(dates[i].prefix(4))), at: .init(x: plot.x(i), y: size.height - 7))
+            for (i, text) in dateLabels(dates) where plot.x(i) - end > 52 && plot.x(i) > left + 14 && plot.x(i) < size.width - 18 {
+                g.draw(label(text), at: .init(x: plot.x(i), y: size.height - 7))
                 end = plot.x(i)
             }
         }

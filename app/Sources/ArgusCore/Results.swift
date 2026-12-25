@@ -7,7 +7,7 @@ public struct Window: Decodable, Sendable { public let setting: String }
 public enum Verdict: String, Decodable, Sendable {
     case beats, maybe = "maybe luck", no = "no better"
     public var word: String {
-        switch self { case .beats: "Better for the risk"; case .maybe: "Better for the risk, could be luck"; case .no: "No better" }
+        switch self { case .beats: "Smoother for the return, and unlikely to be luck"; case .maybe: "Smoother for the return, but could be luck"; case .no: "No better than holding" }
     }
 }
 
@@ -24,23 +24,55 @@ public struct Strategy: Decodable, Sendable, Identifiable {
 
 public struct Hold: Decodable, Sendable { public let balance: [Double]; public let measures: Measures }
 
-/// The whole price history. `start` is the price where the strategies' test begins.
-public struct Price: Decodable, Sendable { public let dates: [String]; public let close: [Double]; public let start: Double }
+/// The whole price history.
+public struct Price: Decodable, Sendable { public let dates: [String]; public let close: [Double] }
+
+/// The worst fall over a stretch, with no dates if it never fell and no way back if it's still down.
+public struct Ride: Decodable, Sendable { public var drop: Double; public var top, bottom, back: String?; public var swing: Double? }
+/// A date range, from the day of the price history its chart starts on.
+public struct Stretch: Decodable, Sendable { public var id: String; public var from: Int; public var change: Double; public var ride: Ride }
+
+public struct Lately: Decodable, Sendable {
+    public var close, month, average50, average200, move20, moveYear: Double
+    public var volume: Double?
+    public var low, high: Double
+    enum CodingKeys: String, CodingKey { case close, month, average50 = "average_50", average200 = "average_200", move20 = "move_20", moveYear = "move_year", volume, low, high }
+}
+
+/// What Yahoo says about a company or fund. Anything can be missing.
+public struct Company: Decodable, Sendable {
+    public struct Year: Decodable, Sendable { public var end: String; public var sales, profit, pe: Double?; public var loss: Bool }
+    public struct Next: Decodable, Sendable { public var date: String; public var estimate: Bool }
+    public var date: String
+    public var currency, reportsIn, sector, industry, category, about: String?
+    public var size, pe, debt, spare, yield, payout, fee: Double?
+    public var loss, bank: Bool
+    public var next: Next?
+    /// Newest first.
+    public var years: [Year]
+    enum CodingKeys: String, CodingKey { case date, currency, reportsIn = "reports_in", sector, industry, category, about, size, pe, debt, spare, yield, payout, fee, loss, bank, next, years }
+}
 
 /// One ticker's result.json.
 public struct TickerResult: Decodable, Sendable {
     public let format: Int
-    public let ticker, name, currency, from, through, ran: String
+    public let ticker, name: String
+    public var kind, currency: String
+    public let from, through, ran: String
     public let years: Double
     public let notes, dates: [String]
     public let price: Price
+    public var lately: Lately
+    /// YTD, 1Y, 5Y and Max.
+    public var ranges: [Stretch]
+    public var company: Company?
     public let hold: Hold
     public var strategies: [Strategy]
     public let failed: [String: String]
     /// Every list is as long as the dates, so nothing drawn from it can run off the end.
     var whole: Bool {
         let n = dates.count
-        return n > 1 && price.dates.count == price.close.count && price.dates.count >= n && price.dates.suffix(n).first == dates.first && price.start > 0 && hold.balance.count == n && strategies.allSatisfy { $0.balance.count == n }
+        return n > 1 && price.dates.count == price.close.count && price.dates.count >= n && price.dates.suffix(n).first == dates.first && hold.balance.count == n && ranges.map(\.id) == ["YTD", "1Y", "5Y", "Max"] && ranges.allSatisfy { (0..<price.close.count).contains($0.from) } && strategies.allSatisfy { $0.balance.count == n }
     }
 }
 
@@ -77,7 +109,7 @@ public struct Home: Sendable {
     public func result(_ ticker: String) throws -> TickerResult {
         guard !ticker.contains("/"), !ticker.hasPrefix(".") else { throw Refused() }
         let found: TickerResult = try read("tickers/\(ticker)/result.json")
-        guard found.format == 2, found.whole else { throw Refused() }
+        guard found.format == 3, found.whole else { throw Refused() }
         return found
     }
 }

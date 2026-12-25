@@ -40,12 +40,18 @@ class Figures(Home):
         got, close = tidy(raw()), frame().Close
         years = got.pop("years")
         self.assertEqual(got, {
-            "date": "2026-12-25", "currency": "USD", "reports_in": "USD", "sector": "Technology", "industry": "Consumer Electronics", "category": None,
+            "date": "2026-12-25", "currency": "USD", "reports_in": "USD", "sector": "Technology", "industry": "Consumer Electronics", "category": None, "about": None,
             "size": 5.0e12, "pe": 38.5, "loss": False, "bank": False, "debt": 9.4e10, "spare": 1.06e11, "yield": 0.0031, "payout": 0.118, "fee": None,
             "next": {"date": "2027-01-28", "estimate": True}})
         self.assertEqual([y["end"][:4] for y in years], ["2026", "2025", "2024", "2023"])
         self.assertEqual((years[0]["sales"], years[0]["profit"], years[0]["loss"]), (4.79e11, 1.3e11, False))
         self.assertAlmostEqual(years[0]["pe"], close[:"2026-09-30"].iloc[-1] / 8.0)
+
+    def test_what_it_does_in_its_first_sentence(self):
+        say = "Apple Inc. designs, makes and sells smartphones, computers and tablets worldwide. The company offers iPhone. It was founded in 1976."
+        self.assertEqual(tidy(raw(longBusinessSummary=say))["about"], say.split(" The company")[0])
+        for bad in ("Short. Then more words follow after that one.", "word " * 60 + "end. Next", 7):
+            self.assertIsNone(tidy(raw(longBusinessSummary=bad))["about"])
 
     def test_priced_in_one_currency_and_reporting_in_another(self):
         got = tidy(raw(financialCurrency="TWD", trailingPE=22.56))
