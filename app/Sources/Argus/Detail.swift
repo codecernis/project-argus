@@ -45,7 +45,7 @@ struct Detail: View {
             // Side by side, because choosing one changes the lines.
             HStack(alignment: .top, spacing: Space.cards) {
                 VStack(alignment: .leading, spacing: Space.cards) {
-                    VStack(alignment: .leading, spacing: 8) { chart.frame(height: chartHeight(window: window.height, beside: true)); caption }
+                    VStack(alignment: .leading, spacing: 8) { chart.frame(height: chartHeight(window: window.height, beside: true)).zIndex(1); caption }.zIndex(1)     // its label can hang below it
                     if let picked { StrategyAbout(m: m, r: r, s: picked) } else if !r.strategies.isEmpty { quiet("Choose a strategy to see what it does.") }
                 }.frame(width: columnWidth(content))
                 StrategyList(m: m, r: r, width: columnWidth(content)).frame(width: columnWidth(content))
@@ -114,7 +114,7 @@ struct Detail: View {
             }
             ZStack {
             LineChart(lines: [Line(name: r.ticker, color: Theme.text, values: price, width: 1.75, filled: shown.isEmpty)] + shown.map { Line(name: $0.name, color: color($0, in: r), values: worth($0)) },
-                      dates: Array(r.price.dates[from...]), fit: [price] + (!strategies ? [] : r.strategies.map(worth)), say: { priceText($0, r) })
+                      dates: Array(r.price.dates[from...]), fit: [price] + (!strategies ? [] : r.strategies.map(worth)), say: { priceText($0, r) }, pointed: m.pointed)
                 .accessibilityElement().accessibilityLabel("Price chart, \(changeText(range, since: r.price.dates[from], kind: r.kind)). Ends at \(priceText(close.last!, r)). "
                     + shown.map { "\($0.name) ends at \(priceText(worth($0).last ?? 0, r))." }.joined(separator: " "))
                 // A new range fades in. Its lines have other days on another scale, so there's nothing true to slide between.

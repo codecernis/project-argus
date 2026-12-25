@@ -38,6 +38,7 @@ Calls made while building Argus 5, and why. Kyle's own decisions are in [STATUS.
 | Cards fill left, right, left, right, and each column packs upwards | It keeps the order that suits the holding time, and opening one card leaves no hole beside it |
 | Escape shrinks the chart, then closes the strategy, then goes back | One step at a time, the latest first |
 | Changing tab closes the full chart | You change tab to read it |
+| The price label goes in the corner that hides least, and below the chart when it can't fit beside the pointer | A shorter chart left it nowhere to stand without covering the lines |
 | The date of the figures moved up beside the tabs, and joins the warnings once it's a week old | It applies to both tabs, and can't scroll out of sight |
 | This is 5.5, and the sliders, cards, filter and tags become 5.6 | They were designed around the sidebar this removes |
 

@@ -10,21 +10,21 @@ Evidence for the [design](docs/superpowers/specs/2026-12-25-roomier-design.md), 
 | Cards stand further apart than what's in them | `roomierOutsideThanIn`, `twoColumnsFit` |
 | Every kind of screen looked at | 162 pictures taken at 900 by 640, 1280 by 860 and 851 wide. Every kind of screen was looked at, and each of the seven tickers, but not all 162. Twelve kinds were only looked at after this page first said so, on Apple, in a later set from the final build |
 | The window works | Driven at 851 by 1067, on Rivian: opening by click, scrolling, Full chart on both tabs, choosing a strategy, and Escape stepping back through chart, strategy and page |
-| Earlier tests pass and the engine is untouched | `scripts/test`: 11 Python files and 55 Swift tests. No Python file differs from `main` |
+| Earlier tests pass and the engine is untouched | `scripts/test`: 11 Python files and 56 Swift tests. No Python file differs from `main` |
+| The price label keeps off the lines | `theLabelKeepsOffTheLines`, and pictures of Apple with the pointer set at three places on four screens. Four were looked at in the final build, one for each screen. Not driven with a real mouse |
+| The label seen at the far left was the mouse | A scratch copy put its window under the real pointer, nine times. A label came only where the pointer was, and never with it on Full chart |
 
 What this doesn't show:
 
 - **How it feels to scroll.** It was scrolled by a tool and seen in still pictures.
 - **VoiceOver and Reduce Motion were never switched on.** Whether VoiceOver reads the two columns left to right isn't known.
 - **No agent or person reviewed it afresh.**
-- **A price label may appear by itself.** Pressing Full chart by remote control left one at the chart's far left, away from the button, each time it was opened from The stock and once from Strategies. The app was told the pointer was there. Whether a real mouse does it isn't known.
-- **On the short chart, the price label can cover part of the line.** Seen on YTD and 1Y. Not fixed.
+- **On the full chart with every strategy shown, the price label still hides a little of the lines.** It takes the corner that hides least.
 
 Only Kyle can tick these:
 
-- [ ] Open a share you know. Does it feel roomy, or now too loose?
+- [x] Open a share you know. Does it feel roomy, or now too loose? Kyle, 26 December: "love it"
 - [ ] Is the short chart enough, or do you keep pressing Full chart?
-- [ ] Press Full chart with the mouse and keep still. Does a price label appear at the far left?
 
 ## 5.4: symbols, pictures and polish
 

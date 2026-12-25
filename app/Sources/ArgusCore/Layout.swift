@@ -33,6 +33,20 @@ public func chartHeight(window: Double, beside: Bool) -> Double { min(360, (wind
 /// One of two columns.
 public func columnWidth(_ content: Double) -> Double { ((content - Space.cards) / 2).rounded(.down) }
 
+/// Where the label by the pointer goes: the corner beside it that hides least of the lines. Top right if they tie, then below, then the left.
+public func labelSpot(at x: Double, label: CGSize, in size: CGSize, over points: [CGPoint]) -> CGPoint {
+    // Too big to stand beside the pointer everywhere: under the chart and its dates instead.
+    if label.height > size.height / 2 || size.width < 2 * (label.width + 12) { return CGPoint(x: max(0, min(x - label.width / 2, size.width - label.width)), y: size.height + 26) }
+    let right = x + 12, left = x - 12 - label.width, top = 6.0, bottom = max(top, size.height - 6 - label.height)
+    let sides = [right, left].filter { $0 >= 0 && $0 + label.width <= size.width }
+    let spots = sides.flatMap { [CGPoint(x: $0, y: top), CGPoint(x: $0, y: bottom)] }
+    func hidden(_ spot: CGPoint) -> Int {
+        let across = (spot.x - 4)...(spot.x + label.width + 4), down = (spot.y - 4)...(spot.y + label.height + 4)
+        return points.filter { across.contains($0.x) && down.contains($0.y) }.count
+    }
+    return spots.min { hidden($0) < hidden($1) } ?? CGPoint(x: 0, y: top)
+}
+
 private func date(_ iso: String) -> Date? { try? Date(iso + "T00:00:00Z", strategy: .iso8601) }
 
 /// Whole days from one date to another.
