@@ -7,14 +7,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from argus import data
+from argus import company, data, stock
 from argus.files import home, write_json
 from argus.score import luck, measures
 from argus.search import PLAIN
 from argus.strategy import FOLDER, find
 from argus.walk import simulate, walk_forward
 
-FORMAT = 2
+FORMAT = 3
+LISTED = (1, 2, FORMAT)     # older ones lack what the app now shows, so it tests them again when they're opened
 SURE = 0.95         # the share of random timings a result has to beat
 
 
@@ -47,7 +48,7 @@ def entry(df: pd.DataFrame, strategy, market, holding: float) -> dict:
     }
 
 
-def run(ticker: str, folder: Path = FOLDER, download=data.yahoo, now: datetime | None = None, say=print) -> dict:
+def run(ticker: str, folder: Path = FOLDER, download=data.yahoo, now: datetime | None = None, say=print, figures=company.nothing) -> dict:
     ticker = data.clean(ticker)
     say(f"Getting prices for {ticker}")
     p = data.get(ticker, download, now)
@@ -64,12 +65,15 @@ def run(ticker: str, folder: Path = FOLDER, download=data.yahoo, now: datetime |
             entries.append(entry(df, s, market, held["risk"]))
         except (Exception, SystemExit) as error:
             failed[s.name] = str(error) if type(error) is ValueError else f"{type(error).__name__}: {error}"
+    say("Getting company figures")
+    about = company.get(ticker, p.kind, p.frame, now, figures)
     dates = [str(d.date()) for d in tested[1:]]
+    price = {"dates": [str(d.date()) for d in df.index], "close": [float(f"{x:.6g}") for x in df.Close]}
     result = {
         "format": FORMAT, "ticker": ticker, "name": PLAIN.get(ticker, p.name), "kind": p.kind, "currency": p.currency,
         "days": market.days, "cost": market.cost, "years": p.years, "short": p.short, "notes": p.notes,
         "from": dates[0], "through": dates[-1], "ran": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
-        "price": {"dates": [str(d.date()) for d in df.index], "close": [float(f"{x:.6g}") for x in df.Close], "start": float(f"{df.Open[tested[1]]:.6g}")},
+        "price": price, "lately": stock.lately(df, market.days) | {"close": price["close"][-1]}, "ranges": stock.ranges(df, market.days), "company": about,
         "dates": dates, "hold": {"balance": balance(hold.returns), "measures": held},
         "strategies": entries, "failed": failed,
     }
@@ -84,7 +88,7 @@ def results() -> list[tuple[dict, list]]:
     for path in sorted((home() / "tickers").glob("*/result.json")):
         try:
             r = json.loads(path.read_text(encoding="utf-8"))
-            if r["format"] in (1, FORMAT):     # 1 had no price history, so the app tests it again when it's opened
+            if r["format"] in LISTED:
                 row = {k: r[k] for k in ("ticker", "name", "through", "years", "short")}
                 row["beats"] = sum(s["verdict"] == "beats" for s in r["strategies"])
                 found.append((row, [s["luck"] for s in r["strategies"] if s["luck"] is not None]))

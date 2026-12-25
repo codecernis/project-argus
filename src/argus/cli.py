@@ -9,7 +9,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from argus import data, lookahead, report, search
+from argus import company, data, lookahead, report, search
 from argus.strategy import FOLDER, find
 
 STARTER = '''from argus.strategy import Strategy
@@ -52,7 +52,7 @@ def run(args, folder, download, now, say) -> int:
     bad = 0
     for ticker in args.ticker:
         try:
-            for line in table(report.run(ticker, folder, download, now, say)):
+            for line in table(report.run(ticker, folder, download, now, say, args.figures)):
                 say(line)
         except data.NoData as error:
             say(str(error))
@@ -163,7 +163,7 @@ def serve(args, folder, download, now, say) -> int:
     return 0
 
 
-def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=out) -> int:
+def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=out, figures=company.nothing) -> int:
     parser = argparse.ArgumentParser(prog="argus", description="Tests simple trading rules on any ticker, without letting them see the future.")
     commands = parser.add_subparsers(required=True, metavar="command")
     p = commands.add_parser("run", help="test every strategy on a ticker")
@@ -186,6 +186,7 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
     p.add_argument("name")
     p.set_defaults(go=new)
     args = parser.parse_args(argv)
+    args.figures = figures
     try:
         return args.go(args, folder, download, now, say)
     except KeyboardInterrupt:
@@ -197,4 +198,4 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
 
 
 def entry() -> int:
-    return main()
+    return main(figures=company.yahoo)

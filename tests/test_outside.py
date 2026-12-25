@@ -133,9 +133,7 @@ class Odd(test_report.Home):
     def test_results_from_5_0_stay_listed(self):
         self.run_one()
         path = self.home / "tickers/AAA/result.json"
-        path.write_text(path.read_text().replace('"format": 2', '"format": 1').replace('"format":2', '"format":1'))
-        self.assertIn('"format"', path.read_text())
-        self.assertNotIn(report.FORMAT, [json.loads(path.read_text())["format"]])
+        path.write_text(json.dumps(json.loads(path.read_text()) | {"format": 1}))
         self.assertEqual([t["ticker"] for t in report.index()["tickers"]], ["AAA"])
 
     def test_check_says_what_it_skipped(self):
