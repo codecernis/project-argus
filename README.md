@@ -22,7 +22,7 @@ This is the fifth Argus. The first was a Bitcoin bot with a Random Forest and bi
 
 ## Using It
 
-1. **Search** by name or ticker. The menu on the left picks an exchange, the one on the right a type: shares, funds, commodities, crypto, currencies or indexes. With nothing typed, it lists the biggest.
+1. **Search** by name or ticker, once Argus has finished being dry about 1929. The menus in the bar pick an exchange and a type: shares, funds, commodities, crypto, currencies or indexes. The last few you tested are underneath.
 2. **Click one.** The first time takes a few seconds. After that it opens at once.
 3. **Read from the top:** how it did overall, its price since the first day with all five strategies over it, then one small chart per strategy. Click a small chart to see only that one, and again to see them all. **Hide strategies** leaves just the price.
 
@@ -89,7 +89,7 @@ That writes one file in `strategies/`. Edit it, run `uv run argus check`, then t
 | `scripts/build-app` | Builds the app into `dist/` |
 
 - `src/argus/` is the engine (Python). `app/` is the window (SwiftUI). Results pass between them as files in `~/Library/Application Support/Argus/tickers/`, and searches through `argus serve`, which runs while the app is open.
-- [Engine design](docs/superpowers/specs/2026-12-23-walk-forward-design.md) · [Window design](docs/superpowers/specs/2026-12-23-search-and-price-design.md) · [Status](docs/STATUS.md) · [Proof](PROOF.md) · [Decisions](DECISIONS.md) · [Checks](CHECKS.md) · [Ideas](IDEAS.md)
+- [Engine design](docs/superpowers/specs/2026-12-23-walk-forward-design.md) · [Window design](docs/superpowers/specs/2026-12-23-search-and-price-design.md) · [Opening design](docs/superpowers/specs/2026-12-25-dry-opening-design.md) · [Status](docs/STATUS.md) · [Proof](PROOF.md) · [Decisions](DECISIONS.md) · [Checks](CHECKS.md) · [Ideas](IDEAS.md)
 
 ## Why "Argus"
 

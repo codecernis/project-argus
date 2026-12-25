@@ -4,15 +4,18 @@ Read this first.
 
 ## Now
 
+**Argus 5.2, the dry opening, is finished on `feat/dry-opening`: not merged, pushed or installed.** It opens on a joke and one large search bar, and jokes while it tests ([design](superpowers/specs/2026-12-25-dry-opening-design.md)).
+
 **Argus 5.1 is on `main`, not pushed, and installed in `~/Applications`.** A walk-forward engine for any ticker, with a Mac app that opens on search and shows a ticker's price since its first day, five strategies over it, and one small chart for each. Designs: [engine](superpowers/specs/2026-12-23-walk-forward-design.md), [window](superpowers/specs/2026-12-23-search-and-price-design.md).
 
 **Works:** everything in both designs. Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
 ## Open
 
-1. **Kyle:** the three window checks in [PROOF.md](../PROOF.md).
-2. **Kyle:** push `main` to GitHub? It carries everything since 5.0, and the brainstorm history too.
-3. Left alone, for Kyle to keep or delete: the old version's `prices/`, `results/` and `engine.log` in `~/Library/Application Support/Argus`, the throwaway pages in `spike/` in `~/developer/project/argus-brainstorm`, and the branches `rewrite/walk-forward` and `brainstorm/next`, which `main` now contains.
+1. **Kyle:** try 5.2 with `open dist/Argus.app` in `~/developer/project/argus-brainstorm`, then say whether to merge and install it.
+2. **Kyle:** the three window checks in [PROOF.md](../PROOF.md).
+3. **Kyle:** push `main` to GitHub? It carries everything since 5.0, and the brainstorm history too.
+4. Left alone, for Kyle to keep or delete: the old version's `prices/`, `results/` and `engine.log` in `~/Library/Application Support/Argus`, the throwaway pages in `spike/` in `~/developer/project/argus-brainstorm`, and the branches `rewrite/walk-forward` and `brainstorm/next`, which `main` now contains.
 
 ## Timeline
 
@@ -51,3 +54,5 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-23 | Kyle chose a simple walk-forward engine for any ticker, as a rewrite of the whole repo, built by several agents. Three agents built it; two more checked it. The numbers matched a separate rebuild, and about 20 faults were found and fixed. Finished, waiting on Kyle to try it and say whether to merge |
 | 2026-12-23 | On hearing what 5.0 looked like, Kyle said "not exactly what Im looking for": open on search with menus either side, the overall result on top, the price since inception, five charts below, and one strategy, all or none shown |
 | 2026-12-23 | On Kyle's word, 5.1 built, checked by three agents (speed, ease of use, bugs), fixed, merged into `main` and installed. The forest was dropped. Not pushed |
+| 2026-12-25 | Kyle, after using 5.1: make it look like a chatbot, with snarky lines and a large search bar. He agreed a working mockup and set the purpose: Argus should be fun to open, with dry jokes about finance in many permutations |
+| 2026-12-25 | 5.2 built on `feat/dry-opening`: 91 greetings and 45 waiting lines. The result page and engine are unchanged. Waiting on Kyle to try it |

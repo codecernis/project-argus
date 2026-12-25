@@ -1,5 +1,26 @@
 # Proof
 
+## 5.2: a dry opening
+
+Evidence for each "Done means" item in the [design](docs/superpowers/specs/2026-12-25-dry-opening-design.md), gathered on 25 December 2026. "Driven" means the same as under 5.1, on a copy of the saved results.
+
+| Done means | Evidence |
+|---|---|
+| Opens on a joke, one large bar and recent tickers | Driven and looked at, at 900 by 640 and 1280 by 860 |
+| Jokes fit, and none repeats until all are shown | The longest greeting was looked at in the smallest window: two lines. `everyJokeIsFilledInAndFits`, `noJokeComesTwiceUntilAllHaveBeenTold`. All 136 were read through |
+| Searching, menus, keys, removing and Stop still work | Driven: a recent ticker, See all, remove, typing, both arrow keys, the arrow button, Return and Escape. Testing GLD took 2.3 s and showed two jokes |
+| Tests pass, results untouched | `scripts/test`: 9 Python files and the Swift tests. No engine file changed |
+
+What this doesn't show:
+
+- **The two menus weren't clicked.** Choosing NYSE was done in code, and the list was looked at.
+- **The history in the jokes is from memory.** Nothing was looked up.
+- **VoiceOver was never switched on.**
+
+Only Kyle can tick this:
+
+- [ ] Open it a few times. Is it funny?
+
 ## 5.1: search, and the price in the middle
 
 Evidence for each "Done means" item in the [window design](docs/superpowers/specs/2026-12-23-search-and-price-design.md), gathered on 23 December 2026. `scripts/test` passes: 9 Python files and the Swift tests.

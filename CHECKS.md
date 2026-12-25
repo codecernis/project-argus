@@ -59,6 +59,13 @@ Found by the agent that tried to break it, on 2026-12-23. Tests are in `tests/te
 | `argus new None` and strategies with dataclasses wouldn't load | `test_names_python_keeps_for_itself`, `test_dataclasses_load` |
 | `scripts/build-app` could fail without a word | Its errors are no longer hidden. No automatic test |
 
+Found on 2026-12-25, building 5.2.
+
+| Fault | Check |
+|---|---|
+| Going back from a result cleared the search | Driven |
+| A test could finish before the joke changed once | Driven: two jokes in a 2.3 s test |
+
 ## Carried over
 
 | Fault | Check |

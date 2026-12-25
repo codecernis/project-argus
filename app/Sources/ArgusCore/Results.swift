@@ -68,6 +68,12 @@ public struct Home: Sendable {
         return try read("tickers/index.json")
     }
 
+    /// The last tested first, by when each result was saved.
+    public func recent(_ all: [Listed]) -> [Listed] {
+        let dated = all.map { t in (t, (try? FileManager.default.attributesOfItem(atPath: url.appendingPathComponent("tickers/\(t.ticker)/result.json").path))?[.modificationDate] as? Date ?? .distantPast) }
+        return dated.sorted { $0.1 > $1.1 }.map(\.0)
+    }
+
     public func result(_ ticker: String) throws -> TickerResult {
         guard !ticker.contains("/"), !ticker.hasPrefix(".") else { throw Refused() }
         let found: TickerResult = try read("tickers/\(ticker)/result.json")
