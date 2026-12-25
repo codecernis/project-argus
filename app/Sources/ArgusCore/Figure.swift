@@ -43,7 +43,7 @@ public func heights(_ values: [Double]) -> [Double] {
 private func finite(_ v: Double?) -> Double? { v.flatMap { $0.isFinite ? $0 : nil } }
 
 /// Marks sized against the largest of them, or against `least` if they're all smaller. `apart` sets the last one away from the rest.
-func marks(_ all: [(label: String, value: Double?, text: String)], least: Double = 0, main: Int? = nil, apart: Bool = false) -> [Figure.Mark] {
+public func marks(_ all: [(label: String, value: Double?, text: String)], least: Double = 0, main: Int? = nil, apart: Bool = false) -> [Figure.Mark] {
     let most = max(least, all.compactMap { finite($0.value).map(abs) }.max() ?? 0)
     return all.enumerated().map { i, x in .init(label: x.label, text: x.text, size: finite(x.value).map { most > 0 ? $0 / most : 0 }, main: main.map { $0 == i } ?? true, apart: apart && i == all.count - 1) }
 }

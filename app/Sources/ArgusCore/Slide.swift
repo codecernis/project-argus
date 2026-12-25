@@ -1,7 +1,7 @@
 import Foundation
 
-/// A number in a strategy's setting that can be dragged.
-public struct Slider: Decodable, Sendable, Equatable {
+/// A number in a strategy's setting that can be dragged. (SwiftUI has the name Slider.)
+public struct Knob: Decodable, Sendable, Equatable {
     public let name: String
     public let low, high, step: Int
     /// Where it stands for each holding time, in `Horizon`'s order.
@@ -23,7 +23,7 @@ public struct Slider: Decodable, Sendable, Equatable {
 }
 
 /// The sliders after one is dragged. Where two have an order to keep, the one that's dragged pushes the other.
-public func pushed(_ now: [Int], _ i: Int, to v: Double, _ all: [Slider], order: String) -> [Int] {
+public func pushed(_ now: [Int], _ i: Int, to v: Double, _ all: [Knob], order: String) -> [Int] {
     guard now.count == all.count, all.indices.contains(i) else { return now }
     var out = now
     out[i] = all[i].snapped(v)
@@ -52,6 +52,9 @@ public struct Attempt: Decodable, Sendable {
     public let balance: [Double]
     public let annual, drop, position: Double
     public let recent: Double?
+    public init(id: Int, balance: [Double], annual: Double, drop: Double, position: Double, recent: Double?) {
+        (self.id, self.balance, self.annual, self.drop, self.position, self.recent) = (id, balance, annual, drop, position, recent)
+    }
 }
 
 /// The same amount bought every month, for 1 a month.
@@ -61,6 +64,9 @@ public struct Plan: Decodable, Sendable {
     public let since: String
     /// At each purchase, and now.
     public let values: [Double]
+    public init(id: Int, years: Int, most: Int, paid: Int, worth: Double, low: Double, since: String, values: [Double]) {
+        (self.id, self.years, self.most, self.paid, self.worth, self.low, self.since, self.values) = (id, years, most, paid, worth, low, since, values)
+    }
 }
 
 /// Something `argus try` couldn't do.

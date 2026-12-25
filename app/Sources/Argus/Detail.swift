@@ -1,8 +1,9 @@
 import ArgusCore
 import SwiftUI
 
-/// A strategy keeps its colour wherever it's ranked.
-func color(_ s: Strategy, in r: TickerResult) -> Color { Theme.lines[(r.strategies.firstIndex { $0.id == s.id } ?? 0) % Theme.lines.count] }
+private let own = ["breakout", "buy_the_dip", "momentum", "moving_average_cross", "steady_risk", "monthly_trend", "average_of_five", "winter_only", "turn_of_month"]
+/// A strategy keeps its colour on every ticker. One you wrote yourself gets one by its name.
+func color(_ s: Strategy) -> Color { Theme.lines[(own.firstIndex(of: s.id) ?? s.id.unicodeScalars.reduce(0) { $0 + Int($1.value) }) % Theme.lines.count] }
 
 /// One ticker, on one page. Its name and price stay put, and the page scrolls under them. The strategies open beside it.
 struct Detail: View {
@@ -118,7 +119,10 @@ struct Detail: View {
 
     private var chart: some View {
         let from = range.from, close = r.price.close, worth = { (s: Strategy) in line(s.balance, over: close, from: from) }
-        let shown = m.drawn, price = Array(close[from...])
+        let shown = m.drawn, price = Array(close[from...]), bright = m.bright, yours = m.selected == nil ? nil : shown.first.flatMap { s in m.yours(s).map { (s, line($0.balance, over: close, from: from)) } }
+        let lines = [Line(name: r.ticker, color: Theme.text, values: price, width: 1.75, filled: shown.isEmpty)]
+            + shown.map { Line(name: $0.name, color: color($0), values: worth($0), width: m.selected == nil ? 1.6 : 2.25, traced: bright.contains($0.id) ? m.selected ?? "all" : nil, id: $0.id, faint: !bright.contains($0.id)) }
+            + (yours.map { [Line(name: "Yours", color: color($0.0), values: $0.1, width: 1.75, dash: [5, 3])] } ?? [])
         return VStack(alignment: .leading, spacing: 8) {
             let change = Text(changeText(range, since: r.price.dates[from], kind: r.kind)).font(.system(size: 12)).foregroundStyle(Theme.subtext)
             ViewThatFits(in: .horizontal) {
@@ -128,8 +132,7 @@ struct Detail: View {
                 VStack(alignment: .leading, spacing: 8) { controls(nil).labelStyle(.iconOnly); change.whole() }
             }
             ZStack {
-            LineChart(lines: [Line(name: r.ticker, color: Theme.text, values: price, width: 1.75, filled: shown.isEmpty)] + shown.map { Line(name: $0.name, color: color($0, in: r), values: worth($0), width: m.selected == nil ? 1.6 : 2.25, traced: m.selected ?? "all") },
-                      dates: Array(r.price.dates[from...]), fit: [price] + (m.panel ? r.strategies.map(worth) : []), say: { priceText($0, r) }, pointed: m.pointed)
+            LineChart(lines: lines, dates: Array(r.price.dates[from...]), fit: [price] + (m.panel ? r.strategies.map(worth) : []) + (yours.map { [$0.1] } ?? []), say: { priceText($0, r) }, tagged: !shown.isEmpty, pointed: m.pointed, marked: m.marks) { m.selected = $0 }
                 .accessibilityElement().accessibilityLabel("Price chart, \(changeText(range, since: r.price.dates[from], kind: r.kind)). Ends at \(priceText(close.last!, r)). "
                     + shown.map { "\($0.name) ends at \(priceText(worth($0).last ?? 0, r))." }.joined(separator: " "))
                 // A new range fades in. Its lines have other days on another scale, so there's nothing true to slide between.

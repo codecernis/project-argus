@@ -9,7 +9,7 @@ enum Theme {
     /// What a figure is compared with, and a button under the pointer.
     static let grey = hex(0x7F849C), raised = hex(0x45475A)
     static let good = hex(0xA6E3A1), bad = hex(0xF38BA8)
-    static let lines = [0x0F8CB0, 0xD23F45, 0x4AB57C, 0xD28E05, 0x9887EF, 0xE76624, 0xE24D8B, 0x0AAC23].map { hex(UInt32($0)) }
+    static let lines = [0x0F8CB0, 0xD23F45, 0x4AB57C, 0xD28E05, 0x9887EF, 0xE76624, 0xE24D8B, 0x0AAC23, 0x2FB3A8].map { hex(UInt32($0)) }
     static let holdDash: [CGFloat] = [4, 3]
     /// Where just holding came to, on a bar.
     static let mark = StrokeStyle(lineWidth: 1.5, dash: [2, 1.5])

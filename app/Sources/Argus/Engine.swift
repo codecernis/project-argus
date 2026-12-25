@@ -37,33 +37,31 @@ final class Engine {
     func stop() { process?.terminate() }
 }
 
-/// `argus serve`: stays open and answers searches. It ends by itself when this app's end of the pipe closes.
-final class Finder {
+/// An engine that stays open and answers one line with one line. It ends by itself when this app's end of the pipe closes.
+final class Talker {
+    private let command: String
     private var process: Process?
     private var input: FileHandle?
+    init(_ command: String) { self.command = command }
 
-    /// Starts it if it isn't running. The first line it prints is the menus, the rest are answers.
-    func start(menus: @escaping (Menus) -> Void, answer: @escaping (Answer) -> Void, ended: @escaping () -> Void) throws {
+    /// Starts it if it isn't running.
+    func start(line: @escaping (Data) -> Void, ended: @escaping () -> Void) throws {
         guard process == nil else { return }
-        signal(SIGPIPE, SIG_IGN)        // writing to a search that has stopped listening is an error, not the end of the app
-        let p = try Engine.child(["serve"]), out = Pipe(), into = Pipe()
+        signal(SIGPIPE, SIG_IGN)        // writing to an engine that has stopped listening is an error, not the end of the app
+        let p = try Engine.child([command]), out = Pipe(), into = Pipe()
         p.standardInput = into
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
         try p.run()
         (process, input) = (p, into.fileHandleForWriting)
         Task {
-            for await line in printed(out.fileHandleForReading) {
-                let data = Data(line.utf8)
-                if let got = try? JSONDecoder().decode(Answer.self, from: data) { answer(got) }
-                else if let got = try? JSONDecoder().decode(Menus.self, from: data), !got.exchanges.isEmpty, !got.kinds.isEmpty { menus(got) }
-            }
+            for await text in printed(out.fileHandleForReading) { line(Data(text.utf8)) }
             (process, input) = (nil, nil)
             ended()
         }
     }
 
-    func ask(_ question: Question) {
+    func ask(_ question: some Encodable) {
         guard let line = try? JSONEncoder().encode(question) else { return }
         try? input?.write(contentsOf: line + Data("\n".utf8))
     }

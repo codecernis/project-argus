@@ -46,6 +46,16 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [S
             add("\(t)\(size)-search", w, h) { open($0); $0.showStrategies(); $0.find = ">holding drop<30" }
             add("\(t)\(size)-one", w, h) { open($0); $0.showStrategies(); $0.selected = ids.first }
         }
+        // A setting of your own, made from the tested line, since no engine runs here. And the monthly plan.
+        let mix = { (m: Model, id: String) in
+            guard let s = m.result?.strategies.first(where: { $0.id == id }), let h = m.result?.hold.balance else { return }
+            m.selected = id
+            m.pretend(s, s.sliders.map { $0.start(.weeks) }, Attempt(id: 0, balance: zip(s.balance, h).map { ($0 * $1).squareRoot() }, annual: 0.11, drop: -0.48, position: 0.42, recent: 0.09))
+        }
+        let saved = Plan(id: 0, years: 10, most: 30, paid: 120, worth: 489.6, low: -0.119, since: "2017-01-03", values: [])
+        for (size, w, h) in [("", 1280.0, 860.0), ("-small", 900, 640), ("-tall", 1280, 2000), ("-narrow", 418, 1400)] { add("\(t)\(size)-yours", w, h) { open($0); $0.showStrategies(); mix($0, "breakout") } }
+        add("\(t)-plan", 1280, 1500) { open($0); $0.horizon = .longer; $0.showStrategies(); $0.pretend(plan: saved) }
+        for id in ids.dropFirst(4).prefix(1) { add("\(t)-pointed") { open($0); $0.showStrategies(); ($0.pointed, $0.marks) = (0.6, id) } }
         add("\(t)-search-half") { open($0); $0.showStrategies(); $0.find = "breakout >" }
         add("\(t)-search-none") { open($0); $0.showStrategies(); $0.find = ">500%" }
         for id in ids { add("\(t)-one-\(id)", 1280, 2000) { open($0); $0.showStrategies(); $0.selected = id } }

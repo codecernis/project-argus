@@ -55,6 +55,9 @@ public func questions(_ r: TickerResult, range: Int, horizon: Horizon, today: St
 public func priceText(_ v: Double, _ r: TickerResult) -> String { priceText(v, kind: r.kind, currency: r.currency) }
 public func priceText(_ v: Double, kind: String, currency: String) -> String { money(v, kind == "INDEX" ? "" : currency, digits: kind == "CURRENCY" && v < 10 ? 4 : v < 10_000 ? 2 : 0) }
 
+/// What a thousand of it is counted in: pounds for a share priced in pence.
+public func coin(_ r: TickerResult) -> String { r.company?.currency ?? wholes[r.currency] ?? r.currency }
+
 /// A share without its sign or plus: "36%".
 private func plain(_ v: Double) -> String { percent(abs(v)).replacingOccurrences(of: "+", with: "") }
 private func fine(_ v: Double, _ digits: Int) -> String { String(format: "%.\(digits)f%%", v * 100) }
@@ -70,8 +73,7 @@ private let kinds = [
 private struct Say {
     let r: TickerResult, range: Stretch, today: String
     var c: Company? { r.company }
-    /// What a thousand is counted in: pounds for a share priced in pence.
-    var coin: String { c?.currency ?? wholes[r.currency] ?? r.currency }
+    var coin: String { ArgusCore.coin(r) }
     /// What the company's own totals are in.
     var books: String { c?.reportsIn ?? coin }
     var share: Bool { r.kind == "EQUITY" }

@@ -23,7 +23,7 @@ public struct Strategy: Decodable, Sendable, Identifiable {
     /// Its yearly return over the last five years. Nil if the test is shorter.
     public var recent: Double? = nil
     /// What can be dragged. None for one with nothing to choose.
-    public var sliders: [Slider] = []
+    public var sliders: [Knob] = []
     public var order: String = ""
 }
 

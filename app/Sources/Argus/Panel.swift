@@ -24,7 +24,7 @@ struct Panel: Explains {
     // MARK: Every strategy
 
     @ViewBuilder private var every: some View {
-        let all = r.thisYear, held = r.heldYear, filter = m.filter, found = all.filter { filter.finds($0, held: held) }
+        let all = r.thisYear, held = r.heldYear, filter = m.filter, bright = m.bright, found = all.filter { filter.finds($0, held: held) }
         VStack(alignment: .leading, spacing: 4) {
             Text(yearTruth(all, held: held, year: r.year)).fontWeight(.semibold).whole().textSelection(.enabled)
             if !all.isEmpty {
@@ -32,6 +32,8 @@ struct Panel: Explains {
                           ["A strategy is a rule for when to hold it, and how much.", "Green is the best of these, not better than just holding.", "Strategies trade at the next day's open, so just holding is counted that way here too. It can be a few points off the chart, which goes by closing prices.", "One year is short, and early in January it's only days. Choose a strategy to see its whole test."])
             }
         }
+        // Someone in for years sees the plan before the ranking.
+        if m.plans, m.horizon == .longer { MonthlyPlan(m: m, r: r) }
         let four = bestAndWorst(all)
         if !four.isEmpty {
             Grid(horizontalSpacing: 10, verticalSpacing: 10) {
@@ -47,23 +49,29 @@ struct Panel: Explains {
             VStack(spacing: 2) {
                 HStack(spacing: 10) { Spacer(minLength: 0); Text(r.year).frame(width: gained, alignment: .trailing); Text("Worst drop").frame(width: fell, alignment: .trailing) }
                     .font(.system(size: 12)).foregroundStyle(Theme.subtext).padding(.horizontal, 10).padding(.bottom, 2).accessibilityHidden(true)
-                line("Just holding", "arrow.right", Theme.subtext, held).background(Theme.base.opacity(0.7), in: .rect(cornerRadius: 10))
+                line("Just holding", "arrow.right", Theme.subtext, held, nil).background(Theme.base.opacity(0.7), in: .rect(cornerRadius: 10))
                     .accessibilityElement().accessibilityLabel("Just holding, \(percent(held.gain)) this year, \(percent(held.drop)) at worst")
                 ForEach(found) { p in
-                    Button { m.selected = p.id } label: { line(p.strategy.name, symbol(strategy: p.id), color(p.strategy, in: r), p.year).contentShape(.rect) }
+                    Button { m.selected = p.id } label: { line(p.strategy.name, symbol(strategy: p.id), bright.contains(p.id) ? color(p.strategy) : Theme.grey, p.year, p.strategy).contentShape(.rect) }
                         .buttonStyle(Row(marked: false)).accessibilityLabel("\(p.strategy.name), \(percent(p.year.gain)) this year, \(percent(p.year.drop)) at worst")
                 }
             }.padding(10).card(14)
         }
+        if m.plans, m.horizon != .longer { MonthlyPlan(m: m, r: r) }
         Cautions(m: m, r: r)
     }
 
     private let gained: CGFloat = 54, fell: CGFloat = 66
 
-    private func line(_ name: String, _ symbol: String, _ color: Color, _ y: Year) -> some View {
+    private func line(_ name: String, _ symbol: String, _ color: Color, _ y: Year, _ s: Strategy?) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).frame(width: 20)
-            Text(name).lineLimit(3).whole().multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).lineLimit(3).whole().multilineTextAlignment(.leading)
+                if let s, let kind = kind(strategy: s.id) {
+                    Text("\(Text(kind.rawValue).foregroundStyle(Tint.of(kind)).fontWeight(.semibold)) \(Text("· \(holdingText(s.now.position).lowercased())").foregroundStyle(Theme.subtext))").font(.system(size: 11))
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
             Text(percent(y.gain)).fontWeight(.semibold).frame(width: gained, alignment: .trailing)
             Text(percent(y.drop)).foregroundStyle(Theme.subtext).frame(width: fell, alignment: .trailing)
         }.monospacedDigit().padding(.horizontal, 10).padding(.vertical, 9)
@@ -102,9 +110,13 @@ struct Panel: Explains {
         Button { m.selected = nil } label: { Label("All strategies", systemImage: "chevron.left") }.buttonStyle(Pill())
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 9) {
-                Image(systemName: symbol(strategy: p.id)).font(.system(size: 17, weight: .semibold)).foregroundStyle(color(p.strategy, in: r)).modifier(Bounce()).accessibilityHidden(true)
+                Image(systemName: symbol(strategy: p.id)).font(.system(size: 17, weight: .semibold)).foregroundStyle(color(p.strategy)).modifier(Bounce()).accessibilityHidden(true)
                 Text(p.strategy.name).serif(20, .semibold).accessibilityAddTraits(.isHeader)
             }
+            Chips {
+                if let kind = kind(strategy: p.id) { Chip(Badge(kind.rawValue), Tint.of(kind)) }
+                ForEach(pills(p.strategy), id: \.text) { Chip($0, Tint.blue) }
+            }.padding(.vertical, 4)
             Text("\(percent(p.year.gain)) so far in \(r.year), against \(percent(r.heldYear.gain)) for just holding.").whole().textSelection(.enabled)
         }
         StrategyCards(m: m, r: r, s: p.strategy)
