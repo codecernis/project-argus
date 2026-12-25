@@ -1,5 +1,5 @@
 from argus.market import days_in_year
-from argus.strategy import Strategy
+from argus.strategy import Slider, Strategy
 
 
 class SteadyRisk(Strategy):
@@ -7,6 +7,10 @@ class SteadyRisk(Strategy):
     description = ("Never guesses which way the price will go. It holds less when prices get wild and more when "
                    "they calm down, so the ride stays about as bumpy all the way.")
     settings = [0.10, 0.15, 0.20]       # how bumpy the ride may be, as yearly volatility
+    sliders = [Slider("Yearly swing to aim for", 5, 50, 1, (20, 20, 15, 15), "%")]
+
+    def chosen(self, values):
+        return values[0] / 100
 
     def position(self, prices, setting):
         wild = prices.Close.pct_change().rolling(20).std() * days_in_year(prices.index) ** 0.5

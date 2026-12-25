@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from argus.strategy import Strategy
+from argus.strategy import Slider, Strategy
 
 
 class Breakout(Strategy):
@@ -9,6 +9,8 @@ class Breakout(Strategy):
     description = ("Buys when the price closes at a new high, and sells when it closes at a new low. "
                    "Mostly small losses, paid for by the occasional big run.")
     settings = [(20, 10), (55, 20), (100, 50)]      # days for the high, days for the low
+    sliders = [Slider("Days for the high", 10, 200, 5, (20, 55, 100, 200)), Slider("Days for the low", 5, 100, 5, (10, 20, 50, 100))]
+    order = "falling"
 
     def position(self, prices, setting):
         close, (high, low) = prices.Close, setting

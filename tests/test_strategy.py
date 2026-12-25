@@ -49,11 +49,12 @@ class Find(Folder):
         self.put("exits.py", "import sys\nsys.exit()")
         self.put("crashes.py", "raise RuntimeError('first\\nsecond')")
         self.put("no_settings.py", GOOD.format(name="X") + "    settings = []\n")
+        self.put("slides.py", GOOD.format(name="X") + "    sliders = [3]\n")
         self.put("_notes.py", "def oops(:")
         found, errors = strategy.find(self.folder)
         self.assertEqual([s.id for s in found], ["good"])
         self.assertEqual(sorted(errors), ["crashes.py", "empty.py", "exits.py", "nameless.py", "no_settings.py",
-                                          "number.py", "silent.py", "typo.py"])
+                                          "number.py", "silent.py", "slides.py", "typo.py"])
         self.assertEqual(errors["nameless.py"], "has no name")
         self.assertEqual(errors["silent.py"], "has no description")
         self.assertIn("quotes", errors["number.py"])

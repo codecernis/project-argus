@@ -2,11 +2,11 @@
 import functools
 import json
 import logging
-import queue
 import re
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+
+from argus.talk import newest
 
 YEARS = 5           # data.build turns away anything newer
 
@@ -168,22 +168,6 @@ def quiet() -> None:
 def serve(lines, say, find=find, ready=quiet) -> None:
     """Answer the app until it goes away. Only the newest question matters, so older ones waiting are skipped."""
     say(json.dumps({"exchanges": [ANY, *EXCHANGES], "kinds": [EVERYTHING, *KINDS], "unlisted": [k for k, v in KINDS.items() if not v[1]]}))
-    waiting = queue.SimpleQueue()
-
-    def read():
-        for line in lines:
-            waiting.put(line)
-        waiting.put(None)
-    threading.Thread(target=read, daemon=True).start()
     ready()
-    while (line := waiting.get()) is not None:
-        while not waiting.empty():
-            newer = waiting.get()
-            if newer is None:
-                return
-            line = newer
-        try:
-            question = json.loads(line)
-        except ValueError:
-            continue
+    for question in newest(lines):
         say(json.dumps(answer(question, find)))

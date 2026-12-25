@@ -34,3 +34,8 @@ def luck(prices: pd.DataFrame, sim, market) -> float | None:
     real = score(held)
     starts = np.random.default_rng(0).integers(APART, len(held) - APART, TRIES)
     return float(np.mean([score(np.roll(held, s)) < real for s in starts]))
+
+
+def recent(returns: pd.Series, days: int) -> float | None:
+    """The yearly return over the last five years, or None if the test is shorter."""
+    return measures(returns.iloc[-5 * days:], days)["annual"] if len(returns) >= 5 * days else None

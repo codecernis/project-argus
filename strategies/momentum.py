@@ -1,4 +1,4 @@
-from argus.strategy import Strategy
+from argus.strategy import Slider, Strategy
 
 
 class Momentum(Strategy):
@@ -6,6 +6,7 @@ class Momentum(Strategy):
     description = ("Holds if the price is higher than it was a while ago. The whole idea is that things going up "
                    "tend to keep going up, until they don't.")
     settings = [21, 63, 126, 252]       # how many days ago to compare with
+    sliders = [Slider("Days to look back", 10, 300, 1, (21, 63, 126, 252))]
 
     def position(self, prices, setting):
         return (prices.Close > prices.Close.shift(setting)).astype(float)

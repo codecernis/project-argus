@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from argus.strategy import Strategy
+from argus.strategy import Slider, Strategy
 
 RECOVERED = 55
 
@@ -11,6 +11,7 @@ class BuyTheDip(Strategy):
     description = ("Waits for a sharp fall, measured by RSI, buys, and sells once the price has recovered. "
                    "Spends most of its life waiting.")
     settings = [25, 30, 35]             # how low RSI has to go
+    sliders = [Slider("How low RSI must go", 15, 45, 1, (35, 30, 25, 25), "")]
 
     def position(self, prices, setting):
         change = prices.Close.diff()
