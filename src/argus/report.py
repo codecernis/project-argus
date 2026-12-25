@@ -1,6 +1,7 @@
 """Run every strategy on one ticker, and write what the app shows."""
 import json
 import shutil
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -9,14 +10,14 @@ import pandas as pd
 
 from argus import company, data, stock
 from argus.files import home, write_json
-from argus.score import luck, measures
+from argus.score import luck, measures, recent
 from argus.search import PLAIN
 from argus.strategy import FOLDER, find
 from argus.walk import simulate, walk_forward
 
-FORMAT = 3
-LISTED = (1, 2, FORMAT)     # older ones lack what the app now shows, so it tests them again when they're opened
-SURE = 0.95         # the share of random timings a result has to beat
+FORMAT = 4
+LISTED = (1, 2, 3, FORMAT)     # older ones lack what the app now shows, so it tests them again when they're opened
+SURE = 0.99         # the share of random timings a result has to beat. Nine strategies a ticker find luck too often at 0.95
 
 
 def verdict(mine: float, holding: float, lucky: float | None, made: float) -> str:
@@ -42,6 +43,7 @@ def entry(df: pd.DataFrame, strategy, market, holding: float) -> dict:
         "balance": balance(sim.returns), "held": held + held[-1:],
         "measures": got | {"invested": float(sim.held.mean()), "trades": sim.trades},
         "luck": lucky, "promised": float(np.mean(promised)) if promised else None,
+        "recent": recent(sim.returns, market.days), "sliders": [asdict(s) for s in strategy.sliders], "order": strategy.order,
         "verdict": verdict(got["risk"], holding, lucky, got["money"]),
         "now": {"decided": str(decided.index[-1].date()), "position": round(float(last.position), 4), "reason": str(last.reason)},
         "windows": windows,
@@ -74,7 +76,7 @@ def run(ticker: str, folder: Path = FOLDER, download=data.yahoo, now: datetime |
         "days": market.days, "cost": market.cost, "years": p.years, "short": p.short, "notes": p.notes,
         "from": dates[0], "through": dates[-1], "ran": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
         "price": price, "lately": stock.lately(df, market.days, p.frame.Close) | {"close": price["close"][-1]}, "ranges": stock.ranges(df, market.days, p.jump), "company": about,
-        "dates": dates, "hold": {"balance": balance(hold.returns), "measures": held},
+        "dates": dates, "hold": {"balance": balance(hold.returns), "measures": held, "recent": recent(hold.returns, market.days)},
         "strategies": entries, "failed": failed,
     }
     write_json(data.folder(ticker) / "result.json", result)
@@ -90,7 +92,7 @@ def results() -> list[tuple[dict, list]]:
             r = json.loads(path.read_text(encoding="utf-8"))
             if r["format"] in LISTED:
                 row = {k: r[k] for k in ("ticker", "name", "through", "years", "short")}
-                row["beats"] = sum(s["verdict"] == "beats" for s in r["strategies"])
+                row["beats"] = sum(s["verdict"] == "beats" and s["luck"] > SURE for s in r["strategies"])       # older ones had a lower bar
                 found.append((row, [s["luck"] for s in r["strategies"] if s["luck"] is not None]))
         except (OSError, ValueError, KeyError, TypeError):
             continue
@@ -103,7 +105,7 @@ def index() -> dict:
     scores = [x for _, lucks in found for x in lucks]
     out = {
         "tickers": [row for row, _ in found],
-        "tally": {"tested": len(scores), "lucky": sum(x > SURE for x in scores), "expected": round((1 - SURE) * len(scores), 2)},
+        "tally": {"tested": len(scores), "lucky": sum(x > SURE for x in scores), "expected": round((1 - SURE) * len(scores), 2), "bar": SURE},
     }
     write_json(home() / "tickers/index.json", out)
     return out

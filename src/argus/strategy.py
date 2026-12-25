@@ -23,10 +23,23 @@ class Fitted:
     promised: float | None = None
 
 
+@dataclass(frozen=True)
+class Slider:
+    """A number in a setting that can be dragged. `starts` is where it stands for weeks, months, 1 to 5 years and longer."""
+    name: str
+    low: int
+    high: int
+    step: int
+    starts: tuple[int, int, int, int]
+    unit: str = "days"      # or "%", "month" for a month's name, or "" for a plain number
+
+
 class Strategy:
     """One strategy. Set name and description, then write position(), holding() and cash()."""
     name = description = ""
     settings: list = [None]
+    sliders: list = []  # none means there's nothing to drag
+    order = ""          # with two: "rising" keeps the first below the second, "falling" never lets the second pass the first
     id = code = ""      # the file's name and a fingerprint of it, filled in when it loads
 
     def position(self, prices: pd.DataFrame, setting) -> pd.Series:
@@ -44,6 +57,10 @@ class Strategy:
     def label(self, setting) -> str:
         """The setting in a few plain words."""
         return "" if setting is None else str(setting)
+
+    def chosen(self, values: list):
+        """The setting the sliders stand at."""
+        return values[0] if len(values) == 1 else tuple(values)
 
     def fit(self, past: pd.DataFrame, rows: int, market) -> Fitted:
         """Choose the setting with the best return for risk over the last `rows` days. Learners replace this."""
@@ -101,6 +118,9 @@ def load(path: Path) -> Strategy:
             raise Broken(f"its {fact} needs quotes around it")
     if not strategy.settings:
         raise Broken("has no settings; use [None] if there is nothing to choose")
+    for s in strategy.sliders:
+        if not isinstance(s, Slider) or len(s.starts) != 4 or s.step <= 0 or not all(s.low <= at <= s.high for at in s.starts):
+            raise Broken("has a slider that doesn't add up")
     strategy.id = path.stem
     strategy.code = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
     return strategy

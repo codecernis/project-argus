@@ -99,7 +99,7 @@ class Verdict(unittest.TestCase):
     def test_losing_money_or_never_trading_is_no_better(self):
         for made_money in (-0.9, 0.0):
             self.assertEqual(report.verdict(0.0, -0.5, 0.99, made_money), "no better")
-        self.assertEqual(report.verdict(1.0, 0.5, 0.99, 0.2), "beats")
+        self.assertEqual(report.verdict(1.0, 0.5, 0.995, 0.2), "beats")
 
 
 class Odd(test_report.Home):

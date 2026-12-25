@@ -49,7 +49,7 @@ class Run(Home):
     def test_the_file_has_what_the_app_needs(self):
         self.run_one()
         r = self.read("AAA/result.json")
-        self.assertEqual((r["format"], r["ticker"], r["name"], r["days"], r["cost"], r["short"]), (3, "AAA", "Made Up Inc", 252, 5.0, True))
+        self.assertEqual((r["format"], r["ticker"], r["name"], r["days"], r["cost"], r["short"]), (4, "AAA", "Made Up Inc", 252, 5.0, True))
         self.assertEqual([s["id"] for s in r["strategies"]], ["momentum", "steady_risk"])
         n = len(r["dates"])
         self.assertEqual(n, 1600 - 504 - 1)
@@ -60,6 +60,7 @@ class Run(Home):
             self.assertEqual(s["balance"][0], 1.0)
             self.assertEqual(set(s["measures"]), {"risk", "money", "annual", "drop", "invested", "trades"})
             self.assertEqual(s["now"]["decided"], r["through"])
+            self.assertEqual((s["recent"], r["hold"]["recent"]), (None, None))      # under five years of test
             self.assertAlmostEqual(s["promised"], np.mean([w["promised"] for w in s["windows"]]))
             self.assertAlmostEqual(s["measures"]["money"], s["balance"][-1] - 1, places=6)
 
@@ -67,6 +68,13 @@ class Run(Home):
         self.run_one()
         opens, r = made_up.prices(1600).Open, self.read("AAA/result.json")
         self.assertAlmostEqual(r["hold"]["balance"][-1], opens.iloc[-1] / opens.iloc[505] * (1 - 5 / 10_000), places=3)
+
+    def test_the_last_five_years(self):
+        self.run_one(days=2400)
+        r = self.read("AAA/result.json")
+        for x in (r["hold"], *r["strategies"]):
+            self.assertAlmostEqual(x["recent"], (x["balance"][-1] / x["balance"][-1261]) ** (252 / 1260) - 1, places=6)
+        self.assertEqual(r["strategies"][0]["sliders"], [{"name": "Days to look back", "low": 10, "high": 300, "step": 1, "starts": [21, 63, 126, 252], "unit": "days"}])
 
     def test_same_prices_same_file(self):
         self.run_one()
@@ -108,7 +116,7 @@ class Run(Home):
 
 class Verdict(unittest.TestCase):
     def test_words(self):
-        for mine, hold, luck, word in ((1.0, 0.5, 0.96, "beats"), (1.0, 0.5, 0.95, "maybe luck"), (1.0, 0.5, None, "maybe luck"), (0.5, 0.5, 0.99, "no better"), (0.4, 0.5, 0.99, "no better")):
+        for mine, hold, luck, word in ((1.0, 0.5, 0.991, "beats"), (1.0, 0.5, 0.99, "maybe luck"), (1.0, 0.5, 0.96, "maybe luck"), (1.0, 0.5, None, "maybe luck"), (0.5, 0.5, 0.99, "no better"), (0.4, 0.5, 0.99, "no better")):
             self.assertEqual(report.verdict(mine, hold, luck, 0.1), word)
 
 
@@ -119,7 +127,7 @@ class Index(Home):
         index = self.read("index.json")
         self.assertEqual([t["ticker"] for t in index["tickers"]], ["AAA", "BBB"])
         scores = [s["luck"] for t in ("AAA", "BBB") for s in self.read(f"{t}/result.json")["strategies"]]
-        self.assertEqual(index["tally"], {"tested": 4, "lucky": sum(x > 0.95 for x in scores), "expected": 0.2})
+        self.assertEqual(index["tally"], {"tested": 4, "lucky": sum(x > 0.99 for x in scores), "expected": 0.04, "bar": 0.99})
 
     def test_a_damaged_or_other_file_is_left_out(self):
         self.run_one("AAA")
@@ -133,10 +141,19 @@ class Index(Home):
     def test_older_results_stay_listed(self):
         self.run_one("AAA")
         new = self.read("AAA/result.json")
-        for n in (1, 2):
+        for n in (1, 2, 3):
             (self.home / f"tickers/OLD{n}").mkdir()
             (self.home / f"tickers/OLD{n}/result.json").write_text(json.dumps(new | {"format": n, "ticker": f"OLD{n}"}))
-        self.assertEqual([t["ticker"] for t in report.index()["tickers"]], ["AAA", "OLD1", "OLD2"])
+        self.assertEqual([t["ticker"] for t in report.index()["tickers"]], ["AAA", "OLD1", "OLD2", "OLD3"])
+
+
+    def test_an_older_win_is_held_to_the_new_bar(self):
+        self.run_one("AAA")
+        r = self.read("AAA/result.json")
+        for s, lucky in zip(r["strategies"], (0.97, 0.995)):
+            s.update(verdict="beats", luck=lucky)
+        (self.home / "tickers/AAA/result.json").write_text(json.dumps(r | {"format": 3}))
+        self.assertEqual(report.index()["tickers"][0]["beats"], 1)
 
 
 class Commands(Home):

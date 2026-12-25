@@ -9,16 +9,17 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from argus import company, data, lookahead, report, search
+from argus import attempt, company, data, lookahead, report, search
 from argus.strategy import FOLDER, find
 
-STARTER = '''from argus.strategy import Strategy
+STARTER = '''from argus.strategy import Slider, Strategy
 
 
 class {cls}(Strategy):
     name = {name!r}
     description = "Say what it does and why anyone thinks it works."
     settings = [50, 100, 200]      # the choices; Argus picks one each quarter from the past two years
+    sliders = [Slider("Days in the average", 10, 300, 5, (50, 50, 100, 200))]      # lowest, highest, step, and where it starts for weeks, months, years and longer
 
     def position(self, prices, setting):
         """0 is all cash, 1 is all in. Row N may only use rows up to N."""
@@ -71,7 +72,7 @@ def show(args, folder, download, now, say) -> int:
     for t in found["tickers"]:
         say(f"{t['ticker']:<12}{t['name'][:36]:<38}to {t['through']}  {t['beats']} clearly better")
     n = found["tally"]
-    say(f"{n['tested']} results. {n['lucky']} beat 95% of random timings. Luck alone would give about {n['expected']:.0f}.")
+    say(f"{n['tested']} results. {n['lucky']} beat {report.SURE:.0%} of random timings. Luck alone would give about {n['expected']:.0f}.")
     return 0
 
 
@@ -163,6 +164,11 @@ def serve(args, folder, download, now, say) -> int:
     return 0
 
 
+def tries(args, folder, download, now, say) -> int:
+    attempt.serve(sys.stdin, say, folder)
+    return 0
+
+
 def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=out, figures=company.nothing) -> int:
     parser = argparse.ArgumentParser(prog="argus", description="Tests simple trading rules on any ticker, without letting them see the future.")
     commands = parser.add_subparsers(required=True, metavar="command")
@@ -182,6 +188,7 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
     p.add_argument("--type", choices=[search.EVERYTHING, *search.KINDS], default=search.EVERYTHING, metavar="TYPE", help=", ".join(search.KINDS))
     p.set_defaults(go=look)
     commands.add_parser("serve", help="answer the app's searches").set_defaults(go=serve)
+    commands.add_parser("try", help="answer the app's sliders").set_defaults(go=tries)
     p = commands.add_parser("new", help="write a starter strategy file")
     p.add_argument("name")
     p.set_defaults(go=new)

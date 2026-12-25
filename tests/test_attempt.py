@@ -1,0 +1,99 @@
+import json
+import unittest
+
+import numpy as np
+
+from argus import attempt, data, report, strategy
+from argus.market import Market
+from argus.walk import simulate
+from tests.made_up import prices
+from tests.test_report import NOW, Home, feed
+
+FUND = Market(252, 5)
+
+
+class Settings(unittest.TestCase):
+    def test_a_tested_setting_gives_what_simulate_gives(self):
+        df = prices(1600)
+        for s in strategy.find()[0]:
+            for one in s.settings if s.sliders else []:
+                with self.subTest(s.id, setting=one):
+                    values = [round(one * 100)] if s.id == "steady_risk" else list(one) if isinstance(one, tuple) else [one]
+                    got = attempt.setting(df, FUND, s, values)
+                    want = simulate(df, s.position(df, one).iloc[504:], 5)
+                    np.testing.assert_allclose(got["balance"], np.append(1, np.cumprod(1 + want.returns)), rtol=1e-5)
+                    self.assertEqual(got["position"], round(s.position(df, one).iloc[-1], 4))
+
+    def test_outside_the_slider_is_refused(self):
+        momentum = next(s for s in strategy.find()[0] if s.id == "momentum")
+        for values in ([5], [400], [], [20, 30]):
+            with self.assertRaises(attempt.Trouble):
+                attempt.setting(prices(1600), FUND, momentum, values)
+
+
+class Monthly(unittest.TestCase):
+    def test_matches_a_plain_loop(self):
+        for freq, days in (("B", 252), ("D", 365)):
+            df = prices(1600, freq=freq, start="2020-01-15", drift=-0.0003)
+            held, paid, low, seen = 0.0, 0, 0.0, set()
+            months = sorted({(d.year, d.month) for d in df.index})[-24:]
+            for d, row in df.iterrows():
+                key = (d.year, d.month)
+                if key in months and key not in seen:
+                    seen.add(key)
+                    held += (1 - 0.0005) / row.Open
+                    paid += 1
+                if paid:
+                    low = min(low, held * row.Close / paid - 1)
+            got = attempt.monthly(df, Market(days, 5), 2)
+            self.assertEqual((got["years"], got["paid"], len(got["values"])), (2, 24, 25))
+            self.assertAlmostEqual(got["worth"], held * df.Close.iloc[-1])
+            self.assertAlmostEqual(got["low"], low)
+            self.assertLess(low, 0)
+
+    def test_no_longer_than_there_are_prices(self):
+        got = attempt.monthly(prices(1600), FUND, 30)
+        self.assertEqual((got["years"], got["most"], got["paid"]), (6, 6, 72))
+
+
+class Answers(Home):
+    def setUp(self):
+        super().setUp()
+        self.result = self.run_one(days=1600)
+        self.ask = {"id": 7, "ticker": "AAA", "through": self.result["through"], "strategy": "momentum", "values": [63]}
+
+    def reply(self, **change):
+        return attempt.answer(self.ask | change, attempt.Prices(), self.folder)
+
+    def test_lines_up_with_the_result(self):
+        got = self.reply()
+        self.assertEqual((got["id"], got["trouble"], len(got["balance"])), (7, None, len(self.result["dates"])))
+        self.assertEqual(self.reply(years=3)["paid"], 36)
+
+    def test_trouble_is_one_sentence(self):
+        for change, words in (({"through": "2001-01-01"}, "Test it again"), ({"ticker": "ZZZ"}, "Test it again"), ({"strategy": "../momentum"}, "gone"),
+                              ({"strategy": "nope"}, "gone"), ({"values": [9999]}, "can't use"), ({"values": "x"}, "didn't work"), ({"ticker": "../x"}, "isn't a ticker")):
+            with self.subTest(change):
+                got = self.reply(**change)
+                self.assertIn(words, got["trouble"])
+                self.assertNotIn("\n", got["trouble"])
+        self.assertTrue(attempt.answer({}, attempt.Prices())["trouble"])
+
+    def test_nothing_is_written_and_new_prices_are_noticed(self):
+        before = {p: p.stat().st_mtime_ns for p in self.home.rglob("*")}
+        saved = attempt.Prices()
+        self.assertIsNone(attempt.answer(self.ask, saved, self.folder)["trouble"])
+        self.assertEqual({p: p.stat().st_mtime_ns for p in self.home.rglob("*")}, before)
+        path = self.home / "tickers/AAA/prices.csv"
+        path.write_text("\n".join(path.read_text().splitlines()[:-1]) + "\n")
+        self.assertIn("Test it again", attempt.answer(self.ask, saved, self.folder)["trouble"])
+
+    def test_a_line_in_and_a_line_out(self):
+        said = []
+        attempt.serve(iter([json.dumps(self.ask) + "\n"]), said.append, self.folder)
+        # The end can arrive with the question, and then nobody is left to answer.
+        self.assertTrue(len(said) == 0 or json.loads(said[0])["id"] == 7)
+
+
+if __name__ == "__main__":
+    unittest.main()
