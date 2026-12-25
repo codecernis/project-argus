@@ -76,6 +76,8 @@ final class Model: ObservableObject {
     private var live = false, busy = false, stopped = false, asked = 0
     private var waiting: Task<Void, Never>?, settling: Task<Void, Never>?
     private var askedTry = 0, askedPlan = 0, asking = ""
+    /// Whether an answer is still on its way.
+    private var awaitingTry = false, awaitingPlan = false
 
     init(home: Home) {
         self.home = home
@@ -224,6 +226,7 @@ final class Model: ObservableObject {
     /// Back to where the sliders start, with nothing of yours on the chart.
     func reset(_ s: Strategy) {
         askedTry += 1
+        awaitingTry = false
         settling?.cancel()
         dragged[s.id] = nil
         (attempt, attemptTrouble) = (nil, nil)
@@ -243,6 +246,7 @@ final class Model: ObservableObject {
             try? await Task.sleep(for: .milliseconds(400))
             if !Task.isCancelled { tries.insert("\(s.id) \(values)") }
         }
+        awaitingTry = true
         send(Ask(id: askedTry * 2, ticker: r.ticker, through: r.through, strategy: s.id, values: values)) { [self] in (attempt, attemptTrouble) = (nil, $0) }
     }
 
@@ -259,6 +263,7 @@ final class Model: ObservableObject {
         guard let r = result, plans else { return }
         askedPlan += 1
         planTrouble = nil
+        awaitingPlan = true
         send(Ask(id: askedPlan * 2 + 1, ticker: r.ticker, through: r.through, years: years)) { [self] in (plan, planTrouble) = (nil, $0) }
     }
 
@@ -267,7 +272,8 @@ final class Model: ObservableObject {
         guard live else { return }
         do {
             try tryer.start { [self] line in heard(line) } ended: { [self] in
-                if attempt == nil, !dragged.isEmpty { attemptTrouble = "The sliders stopped. Move one to restart them." }
+                if awaitingTry { (attempt, attemptTrouble, awaitingTry) = (nil, "The sliders stopped. Move one to restart them.", false) }
+                if awaitingPlan { (plan, planTrouble, awaitingPlan) = (nil, "That stopped. Open it again to restart it.", false) }
             }
             tryer.ask(question)
         } catch { trouble(explain(error)) }
@@ -275,6 +281,7 @@ final class Model: ObservableObject {
 
     private func heard(_ line: Data) {
         let read = JSONDecoder()
+        if let id = (try? read.decode(Answered.self, from: line))?.id { if id == askedTry * 2 { awaitingTry = false } else if id == askedPlan * 2 + 1 { awaitingPlan = false } }
         if let got = try? read.decode(Attempt.self, from: line) {
             guard got.id == askedTry * 2 else { return }        // an older question's answer
             if got.balance.count == result?.dates.count { attempt = (asking, got) } else { (attempt, attemptTrouble) = (nil, "The saved prices have changed. Test it again to try settings.") }
@@ -289,6 +296,7 @@ final class Model: ObservableObject {
     private func forget() {
         askedTry += 1
         askedPlan += 1
+        (awaitingTry, awaitingPlan) = (false, false)
         settling?.cancel()
         (dragged, attempt, attemptTrouble, plan, planTrouble) = ([:], nil, nil, nil, nil)
         if panel { planAgain() }
@@ -381,3 +389,6 @@ final class Model: ObservableObject {
     func stop() { stopped = true; engine.stop() }
     func quit() { stop(); finder.stop(); tryer.stop() }
 }
+
+/// Any answer from `argus try`.
+private struct Answered: Decodable { let id: Int }

@@ -8,9 +8,12 @@ Read this first.
 
 Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
+**Argus 5.7 is built and not merged, installed or pushed.** It's on `feat/sliders-options`, in `~/developer/project/argus-brainstorm`. Each strategy has sliders with a live dashed line, there are nine strategies, line names on the chart, coloured pills, and a "Buy a bit every month" card. A win now has to beat 99% of random timings. Results from 5.6 are tested again when opened, on the saved prices.
+
 ## Next
 
-1. **5.7 and 5.8, waiting for Kyle's yes:** sliders, four more strategies, colour, then options. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). On the unmerged, unpushed branch `feat/sliders-options`. Nothing built.
+1. **Kyle:** try 5.7, then say whether to merge and install.
+2. **5.8, options:** delta, theta and the rest, for US tickers only. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). Not started. Waits for his word.
 
 ## Open
 
@@ -77,3 +80,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | Kyle tried the tabs and sliding list and chose one page instead: a pill at the top right, a panel on the right, four cards, a search and a list. "Return" is this year's profit. Built the same day on the same branch |
 | 2026-12-26 | Kyle: "Looking good", but choosing a strategy "feels flat". Motion added, then merged into `main`, installed and pushed, as he asked |
 | 2026-12-26 | Kyle asked for the sliders, more strategies, colour with pills, and metrics for option traders. Two agents researched and trialled them. Design written, waiting for his yes |
+| 2026-12-26 | On Kyle's word ("Build 5.7"), sliders, four more strategies, pills and the monthly plan built, reviewed by an Opus agent, seven faults fixed, and driven in the window. Not merged, installed or pushed |

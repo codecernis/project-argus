@@ -4,8 +4,8 @@ import queue
 import threading
 
 
-def newest(lines):
-    """Each question, until the app goes away. Only the newest matters, so older ones still waiting are skipped."""
+def newest(lines, kind=lambda question: None):
+    """Each question, until the app goes away. Only the newest of each kind matters, so older ones still waiting are skipped."""
     waiting = queue.SimpleQueue()
 
     def read():
@@ -13,15 +13,16 @@ def newest(lines):
             waiting.put(line)
         waiting.put(None)
     threading.Thread(target=read, daemon=True).start()
-    while (line := waiting.get()) is not None:
-        while not waiting.empty():
-            newer = waiting.get()
-            if newer is None:
+    held = {}
+    while True:
+        while not held or not waiting.empty():
+            if (line := waiting.get()) is None:
                 return
-            line = newer
-        try:
-            question = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(question, dict):
-            yield question
+            try:
+                question = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(question, dict):
+                held.pop(kind(question), None)
+                held[kind(question)] = question
+        yield held.pop(next(iter(held)))

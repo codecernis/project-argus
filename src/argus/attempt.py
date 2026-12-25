@@ -94,5 +94,5 @@ def answer(question: dict, prices: Prices, folder: Path = FOLDER) -> dict:
 
 def serve(lines, say, folder: Path = FOLDER) -> None:
     prices = Prices()
-    for question in newest(lines):
+    for question in newest(lines, kind=lambda q: "years" in q):         # a slider mustn't silence the monthly plan
         say(json.dumps(answer(question, prices, folder)))

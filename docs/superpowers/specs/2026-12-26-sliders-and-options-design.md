@@ -1,6 +1,6 @@
 # Argus 5.7 and 5.8: sliders, more strategies, colour, and options
 
-Status: **waiting for Kyle's approval.** Nothing built. Evidence is in the [research](../../research/2026-12-26-options-and-strategies/README.md).
+Status: **5.7 approved and built** on 26 December 2026. **5.8 (options) is agreed in outline and not started.** Evidence is in the [research](../../research/2026-12-26-options-and-strategies/README.md).
 
 ## Why
 
