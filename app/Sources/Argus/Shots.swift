@@ -2,9 +2,9 @@ import AppKit
 import ArgusCore
 import SwiftUI
 
-/// `Argus --shots FOLDER [TICKER,TICKER]`: draws set-up states to PNG files and quits. It runs no engine,
+/// `Argus --shots FOLDER [TICKER,TICKER] [NAME,NAME]`: draws set-up states to PNG files and quits. With names, only the ones that end in them. It runs no engine,
 /// and draws the window's own view, so it needs no screen recording permission.
-func takeShots(_ window: NSWindow, into folder: String, only: String?) {
+func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [String] = []) {
     let home = Home.standard, wanted = only?.split(separator: ",").map(String.init)
     let tickers = ((try? home.index())?.tickers.map(\.ticker) ?? []).filter { wanted?.contains($0) ?? true }
     let some = [Found(ticker: "GLD", name: "Gold, as a fund", kind: "Commodities"), Found(ticker: "GC=F", name: "Gold futures", kind: "Commodities"),
@@ -53,6 +53,8 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?) {
         add("\(t)-small-one", 851, 1067) { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
         // Tiled, the window can be far narrower than its smallest size.
         add("\(t)-tiled", 566, 1700, open)
+        add("\(t)-tiled-strategies", 566, 1067) { open($0); $0.tab = .strategies }
+        add("\(t)-tiled-stock", 566, 1067, open)
         add("\(t)-tiled-one", 566, 1700) { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
         add("\(t)-tiled-label", 566, 1067) { open($0); ($0.tab, $0.pointed) = (.strategies, 0.5) }
         add("\(t)-tiled-full", 566, 1067) { open($0); $0.tab = .strategies; $0.full = true }
@@ -71,7 +73,7 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?) {
     try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     window.makeKeyAndOrderFront(nil)
     Task {
-        for (name, w, h, model) in states {
+        for (name, w, h, model) in states where named.isEmpty || named.contains(where: { name.hasSuffix("-\($0)") }) {
             let view = hosting(model)
             // In a box, since the window itself can't be taller than the screen.
             let box = NSView()

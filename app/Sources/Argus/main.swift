@@ -24,7 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.contentMinSize = .init(width: 900, height: 640)
         window.isReleasedWhenClosed = false
         if let shots {
-            takeShots(window, into: shots, only: CommandLine.arguments.last.flatMap { $0 == shots ? nil : $0 })
+let rest = Array(CommandLine.arguments.drop { $0 != shots }.dropFirst())
+            takeShots(window, into: shots, only: rest.first, named: rest.dropFirst().first?.split(separator: ",").map(String.init) ?? [])
         } else {
             window.contentView = hosting(model)
             window.center()

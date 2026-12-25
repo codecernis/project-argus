@@ -20,7 +20,7 @@ struct Detail: View {
         VStack(alignment: .leading, spacing: 8) {
             header
             if m.full {
-                VStack(alignment: .leading, spacing: 8) { chart; caption }.padding(.top, fade)
+                VStack(alignment: .leading, spacing: 8) { chart.zIndex(1); under }.padding(.top, fade)
             } else {
                 ScrollView {
                     page.frame(width: content).frame(maxWidth: .infinity).padding(.top, fade).padding(.bottom, Space.edge)
@@ -34,30 +34,21 @@ struct Detail: View {
         }
     }
 
-    @ViewBuilder private var page: some View {
-        switch m.tab {
-        case .stock:
-            VStack(alignment: .leading, spacing: Space.cards) {
-                VStack(alignment: .leading, spacing: 8) { chart.frame(height: chartHeight(window: window.height, beside: false)); caption }
-                Questions(m: m, r: r)
-            }
-        case .strategies:
-            let list = StrategyList(m: m, r: r, width: columnWidth(content)).frame(width: columnWidth(content))
-            if twoColumns(content) {
-                // Side by side, because choosing one changes the lines.
-                HStack(alignment: .top, spacing: Space.cards) {
-                    VStack(alignment: .leading, spacing: Space.cards) { lines; about }.frame(width: columnWidth(content))
-                    list
-                }
-            } else {
-                // The explanation comes last, so choosing one doesn't push the list away.
-                VStack(alignment: .leading, spacing: Space.cards) { lines; list; about }
+    /// The chart is the same on both tabs. Only what's under it changes.
+    private var page: some View {
+        VStack(alignment: .leading, spacing: Space.cards) {
+            VStack(alignment: .leading, spacing: 8) { chart.frame(height: chartHeight(window: window.height)).zIndex(1); under }.zIndex(1)     // its label can hang below it
+            switch m.tab {
+            case .stock: Questions(m: m, r: r)
+            case .strategies: StrategyList(m: m, r: r, width: content); about
             }
         }
     }
 
-    private var lines: some View {
-        VStack(alignment: .leading, spacing: 8) { chart.frame(height: chartHeight(window: window.height, beside: twoColumns(content))).zIndex(1); caption }.zIndex(1)     // its label can hang below it
+    /// The lines' names, where there are any, and the small print.
+    @ViewBuilder private var under: some View {
+        if m.tab == .strategies, !r.strategies.isEmpty { Key(m: m, r: r).padding(.vertical, 4) }
+        caption
     }
 
     @ViewBuilder private var about: some View {
@@ -117,9 +108,10 @@ struct Detail: View {
         let shown = !strategies ? [] : picked.map { [$0] } ?? r.strategies, price = Array(close[from...])
         return VStack(alignment: .leading, spacing: 8) {
             let change = Text(changeText(range, since: r.price.dates[from], kind: r.kind)).font(.system(size: 12)).foregroundStyle(Theme.subtext)
-            // Where it's narrow the buttons keep only their symbols, or they'd push the list off the edge.
+            // Where it's tight the buttons keep only their symbols before the change moves to its own line, so the chart is as tall on both tabs.
             ViewThatFits(in: .horizontal) {
                 controls(change)
+                controls(change).labelStyle(.iconOnly)
                 VStack(alignment: .leading, spacing: 8) { controls(nil); change.whole() }
                 VStack(alignment: .leading, spacing: 8) { controls(nil).labelStyle(.iconOnly); change.whole() }
             }
