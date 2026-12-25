@@ -3,16 +3,16 @@ import Testing
 
 @testable import ArgusCore
 
-private let high = Slider(name: "Days for the high", low: 10, high: 200, step: 5, starts: [20, 55, 100, 200], unit: "days")
-private let low = Slider(name: "Days for the low", low: 5, high: 100, step: 5, starts: [10, 20, 50, 100], unit: "days")
-private let short = Slider(name: "Short average", low: 5, high: 100, step: 5, starts: [10, 20, 50, 50], unit: "days")
-private let long = Slider(name: "Long average", low: 20, high: 300, step: 10, starts: [50, 100, 200, 200], unit: "days")
+private let high = Knob(name: "Days for the high", low: 10, high: 200, step: 5, starts: [20, 55, 100, 200], unit: "days")
+private let low = Knob(name: "Days for the low", low: 5, high: 100, step: 5, starts: [10, 20, 50, 100], unit: "days")
+private let short = Knob(name: "Short average", low: 5, high: 100, step: 5, starts: [10, 20, 50, 50], unit: "days")
+private let long = Knob(name: "Long average", low: 20, high: 300, step: 10, starts: [50, 100, 200, 200], unit: "days")
 
 @Test func slidersStopWhereTheyShould() {
     #expect(high.snapped(57.4) == 55 && high.snapped(57.6) == 60 && high.snapped(-9) == 10 && high.snapped(999) == 200)
     #expect(Horizon.allCases.map(high.start) == [20, 55, 100, 200])
     #expect(high.said(1) == "1 day" && high.said(55) == "55 days")
-    let month = Slider(name: "", low: 8, high: 12, step: 1, starts: [11, 11, 11, 11], unit: "month"), swing = Slider(name: "", low: 5, high: 50, step: 1, starts: [15, 15, 15, 15], unit: "%")
+    let month = Knob(name: "", low: 8, high: 12, step: 1, starts: [11, 11, 11, 11], unit: "month"), swing = Knob(name: "", low: 5, high: 50, step: 1, starts: [15, 15, 15, 15], unit: "%")
     #expect(month.said(11) == "November" && swing.said(15) == "15%")
 }
 
@@ -65,8 +65,8 @@ private func one(_ id: String, position: Double = 1, verdict: Verdict = .no) -> 
 }
 
 @Test func strategyPills() {
-    #expect(pills(one("a", verdict: .beats).strategy) == [Pill("Holding now"), Pill("Unlikely to be luck")])
-    #expect(pills(one("a", position: 0, verdict: .maybe).strategy) == [Pill("In cash now", .quiet), Pill("Could be luck", .careful)])
+    #expect(pills(one("a", verdict: .beats).strategy) == [Badge("Holding now"), Badge("Unlikely to be luck")])
+    #expect(pills(one("a", position: 0, verdict: .maybe).strategy) == [Badge("In cash now", .quiet), Badge("Could be luck", .careful)])
     #expect(pills(one("a", position: 0.004).strategy)[0].text == "Holding 1% now" && pills(one("a", position: 0.42).strategy)[0].text == "Holding 42% now")
     #expect(guides.keys.allSatisfy { kind(strategy: $0) != nil && symbol(strategy: $0) != "function" } && kind(strategy: "my_idea") == nil)
 }
@@ -75,7 +75,7 @@ private func one(_ id: String, position: Double = 1, verdict: Verdict = .no) -> 
     let say = { (r: TickerResult, t: Topic) in pills(r, t, range: 2, today: "2026-12-25").map(\.text) }
     let r = try stock()
     #expect(say(r, .what) == ["A share"] && say(r, .healthy) == ["Latest sales +12%"] && say(r, .pay) == ["Pays 0.3%"] && say(r, .coming) == ["Results in 5 weeks"])
-    #expect(say(r, .expensive) == ["Above its past"] && say(r, .ride) == ["Swings 30% a year"])
+    #expect(say(r, .expensive) == ["P/E above its past"] && say(r, .ride) == ["Swings 30% a year"])
     #expect(try say(loss(), .healthy)[0] == "Loses money" && say(loss(), .expensive) == ["No profit"] && say(bank(), .what) == ["A share", "A bank"])
     for (close, text) in [(9.5, "Near its high"), (9.49, nil), (4.2, "Near its low"), (4.21, nil)] as [(Double, String?)] {
         #expect(try say(stock { $0.lately.close = close; $0.lately.high = 10; $0.lately.low = 4; $0.lately.move20 = 0.012 }, .lately) == [text].compactMap(\.self))

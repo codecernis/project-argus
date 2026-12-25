@@ -101,7 +101,7 @@ public func symbol(kind: String) -> String {
 /// A strategy's symbol. One you wrote yourself gets a plain one.
 public func symbol(strategy id: String) -> String {
     ["breakout": "arrow.up.and.line.horizontal.and.arrow.down", "buy_the_dip": "hourglass", "momentum": "forward", "moving_average_cross": "alternatingcurrent", "steady_risk": "dial.medium",
-     "monthly_trend": "calendar", "average_of_five": "person.3", "winter_only": "snowflake", "turn_of_month": "moonphase.waxing.crescent"][id] ?? "function"
+     "monthly_trend": "calendar", "average_of_five": "person.2", "winter_only": "snowflake", "turn_of_month": "moonphase.waxing.crescent"][id] ?? "function"
 }
 
 extension Topic {

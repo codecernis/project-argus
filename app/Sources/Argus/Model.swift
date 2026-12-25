@@ -45,19 +45,37 @@ final class Model: ObservableObject {
     @Published var full = false
     /// For screenshots: how far across the chart the pointer is.
     var pointed: Double?
+    /// For screenshots: the strategy whose line is pointed at.
+    var marks: String?
     /// Which of YTD, 1Y, 5Y and Max.
     @Published var range = 2
-    @Published var horizon = Horizon.months { didSet { if live { UserDefaults.standard.set(horizon.rawValue, forKey: "horizon") } } }
+    @Published var horizon = Horizon.months { didSet { if live { UserDefaults.standard.set(horizon.rawValue, forKey: "horizon") }; if horizon != oldValue { forget() } } }
     /// Which questions and explanations have been opened or closed by hand.
     @Published var open: [String: Bool] = [:]
+
+    // Settings of your own
+    /// Where a strategy's sliders have been dragged to, by its id.
+    @Published private(set) var dragged: [String: [Int]] = [:]
+    /// The newest answer, and whose it is.
+    @Published private(set) var attempt: (strategy: String, got: Attempt)?
+    @Published private(set) var attemptTrouble: String?
+    /// Every setting left standing for a moment, on this ticker.
+    @Published private(set) var tries: Set<String> = []
+    // Buying every month
+    @Published var monthly = 200
+    @Published private(set) var years = 10
+    @Published private(set) var plan: Plan?
+    @Published private(set) var planTrouble: String?
+
     /// The engine's last printed line, and what it's testing.
     @Published var line = ""
     @Published private(set) var testing = Found(ticker: "", name: "")
 
     let home: Home
-    private let engine = Engine(), finder = Finder()
+    private let engine = Engine(), finder = Talker("serve"), tryer = Talker("try")
     private var live = false, busy = false, stopped = false, asked = 0
-    private var waiting: Task<Void, Never>?
+    private var waiting: Task<Void, Never>?, settling: Task<Void, Never>?
+    private var askedTry = 0, askedPlan = 0, asking = ""
 
     init(home: Home) {
         self.home = home
@@ -123,9 +141,12 @@ final class Model: ObservableObject {
             if pause > .zero { try? await Task.sleep(for: pause) }
             guard !Task.isCancelled else { return }
             do {
-                try finder.start { [self] in menus = $0 } answer: { [self] in
-                    guard $0.id == asked else { return }        // an older question's answer
-                    (found, searchTrouble, searching) = ($0.found, $0.trouble, false)
+                // The first line it prints is the menus, the rest are answers.
+                try finder.start { [self] line in
+                    if let got = try? JSONDecoder().decode(Answer.self, from: line) {
+                        guard got.id == asked else { return }        // an older question's answer
+                        (found, searchTrouble, searching) = (got.found, got.trouble, false)
+                    } else if let got = try? JSONDecoder().decode(Menus.self, from: line), !got.exchanges.isEmpty, !got.kinds.isEmpty { menus = got }
                 } ended: { [self] in
                     if searching { (found, searching, searchTrouble) = ([], false, "The search stopped. Type again to restart it.") }
                 }
@@ -154,7 +175,8 @@ final class Model: ObservableObject {
     }
 
     private func show(_ found: TickerResult) {
-        if found.ticker != result?.ticker { close(); (full, find, open) = (false, "", [:]) }
+        if found.ticker != result?.ticker { close(); (full, find, open, tries) = (false, "", [:], []) }
+        forget()
         if let selected, !found.strategies.contains(where: { $0.id == selected }) { self.selected = nil }
         (result, page) = (found, .result)
     }
@@ -172,12 +194,109 @@ final class Model: ObservableObject {
     func showStrategies() {
         guard !panel else { return close() }
         (rangeBefore, range, panel) = (range, 0, true)
+        planAgain()
     }
 
     private func close() {
         if panel, range == 0, let rangeBefore { range = rangeBefore }
         (rangeBefore, panel, selected) = (nil, false, nil)
     }
+
+    /// The ones in colour. The rest are grey until they're pointed at.
+    var bright: Set<String> {
+        guard let r = result else { return [] }
+        let held = r.heldYear, filter = filter, all = r.thisYear
+        return coloured(all.filter { filter.finds($0, held: held) }, of: all, chosen: selected)
+    }
+
+    // MARK: Settings of your own
+
+    func values(_ s: Strategy) -> [Int] { dragged[s.id] ?? s.sliders.map { $0.start(horizon) } }
+    func yours(_ s: Strategy) -> Attempt? { attempt?.strategy == s.id && dragged[s.id] != nil ? attempt?.got : nil }
+
+    func drag(_ s: Strategy, _ i: Int, to v: Double) {
+        let now = values(s), next = pushed(now, i, to: v, s.sliders, order: s.order)
+        guard next != now else { return }
+        dragged[s.id] = next
+        ask(s, next)
+    }
+
+    /// Back to where the sliders start, with nothing of yours on the chart.
+    func reset(_ s: Strategy) {
+        askedTry += 1
+        settling?.cancel()
+        dragged[s.id] = nil
+        (attempt, attemptTrouble) = (nil, nil)
+    }
+
+    /// Opening a strategy that was dragged before brings its line back.
+    func again(_ s: Strategy) { if let values = dragged[s.id], attempt?.strategy != s.id { ask(s, values) } }
+
+    private func ask(_ s: Strategy, _ values: [Int]) {
+        guard let r = result else { return }
+        askedTry += 1
+        asking = s.id
+        attemptTrouble = nil
+        settling?.cancel()
+        // Sliding past a setting isn't trying it.
+        settling = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { tries.insert("\(s.id) \(values)") }
+        }
+        send(Ask(id: askedTry * 2, ticker: r.ticker, through: r.through, strategy: s.id, values: values)) { [self] in (attempt, attemptTrouble) = (nil, $0) }
+    }
+
+    func plan(years: Int) {
+        guard years != self.years else { return }
+        self.years = years
+        planAgain()
+    }
+
+    /// The same amount every month makes no sense for what can't be bought.
+    var plans: Bool { !["INDEX", "CURRENCY", "FUTURE"].contains(result?.kind ?? "INDEX") }
+
+    func planAgain() {
+        guard let r = result, plans else { return }
+        askedPlan += 1
+        planTrouble = nil
+        send(Ask(id: askedPlan * 2 + 1, ticker: r.ticker, through: r.through, years: years)) { [self] in (plan, planTrouble) = (nil, $0) }
+    }
+
+    /// Strategies' questions have even numbers and the plan's have odd ones.
+    private func send(_ question: Ask, trouble: @escaping (String) -> Void) {
+        guard live else { return }
+        do {
+            try tryer.start { [self] line in heard(line) } ended: { [self] in
+                if attempt == nil, !dragged.isEmpty { attemptTrouble = "The sliders stopped. Move one to restart them." }
+            }
+            tryer.ask(question)
+        } catch { trouble(explain(error)) }
+    }
+
+    private func heard(_ line: Data) {
+        let read = JSONDecoder()
+        if let got = try? read.decode(Attempt.self, from: line) {
+            guard got.id == askedTry * 2 else { return }        // an older question's answer
+            if got.balance.count == result?.dates.count { attempt = (asking, got) } else { (attempt, attemptTrouble) = (nil, "The saved prices have changed. Test it again to try settings.") }
+        } else if let got = try? read.decode(Plan.self, from: line) {
+            if got.id == askedPlan * 2 + 1 { (plan, years) = (got, got.years) }
+        } else if let got = try? read.decode(Refusal.self, from: line) {
+            if got.id == askedTry * 2 { (attempt, attemptTrouble) = (nil, got.trouble) } else if got.id == askedPlan * 2 + 1 { (plan, planTrouble) = (nil, got.trouble) }
+        }
+    }
+
+    /// A new holding time or fresh prices put every slider back.
+    private func forget() {
+        askedTry += 1
+        askedPlan += 1
+        settling?.cancel()
+        (dragged, attempt, attemptTrouble, plan, planTrouble) = ([:], nil, nil, nil, nil)
+        if panel { planAgain() }
+    }
+
+    /// For pictures, which run no engine.
+    func pretend(_ s: Strategy, _ values: [Int], _ got: Attempt, plan: Plan? = nil) { (dragged[s.id], attempt, tries, self.plan) = (values, (s.id, got), ["a", "b", "c"], plan) }
+    func pretend(plan: Plan) { self.plan = plan }
 
     /// Escape closes one thing at a time.
     func escape() {
@@ -260,5 +379,5 @@ final class Model: ObservableObject {
     }
 
     func stop() { stopped = true; engine.stop() }
-    func quit() { stop(); finder.stop() }
+    func quit() { stop(); finder.stop(); tryer.stop() }
 }

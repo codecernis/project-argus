@@ -24,7 +24,7 @@ struct Questions: Explains {
     private func chapter(_ q: Chapter, first: Bool) -> some View {
         let key = "\(m.horizon.rawValue)/\(q.id.rawValue)", on = m.open[key] ?? first
         let extra = q.metrics.filter(\.extra), more = "more/\(q.id.rawValue)", all = m.open[more] ?? false
-        return Fold(q.id.title, q.short, symbol: q.id.symbol, on: on, toggle: { m.open[key] = !on }) {
+        return Fold(q.id.title, q.short, symbol: q.id.symbol, tint: Tint.of(q.id), pills: pills(r, q.id, range: m.range, today: today), on: on, toggle: { m.open[key] = !on }) {
             ForEach(q.metrics.filter { !$0.extra }, id: \.name) { metric($0) }
             if all { ForEach(extra, id: \.name) { metric($0) } }
             if !extra.isEmpty {
@@ -52,17 +52,17 @@ struct Questions: Explains {
 
 /// A card that opens and closes under its header.
 struct Fold<Content: View>: View {
-    let title, short, symbol: String, tint: Color, on: Bool, toggle: () -> Void, content: Content
+    let title, short, symbol: String, tint: Color, pills: [Badge], on: Bool, toggle: () -> Void, content: Content
 
-    init(_ title: String, _ short: String, symbol: String, tint: Color = Theme.text, on: Bool, toggle: @escaping () -> Void, @ViewBuilder content: () -> Content) {
-        (self.title, self.short, self.symbol, self.tint, self.on, self.toggle, self.content) = (title, short, symbol, tint, on, toggle, content())
+    init(_ title: String, _ short: String, symbol: String, tint: Color = Theme.text, pills: [Badge] = [], on: Bool, toggle: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        (self.title, self.short, self.symbol, self.tint, self.pills, self.on, self.toggle, self.content) = (title, short, symbol, tint, pills, on, toggle, content())
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.figures) {
             Button { withAnimation(Motion.open) { toggle() } } label: {
                 HStack(spacing: 11) {
-                    Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(tint).frame(width: 32, height: 32).background(Theme.surface, in: .rect(cornerRadius: 9)).accessibilityHidden(true)
+                    Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(tint).frame(width: 32, height: 32).background(tint.opacity(0.15), in: .rect(cornerRadius: 9)).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).serif(15, .semibold)
                         quiet(short)
@@ -71,6 +71,7 @@ struct Fold<Content: View>: View {
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.subtext).rotationEffect(.degrees(on ? 180 : 0))
                 }.contentShape(.rect)
             }.buttonStyle(.plain).accessibilityLabel("\(title) \(short)").accessibilityValue(on ? "Open" : "Closed").accessibilityAddTraits(.isHeader)
+            if !pills.isEmpty { Chips { ForEach(pills, id: \.text) { Chip($0, tint) } }.padding(.top, -4) }
             if on { VStack(alignment: .leading, spacing: Space.figures) { content }.transition(Motion.arrive(from: -6)) }
         }
         .padding(Space.inside).frame(maxWidth: .infinity, alignment: .leading).card(14).clipShape(.rect(cornerRadius: 14))
