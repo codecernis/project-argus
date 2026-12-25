@@ -4,7 +4,7 @@ Read this first.
 
 ## Now
 
-**Argus 5.7 is on `main` and in `~/Applications`**, installed from `~/developer/project/argus`. Not pushed: GitHub still has 5.6. A ticker is one page of plain questions, and a **Strategies** pill opens a panel that ranks nine strategies this year. Each has sliders with a live dashed line. There are line names on the chart, coloured pills, and a "Buy a bit every month" card. A win has to beat 99% of random timings. Results from 5.6 are tested again when opened, on the saved prices. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md).
+**Argus 5.7 is on `main` and in `~/Applications`**, installed from `~/developer/project/argus`. It's on GitHub too. A ticker is one page of plain questions, and a **Strategies** pill opens a panel that ranks nine strategies this year. Each has sliders with a live dashed line. There are line names on the chart, coloured pills, and a "Buy a bit every month" card. A win has to beat 99% of random timings. Results from 5.6 are tested again when opened, on the saved prices. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md).
 
 Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
@@ -78,4 +78,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | Kyle: "Looking good", but choosing a strategy "feels flat". Motion added, then merged into `main`, installed and pushed, as he asked |
 | 2026-12-26 | Kyle asked for the sliders, more strategies, colour with pills, and metrics for option traders. Two agents researched and trialled them. Design written, waiting for his yes |
 | 2026-12-26 | On Kyle's word ("Build 5.7"), sliders, four more strategies, pills and the monthly plan built, reviewed by an Opus agent, seven faults fixed, and driven in the window. Not merged, installed or pushed |
-| 2026-12-26 | On Kyle's word: 5.7 merged into `main` and installed from there. Not pushed |
+| 2026-12-26 | On Kyle's word: 5.7 merged into `main` and installed from there. Then pushed, as Kyle asked |
