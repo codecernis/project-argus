@@ -24,6 +24,8 @@ struct LineChart: View {
     var bare = false
     /// How a value under the pointer is written.
     var say: (Double) -> String = short
+    /// For screenshots: the pointer is this far across, from 0 to 1.
+    var pointed: Double?
     /// Held but not watched, so pointing redraws only what's under the pointer.
     @StateObject private var pointer = Pointer()
     private let left: CGFloat = 50, bottom: CGFloat = 20
@@ -36,6 +38,7 @@ struct LineChart: View {
                 if !bare { Reading(at: pointer.at) { i in if dates.indices.contains(i) { reading(i, plot, size) } } }
             }
             .contentShape(.rect)
+            .onAppear { if let pointed { pointer.at.value = Int(pointed * Double(dates.count - 1)) } }
             .onContinuousHover { phase in
                 guard !bare, dates.count > 1 else { return }
                 var i: Int?
@@ -91,9 +94,25 @@ struct LineChart: View {
         }
     }
 
+    /// Where the lines run within `reach` of the pointer, about every 2 points across.
+    private func near(_ x: CGFloat, _ reach: CGFloat, _ plot: Plot) -> [CGPoint] {
+        let each = plot.width / CGFloat(max(1, dates.count - 1)), step = max(1, Int(2 / each))
+        let from = max(0, Int((x - reach - plot.left) / each)), to = min(dates.count - 1, Int((x + reach - plot.left) / each) + 1)
+        guard from <= to else { return [] }
+        return lines.flatMap { line in
+            stride(from: from, through: to, by: step).compactMap { i in
+                let j = i - (dates.count - line.values.count)
+                return line.values.indices.contains(j) ? CGPoint(x: plot.x(i), y: plot.y(line.values[j])) : nil
+            }
+        }
+    }
+
     /// The date and values under the pointer.
     private func reading(_ i: Int, _ plot: Plot, _ size: CGSize) -> some View {
-        let x = plot.x(i), wide: CGFloat = 252
+        // Wide enough for a strategy's name. The price alone needs less.
+        let x = plot.x(i), shown = lines.filter { i >= dates.count - $0.values.count }.count
+        let label = CGSize(width: lines.count > 1 ? 252 : 180, height: 32 + 18 * CGFloat(shown))
+        let spot = labelSpot(at: x, label: label, in: .init(width: size.width, height: plot.height + 8), over: near(x, label.width + 20, plot))
         return ZStack(alignment: .topLeading) {
             Rectangle().fill(Theme.subtext.opacity(0.6)).frame(width: 1, height: plot.height).offset(x: x, y: 4)
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
@@ -114,10 +133,10 @@ struct LineChart: View {
                     }
                 }
             }
-            .font(.system(size: 12)).padding(8).frame(width: wide)
+            .font(.system(size: 12)).padding(8).frame(width: label.width, height: label.height)
             .background(Theme.base.opacity(0.95), in: .rect(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.surface)).shadow(color: .black.opacity(0.3), radius: 8, y: 3)
-            .offset(x: x + 12 + wide > size.width ? x - wide - 12 : x + 12, y: 6)
+            .offset(x: spot.x, y: spot.y)
         }.allowsHitTesting(false)
     }
 }

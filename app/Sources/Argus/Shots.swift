@@ -31,6 +31,12 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?) {
         add("\(t)-full") { open($0); $0.full = true }
         add("\(t)-weeks") { open($0); $0.horizon = .weeks }
         add("\(t)-ytd") { open($0); $0.range = 0 }
+        for (name, at) in [("early", 0.25), ("middle", 0.55), ("late", 0.95)] {
+            add("\(t)-label-\(name)") { open($0); ($0.range, $0.pointed) = (0, at) }
+            add("\(t)-small-label-\(name)", 900, 640) { open($0); ($0.tab, $0.pointed) = (.strategies, at) }
+            add("\(t)-one-label-\(name)", 851, 1067) { open($0); ($0.tab, $0.selected, $0.pointed) = (.strategies, $0.result?.strategies.last?.id, at) }
+            add("\(t)-full-label-\(name)", 900, 640) { open($0); $0.tab = .strategies; ($0.full, $0.pointed) = (true, at) }
+        }
         add("\(t)-1y") { open($0); $0.range = 1 }
         add("\(t)-max") { open($0); $0.range = 3 }
         add("\(t)-strategies") { open($0); $0.tab = .strategies }

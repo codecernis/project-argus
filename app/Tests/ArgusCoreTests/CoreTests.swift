@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -193,6 +194,26 @@ func home(_ files: [String: String]) throws -> Home {
         #expect(columnWidth(content) * chartHeight(window: h, beside: true) <= w * h / 3)
     }
     #expect(chartHeight(window: 1200, beside: false) == chartHeight(window: 3000, beside: false))
+}
+
+/// The label by the pointer keeps off the lines when it can.
+@Test func theLabelKeepsOffTheLines() {
+    let size = CGSize(width: 1000, height: 200), label = CGSize(width: 180, height: 50)
+    func spot(_ x: Double, _ y: @escaping (Double) -> Double) -> CGPoint {
+        labelSpot(at: x, label: label, in: size, over: stride(from: 0.0, through: 1000, by: 4).map { CGPoint(x: $0, y: y($0)) })
+    }
+    #expect(spot(300) { _ in 150 } == CGPoint(x: 312, y: 6))        // right of the pointer, at the top, when that's clear
+    #expect(spot(300) { _ in 30 } == CGPoint(x: 312, y: 144))       // under a line along the top
+    #expect(spot(900) { _ in 30 } == CGPoint(x: 708, y: 144))       // on the left when there's no room on the right
+    #expect(spot(300) { $0 < 300 ? 30 : 100 } == CGPoint(x: 312, y: 6))
+    // Six strategies in half a small window: under the chart, wherever the pointer is, so it never jumps or hides it.
+    for x in [50.0, 170, 340] {
+        let p = labelSpot(at: x, label: CGSize(width: 252, height: 140), in: CGSize(width: 341, height: 170), over: [])
+        #expect(p.y > 170 && p.x >= 0 && p.x + 252 <= 341)
+    }
+    // A line that crosses every corner: wherever it goes, it stays inside.
+    let p = spot(500) { 100 + 95 * sin($0 / 8) }
+    #expect(p.x >= 0 && p.x + label.width <= size.width && p.y >= 0 && p.y + label.height <= size.height)
 }
 
 @Test func twoColumnsFit() {

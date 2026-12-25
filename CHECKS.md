@@ -10,6 +10,7 @@ Found on 2026-12-25 by looking at pictures of every screen and by driving the wi
 |---|---|
 | Figures in a card stood further apart than the cards did, so the page looked tight | `roomierOutsideThanIn` |
 | At 851 wide, the buttons over the chart pushed it a point past its column | The picture set draws `small-one` at that size. Looked at |
+| The price label covered the line on the short chart, and nearly the whole chart on Strategies | `theLabelKeepsOffTheLines`, and the picture set now draws the label |
 | The page was cut off sharply under the header when scrolled | It fades. Driven |
 
 ## Argus 5.4

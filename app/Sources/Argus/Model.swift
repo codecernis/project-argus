@@ -41,6 +41,8 @@ final class Model: ObservableObject {
     @Published var tab = Tab.stock { didSet { if tab != oldValue { full = false } } }
     /// The chart takes the whole page.
     @Published var full = false
+    /// For screenshots: how far across the chart the pointer is.
+    var pointed: Double?
     /// Which of YTD, 1Y, 5Y and Max.
     @Published var range = 2
     @Published var horizon = Horizon.months { didSet { if live { UserDefaults.standard.set(horizon.rawValue, forKey: "horizon") } } }
