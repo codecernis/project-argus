@@ -4,6 +4,8 @@ import SwiftUI
 struct Line {
     let name: String, color: Color, values: [Double]     // the last value is on the last date
     var width = 1.6, dash: [CGFloat] = []
+    /// Shaded underneath, with a dot at its end.
+    var filled = false
 }
 
 private final class Pointer: ObservableObject { let at = Box<Int?>(nil) }
@@ -28,7 +30,7 @@ struct LineChart: View {
 
     var body: some View {
         GeometryReader { space in
-            let size = space.size, plot = Plot(count: dates.count, fit: fit, left: bare ? 0 : left, width: size.width - (bare ? 0 : left + 6), height: size.height - (bare ? 0 : bottom) - 8)
+            let size = space.size, plot = Plot(count: dates.count, fit: fit, left: bare ? 0 : left, width: size.width - (bare ? 0 : left + 8), height: size.height - (bare ? 0 : bottom) - 8)
             ZStack(alignment: .topLeading) {
                 Canvas { g, size in draw(g, size, plot) }
                 if !bare { Reading(at: pointer.at) { i in if dates.indices.contains(i) { reading(i, plot, size) } } }
@@ -76,6 +78,15 @@ struct LineChart: View {
             let offset = n - line.values.count
             var p = Path()
             p.addLines(thinned(line.values, to: Int(plot.width * 1.5)).map { .init(x: plot.x($0 + offset), y: plot.y(line.values[$0])) })
+            if line.filled {
+                var under = p
+                under.addLine(to: .init(x: plot.x(n - 1), y: 4 + plot.height))
+                under.addLine(to: .init(x: plot.x(offset), y: 4 + plot.height))
+                g.fill(under, with: .linearGradient(Gradient(colors: [line.color.opacity(0.16), line.color.opacity(0)]), startPoint: .init(x: 0, y: 4), endPoint: .init(x: 0, y: 4 + plot.height)))
+                let end = CGPoint(x: plot.x(n - 1), y: plot.y(line.values.last!))
+                g.fill(Path(ellipseIn: .init(x: end.x - 6, y: end.y - 6, width: 12, height: 12)), with: .color(line.color.opacity(0.25)))
+                g.fill(Path(ellipseIn: .init(x: end.x - 3, y: end.y - 3, width: 6, height: 6)), with: .color(line.color))
+            }
             g.stroke(p, with: .color(line.color), style: .init(lineWidth: line.width, lineJoin: .round, dash: line.dash))
         }
     }
@@ -85,6 +96,10 @@ struct LineChart: View {
         let x = plot.x(i), wide: CGFloat = 236
         return ZStack(alignment: .topLeading) {
             Rectangle().fill(Theme.subtext.opacity(0.6)).frame(width: 1, height: plot.height).offset(x: x, y: 4)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                let j = i - (dates.count - line.values.count)
+                if line.values.indices.contains(j) { Circle().fill(line.color).stroke(Theme.mantle, lineWidth: 2).frame(width: 8, height: 8).position(x: x, y: plot.y(line.values[j])) }
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(day(dates[i])).fontWeight(.semibold)
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
@@ -100,8 +115,8 @@ struct LineChart: View {
                 }
             }
             .font(.system(size: 11)).padding(8).frame(width: wide)
-            .background(Theme.base.opacity(0.95), in: .rect(cornerRadius: 7))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.surface))
+            .background(Theme.base.opacity(0.95), in: .rect(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.surface)).shadow(color: .black.opacity(0.3), radius: 8, y: 3)
             .offset(x: x + 12 + wide > size.width ? x - wide - 12 : x + 12, y: 6)
         }.allowsHitTesting(false)
     }

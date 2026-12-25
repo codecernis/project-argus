@@ -31,6 +31,8 @@ final class Model: ObservableObject {
     @Published private(set) var index: Index?
     /// The last few tested, newest first.
     @Published private(set) var recent: [Listed] = []
+    /// What the recent tickers' tiles show.
+    @Published private(set) var glances: [String: Glance] = [:]
     @Published private(set) var result: TickerResult?
     /// Nil shows every strategy.
     @Published var selected: String?
@@ -201,7 +203,17 @@ final class Model: ObservableObject {
         do {
             index = try home.index()
             recent = Array(home.recent(tested).prefix(4))
+            glance()
         } catch { trouble = "The list of tested tickers couldn't be read." }
+    }
+
+    /// Reads the tiles' files away from the window, since each can be a few megabytes.
+    private func glance() {
+        let home = home, wanted = recent.map(\.ticker)
+        Task {
+            let read = await Task.detached { wanted.reduce(into: [String: Glance]()) { $0[$1] = home.glance($1) } }.value
+            if recent.map(\.ticker) == wanted, glances != read { withAnimation(Motion.fade) { glances = read } }
+        }
     }
 
     private func explain(_ error: any Error) -> String {
