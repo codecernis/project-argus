@@ -10,7 +10,7 @@ Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md]
 
 ## Next
 
-1. **5.7, designed but not planned:** sliders for each strategy's settings, tags at the line ends, and two more strategies. The cards and the search from its [design](superpowers/specs/2026-12-25-sidebar-design.md) are in 5.6.
+1. **5.7 and 5.8, waiting for Kyle's yes:** sliders, four more strategies, colour, then options. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). On the unmerged, unpushed branch `feat/sliders-options`. Nothing built.
 
 ## Open
 
@@ -76,3 +76,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | On Kyle's word ("Build it here with your team of agents"), 5.6 built by two Sonnet agents and the main session, reviewed by an Opus agent, and driven in the window. Ten review faults and a narrow-window one fixed. Not merged, pushed or installed |
 | 2026-12-26 | Kyle tried the tabs and sliding list and chose one page instead: a pill at the top right, a panel on the right, four cards, a search and a list. "Return" is this year's profit. Built the same day on the same branch |
 | 2026-12-26 | Kyle: "Looking good", but choosing a strategy "feels flat". Motion added, then merged into `main`, installed and pushed, as he asked |
+| 2026-12-26 | Kyle asked for the sliders, more strategies, colour with pills, and metrics for option traders. Two agents researched and trialled them. Design written, waiting for his yes |
