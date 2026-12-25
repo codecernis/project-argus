@@ -13,12 +13,13 @@ Evidence for the [design](docs/superpowers/specs/2026-12-25-sidebar-design.md)'s
 | It reads well at every size | 191 pictures taken, and a share, a loss-maker, a bank, a fund, a currency and a future looked at, at 900 by 640 and 1280 by 860 |
 | The window works | Driven: opening by click and by typing, both tabs, hiding, choosing a hidden strategy, Escape twice, typing straight after going back, an outdated result testing itself again, and the holding time surviving a restart |
 | A beginner can learn from it, and a trader isn't missing much | Four agents, then two more on the fixed version. What they found is in [CHECKS.md](CHECKS.md) |
-| Tests pass | `scripts/test`: 11 Python files and 38 Swift tests |
+| Tests pass | `scripts/test`: 11 Python files and 39 Swift tests |
 
 What this doesn't show:
 
 - **The readers were agents playing people.** No real beginner or trader has used it.
 - **Yahoo's company figures weren't checked against any company's own report.**
+- **Running several tests at once in a new folder failed twice** with "Couldn't reach Yahoo", and worked when retried. The cause isn't known. The app only runs one at a time.
 - **VoiceOver was never switched on,** and Expand was only looked at in pictures.
 
 Only Kyle can tick these:

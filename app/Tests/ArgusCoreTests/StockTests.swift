@@ -5,7 +5,7 @@ import Testing
 
 let apple = """
 {"date":"2026-12-25","currency":"USD","reports_in":"USD","sector":"Technology","industry":"Consumer Electronics","category":null,"size":5.02e12,"pe":38.49,"loss":false,
- "bank":false,"debt":9.4e10,"spare":1.06e11,"cash":5.6e10,"shares":{"since":"2023-09-30","change":-0.066},"quarter":{"end":"2026-09-30","sales":1.145e11,"before":1.025e11,"months":3},"holdings":[],"yield":0.0031,"payout":0.118,"fee":null,"next":{"date":"2027-01-28","estimate":true},
+ "bank":false,"debt":9.4e10,"spare":1.06e11,"spare_to":"2026-09-30","cash":5.6e10,"shares":{"since":"2023-09-30","change":-0.066},"quarter":{"end":"2026-09-30","sales":1.145e11,"before":1.025e11,"months":3},"holdings":[],"yield":0.0031,"payout":0.118,"fee":null,"next":{"date":"2027-01-28","estimate":true},
  "years":[{"end":"2026-09-30","sales":4.79e11,"profit":1.32e11,"pe":37.1,"loss":false},{"end":"2025-09-30","sales":4.16e11,"profit":1.12e11,"pe":34.1,"loss":false},
           {"end":"2024-09-30","sales":3.91e11,"profit":9.37e10,"pe":38.3,"loss":false},{"end":"2023-09-30","sales":3.83e11,"profit":9.7e10,"pe":27.9,"loss":false}]}
 """
@@ -48,6 +48,7 @@ func fund() throws -> TickerResult {
     #expect(metric(r, "Profit margin")?.sentence == "It keeps about $28 of every $100 it sells, after all costs.")
     #expect(metric(r, "Profit each")?.sentence == "$132 billion, $112 billion, $93.7 billion, $97.0 billion, newest first.")
     #expect(metric(r, "Latest results")?.value == "+12%" && metric(r, "Latest results")!.sentence.hasPrefix("In the 3 months to 30 Sep 2026 it sold $114 billion"))
+    #expect(try !metric(r, "Latest results")!.help!.contains("fresher") && metric(stock { $0.company!.years[0].end = "2025-12-31" }, "Latest results")!.help!.contains("fresher"))
     #expect(metric(r, "Number of shares")?.value == "−7% since 2023" && metric(r, "Number of shares")!.sentence.contains("bigger slice"))
     #expect(metric(r, "Debt")?.value == "11 months to repay" && metric(r, "Size")?.value == "$5.0 trillion")
     #expect(metric(r, "Dividend yield")?.sentence == "$1,000 of it pays about $3 a year in cash.")
@@ -60,12 +61,21 @@ func fund() throws -> TickerResult {
     #expect(metric(r, "Price against")?.value == "No number" && metric(r, "Its own past")?.value == "loss, 34, 38, 28")
     #expect(metric(r, "Profit margin")?.sentence == "It lost $46 for every $100 it sold." && metric(r, "Profit margin")?.value == "−46%")
     #expect(metric(r, "Cash")?.value == "About 2 years at this rate" && metric(r, "Debt") == nil)
-    #expect(metric(r, "Cash")?.sentence == "It has $5.5 billion in cash, and spent $2.5 billion more than it brought in last year. It owes $94.0 billion.")
+    #expect(metric(r, "Cash")?.sentence == "It has $5.5 billion in cash, and spent $2.5 billion more than it brought in over the year to 30 Sep 2026. It owes $94.0 billion.")
     #expect(metric(r, "Number of shares")!.sentence.contains("smaller slice"))
-    // One that makes a profit is never told to start.
+    #expect(metric(try stock { $0.company!.loss = true; $0.company!.years[0].profit = -1; $0.company!.spare = -1e10; $0.company!.cash = 1e8 }, "Cash")?.value == "Less than a month at this rate")
+    #expect(metric(try stock { $0.company!.loss = true; $0.company!.years[0].profit = -1; $0.company!.spare = -1.2e10; $0.company!.cash = 1e9 }, "Cash")?.value == "About 1 month at this rate")
+    // One that makes a profit, or doesn't say, is never told to start.
     let builder = try stock { $0.company!.spare = -2e10 }
     #expect(metric(builder, "Cash")?.value == "Spends more than it brings in" && !metric(builder, "Cash")!.help!.contains("start making money"))
     #expect(asked(r).first { $0.id == .expensive }?.short == "No profit to compare with")
+}
+
+@Test func debtThatRepayingSaysLittleAbout() throws {
+    for change in [{ $0.company!.sector = "Utilities" }, { $0.company!.industry = "REIT - Retail" }, { $0.company!.sector = "Financial Services" }, { $0.company!.spare = 1e9 }] as [(inout TickerResult) -> Void] {
+        #expect(metric(try stock("EQUITY", change), "Debt")?.value == "$94.0 billion owed")
+    }
+    #expect(metric(try stock { $0.company!.sector = "Utilities"; $0.company!.spare = -1e9 }, "Cash") == nil)
 }
 
 @Test func aBank() throws {

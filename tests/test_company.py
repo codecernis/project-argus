@@ -41,7 +41,7 @@ class Figures(Home):
         years = got.pop("years")
         self.assertEqual(got, {
             "date": "2026-12-25", "currency": "USD", "reports_in": "USD", "sector": "Technology", "industry": "Consumer Electronics", "category": None, "about": None,
-            "size": 5.0e12, "pe": 38.5, "loss": False, "bank": False, "debt": 9.4e10, "spare": 1.06e11, "cash": 5.6e10, "shares": None, "quarter": None, "holdings": [], "yield": 0.0031, "payout": 0.118, "fee": None,
+            "size": 5.0e12, "pe": 38.5, "loss": False, "bank": False, "debt": 9.4e10, "spare": 1.06e11, "spare_to": None, "cash": 5.6e10, "shares": None, "quarter": None, "holdings": [], "yield": 0.0031, "payout": 0.118, "fee": None,
             "next": {"date": "2027-01-28", "estimate": True}})
         self.assertEqual([y["end"][:4] for y in years], ["2026", "2025", "2024", "2023"])
         self.assertEqual((years[0]["sales"], years[0]["profit"], years[0]["loss"]), (4.79e11, 1.3e11, False))
@@ -56,9 +56,21 @@ class Figures(Home):
     def test_spare_cash_is_the_yearly_statement_when_there_is_one(self):
         answer = raw(freeCashflow=-1.1e9)
         answer["years"][0]["spare"], answer["years"][1]["spare"] = 1.36e11, 9.9e10
-        self.assertEqual(tidy(answer)["spare"], 1.36e11)
+        self.assertEqual((tidy(answer)["spare"], tidy(answer)["spare_to"]), (1.36e11, "2026-09-30"))
         answer["years"][0]["spare"] = NAN
         self.assertEqual(tidy(answer)["spare"], -1.1e9)
+
+    def test_spare_cash_is_the_last_four_quarters_when_they_follow_on(self):
+        answer = raw()
+        answer["years"][0] |= {"end": "2025-12-31", "spare": 7.7e9}
+        answer["flows"] = [{"end": e, "spare": -1e9} for e in ("2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31", "2025-09-30")]
+        self.assertEqual((tidy(answer)["spare"], tidy(answer)["spare_to"]), (-4e9, "2026-09-30"))
+        answer["flows"][1]["spare"] = NAN         # a gap, so not a year
+        self.assertEqual((tidy(answer)["spare"], tidy(answer)["spare_to"]), (7.7e9, "2025-12-31"))
+
+    def test_newest_results_without_sales_are_not_passed_over(self):
+        answer = raw() | {"quarters": [{"end": "2026-09-30", "sales": NAN}, {"end": "2026-06-30", "sales": 2.0}, {"end": "2025-06-30", "sales": 1.0}]}
+        self.assertIsNone(tidy(answer)["quarter"])
 
     def test_more_or_fewer_shares(self):
         answer = raw()

@@ -17,7 +17,7 @@ def ride(close: pd.Series, days: int, jump=None) -> dict:
         after = close[bottom:]
         back = after.index[after >= close[top]]
         out |= {"top": iso(top), "bottom": iso(bottom), "back": iso(back[0]) if len(back) else None,
-                "jump": iso(jump) if jump is not None and top < jump <= bottom else None}
+                "jump": iso(jump) if jump is not None and top <= jump <= bottom else None}
     return out
 
 

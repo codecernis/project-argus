@@ -51,7 +51,7 @@ public struct Company: Decodable, Sendable {
     public struct Quarter: Decodable, Sendable { public var end: String; public var sales, before: Double; public var months: Int? }
     public struct Holding: Decodable, Sendable { public var name: String; public var share: Double }
     public var date: String
-    public var currency, reportsIn, sector, industry, category, about: String?
+    public var currency, reportsIn, sector, industry, category, about, spareTo: String?
     public var size, pe, debt, spare, cash, yield, payout, fee: Double?
     public var shares: Shares?
     public var quarter: Quarter?
@@ -60,7 +60,7 @@ public struct Company: Decodable, Sendable {
     public var next: Next?
     /// Newest first.
     public var years: [Year]
-    enum CodingKeys: String, CodingKey { case date, currency, reportsIn = "reports_in", sector, industry, category, about, size, pe, debt, spare, cash, shares, quarter, holdings, yield, payout, fee, loss, bank, next, years }
+    enum CodingKeys: String, CodingKey { case date, currency, reportsIn = "reports_in", sector, industry, category, about, size, pe, debt, spare, spareTo = "spare_to", cash, shares, quarter, holdings, yield, payout, fee, loss, bank, next, years }
 }
 
 /// One ticker's result.json.
