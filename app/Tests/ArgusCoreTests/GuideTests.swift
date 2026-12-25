@@ -3,7 +3,7 @@ import Testing
 @testable import ArgusCore
 
 private func count(_ s: String) -> Int { plain(s).split(whereSeparator: \.isWhitespace).count }
-private let ours = ["breakout", "buy_the_dip", "momentum", "moving_average_cross", "steady_risk"]
+private let ours = ["average_of_five", "breakout", "buy_the_dip", "momentum", "monthly_trend", "moving_average_cross", "steady_risk", "turn_of_month", "winter_only"]
 
 @Test func everyStrategyHasAGuideWithTwoSources() {
     #expect(guides.keys.sorted() == ours)

@@ -7,8 +7,8 @@ from argus.strategy import Slider, Strategy
 
 class TurnOfMonth(Strategy):
     name = "Turn of month"
-    description = ("Holds for the last day or so of each month and the first few of the next, when wages and pensions get invested. "
-                   "The other three weeks, it does nothing.")
+    description = ("Holds for the last day or so of each month and the first few of the next. "
+                   "Nobody is sure why it ever worked. The other three weeks, it does nothing.")
     settings = [(1, 3), (1, 4), (4, 3)]         # trading days at a month's end, and at its start
     sliders = [Slider("Days at a month's end", 1, 10, 1, (1, 1, 1, 1)), Slider("Days at a month's start", 1, 10, 1, (3, 3, 3, 3))]
 

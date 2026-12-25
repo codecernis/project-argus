@@ -38,6 +38,13 @@ public func bestAndWorst(_ all: [Placed]) -> [(title: String, good: Bool, placed
     return n < 4 ? [] : [("Best", true, all[0]), ("2nd best", true, all[1]), ("2nd worst", false, all[n - 2]), ("Worst", false, all[n - 1])]
 }
 
+/// Which strategies are drawn in colour: the chosen one, all of a few, or the best two and worst two of many. The rest are grey.
+public func coloured(_ found: [Placed], of all: [Placed], chosen: String?) -> Set<String> {
+    if let chosen { return [chosen] }
+    if found.count <= 4 { return Set(found.map(\.id)) }
+    return Set(bestAndWorst(all).map(\.placed.id)).intersection(found.map(\.id))
+}
+
 /// "Just holding made +5% so far in 2026. 2 of 5 made more.", in the numbers as they're shown.
 public func yearTruth(_ all: [Placed], held: Year, year: String) -> String {
     guard !all.isEmpty else { return "No strategy could be tested here." }
