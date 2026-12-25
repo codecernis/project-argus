@@ -190,10 +190,9 @@ func home(_ files: [String: String]) throws -> Home {
 @Test func theChartIsAThirdOfTheWindowAtMost() {
     for (w, h) in [(900.0, 640.0), (1280, 860), (1600, 2000)] {
         let content = min(Space.widest, w - Space.edge * 2)
-        #expect(content * chartHeight(window: h, beside: false) <= w * h / 3)
-        #expect(columnWidth(content) * chartHeight(window: h, beside: true) <= w * h / 3)
+        #expect(content * chartHeight(window: h) <= w * h / 3)
     }
-    #expect(chartHeight(window: 1200, beside: false) == chartHeight(window: 3000, beside: false))
+    #expect(chartHeight(window: 1200) == chartHeight(window: 3000))
 }
 
 /// The label by the pointer keeps off the lines when it can.
