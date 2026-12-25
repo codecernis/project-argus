@@ -13,7 +13,7 @@ public func score(_ v: Double) -> String { String(format: "%.2f", v) }
 public func luckText(_ luck: Double?) -> String {
     guard let luck else { return "It traded too little to tell skill from luck." }
     let beat = min(99, Int(luck * 100 + 1e-9))
-    return "Its timing beat \(beat)% of random tries. That isn't a \(beat)% chance it works."
+    return "It did better than \(beat)% of random buy and sell dates. That isn't a \(beat)% chance it works."
 }
 
 /// "+96% over the last 5 years, dividends included", if it's a kind that can pay any. Over the whole history it's how many times over.
@@ -23,16 +23,17 @@ public func changeText(_ s: Stretch, since: String, kind: String) -> String {
     case "YTD": "\(percent(s.change)) so far in \((Int(year) ?? 0) + 1)"
     case "1Y": "\(percent(s.change)) over the last year"
     case "5Y": "\(percent(s.change)) over the last 5 years"
-    default: "\(times.formatted(.number.precision(.fractionLength(times < 9.95 ? 1 : 0)).locale(english))) times its price in \(year)"
+    default: times < 1 ? "\(percent(s.change)) since \(year)" : "\(times.formatted(.number.precision(.fractionLength(times < 9.95 ? 1 : 0)).locale(english))) times its price in \(year)"
     }
     return words + (["EQUITY", "ETF", "MUTUALFUND"].contains(kind) ? ", dividends included" : kind == "INDEX" ? ", without dividends" : "")
 }
 
-/// One strategy against just holding: the ride, then the money, so a smoother one that made less can't pass for a win.
+/// One strategy against just holding: the money, then the ride, so a smoother one that made less can't pass for a win.
 public func against(_ s: Strategy, _ hold: Hold) -> String {
     let mine = percent(s.measures.annual), theirs = percent(hold.measures.annual)
-    let money = mine == theirs ? "It made about the same: \(mine) a year." : "It made \(s.measures.annual > hold.measures.annual ? "more" : "less"): \(mine) a year against \(theirs)."
-    return "\(s.verdict.word). \(money)"
+    let up = s.measures.annual > hold.measures.annual, lost = max(s.measures.annual, hold.measures.annual) < 0
+    let money = mine == theirs ? "It made about the same: \(mine) a year." : "It \(lost ? "lost" : "made") \(up != lost ? "more" : "less"): \(mine) a year against \(theirs)."
+    return "\(money) \(s.verdict.word)."
 }
 
 private func count(_ n: Int, of all: Int) -> String { n == 0 ? "None" : n == all && all > 1 ? "All \(all)" : "\(n) of \(all)" }
@@ -43,7 +44,7 @@ public func truth(_ r: TickerResult) -> String {
     guard all > 0 else { return "No strategy could be tested here." }
     let shown = { (m: Measures) in (m.annual * 100).rounded() }
     let more = r.strategies.count { shown($0.measures) > shown(r.hold.measures) }, smoother = r.strategies.count { $0.verdict != .no }
-    return "\(count(more, of: all)) made more than just holding. \(count(smoother, of: all)) gave a smoother ride for the return."
+    return "\(count(more, of: all)) made more than just holding. \(count(smoother, of: all)) \(smoother == 1 ? "was" : "were") less bumpy for what \(smoother == 1 ? "it" : "they") made."
 }
 
 /// 2026-12-02 becomes 2 Dec 2026.
@@ -60,10 +61,6 @@ public func failedLine(_ id: String, _ why: String) -> String {
     return "\(name.prefix(1).uppercased())\(name.dropFirst()): \(why)"
 }
 
-public func promisedText(_ promised: Double, _ got: Double) -> String {
-    "While learning it scored \(score(promised)). When tested it scored \(score(got))."
-}
-
 public func tallyText(_ t: Tally) -> String? {
     guard t.tested > 0 else { return nil }
     let expected = t.expected < 0.5 ? "less than 1" : "about \(Int(t.expected.rounded()))"
@@ -74,11 +71,17 @@ public func ranked(_ all: [Strategy]) -> [Strategy] {
     all.sorted { $0.measures.risk == $1.measures.risk ? $0.name < $1.name : $0.measures.risk > $1.measures.risk }
 }
 
-/// Which of `count` points to draw: about `most` of them, always with the first and last.
-public func thinned(_ count: Int, to most: Int) -> [Int] {
-    guard count > 1 else { return Array(0..<max(0, count)) }
-    let step = max(1, (count - 1 + most - 2) / max(1, most - 1))
-    return Array(stride(from: 0, to: count - 1, by: step)) + [count - 1]
+/// Which points to draw: about `most` of them, always with the first, the last, and each part's lowest and highest, so no peak or fall is lost.
+public func thinned(_ values: [Double], to most: Int) -> [Int] {
+    let n = values.count, parts = max(1, most / 2)
+    guard n > most else { return Array(values.indices) }
+    var out = [0]
+    for part in 0..<parts {
+        let here = (part * n / parts)..<((part + 1) * n / parts)
+        guard let low = here.min(by: { values[$0] < values[$1] }), let high = here.max(by: { values[$0] < values[$1] }) else { continue }
+        for i in [min(low, high), max(low, high)] where i > out.last! { out.append(i) }
+    }
+    return out.last == n - 1 ? out : out + [n - 1]
 }
 
 /// Round numbers for a log scale, between 2 and 7 of them.
@@ -91,9 +94,9 @@ public func ticks(_ low: Double, _ high: Double) -> [Double] {
         if set == [1], found.count > 7 { return found.enumerated().filter { $0.offset % (found.count / 6 + 1) == 0 }.map(\.element) }
     }
     // A narrow range: even steps.
-    let rough = (high - low) / 4, unit = pow(10, floor(log10(rough)))
-    let step = unit * ([1.0, 2, 2.5, 5, 10].first { $0 * unit >= rough } ?? 10)
-    return Array(stride(from: ceil(low / step) * step, through: high, by: step))
+    let unit = pow(10, floor(log10((high - low) / 4)))
+    let even = { (step: Double) in Array(stride(from: ceil(low / step) * step, through: high, by: step)) }
+    return [10, 5, 2.5, 2, 1].lazy.map { even($0 * unit) }.first { $0.count >= 3 } ?? even(unit)
 }
 
 /// 2_500_000 becomes 2.5M.
@@ -110,6 +113,12 @@ public func earlierDay(_ ran: String, now: Date) -> Bool {
     return then < Calendar.current.startOfDay(for: now)
 }
 
-public func beatsText(_ beats: Int) -> String { beats == 0 ? "None clearly better" : "\(beats) clearly better" }
+public func beatsText(_ beats: Int) -> String { beats == 0 ? "None stood out" : "\(beats) stood out" }
+
+/// The engine's notes by where they matter: above everything, beside the strategies, or in small print.
+public func placed(_ notes: [String]) -> (top: [String], strategies: [String], foot: [String]) {
+    let foot = notes.filter { $0.hasPrefix("Widened") }, some = notes.filter { $0.contains("the open only repeats") }
+    return (notes.filter { !foot.contains($0) && !some.contains($0) }, some, foot)
+}
 
 public func clean(_ ticker: String) -> String { ticker.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }

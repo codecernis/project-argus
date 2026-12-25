@@ -7,7 +7,7 @@ public struct Window: Decodable, Sendable { public let setting: String }
 public enum Verdict: String, Decodable, Sendable {
     case beats, maybe = "maybe luck", no = "no better"
     public var word: String {
-        switch self { case .beats: "Smoother for the return, and unlikely to be luck"; case .maybe: "Smoother for the return, but could be luck"; case .no: "No better than holding" }
+        switch self { case .beats: "Less bumpy for what it made, and unlikely to be luck"; case .maybe: "Less bumpy for what it made, but could be luck"; case .no: "Not less bumpy for what it made" }
     }
 }
 
@@ -22,35 +22,45 @@ public struct Strategy: Decodable, Sendable, Identifiable {
     public let windows: [Window]
 }
 
-public struct Hold: Decodable, Sendable { public let balance: [Double]; public let measures: Measures }
+public struct Hold: Decodable, Sendable { public var balance: [Double]; public var measures: Measures }
 
 /// The whole price history.
 public struct Price: Decodable, Sendable { public let dates: [String]; public let close: [Double] }
 
-/// The worst fall over a stretch, with no dates if it never fell and no way back if it's still down.
-public struct Ride: Decodable, Sendable { public var drop: Double; public var top, bottom, back: String?; public var swing: Double? }
+/// The worst fall over a stretch, with no dates if it never fell and no way back if it's still down. `jump` is a day in it that may be a mistake.
+public struct Ride: Decodable, Sendable { public var drop: Double; public var top, bottom, back, jump: String?; public var swing: Double? }
 /// A date range, from the day of the price history its chart starts on.
 public struct Stretch: Decodable, Sendable { public var id: String; public var from: Int; public var change: Double; public var ride: Ride }
 
 public struct Lately: Decodable, Sendable {
     public var close, month, average50, average200, move20, moveYear: Double
+    /// One month in ten was worse, over 5 years.
+    public var badMonth: Double
     public var volume: Double?
     public var low, high: Double
-    enum CodingKeys: String, CodingKey { case close, month, average50 = "average_50", average200 = "average_200", move20 = "move_20", moveYear = "move_year", volume, low, high }
+    enum CodingKeys: String, CodingKey { case close, month, average50 = "average_50", average200 = "average_200", move20 = "move_20", moveYear = "move_year", badMonth = "bad_month", volume, low, high }
 }
 
 /// What Yahoo says about a company or fund. Anything can be missing.
 public struct Company: Decodable, Sendable {
     public struct Year: Decodable, Sendable { public var end: String; public var sales, profit, pe: Double?; public var loss: Bool }
     public struct Next: Decodable, Sendable { public var date: String; public var estimate: Bool }
+    /// How the number of shares has changed since a year's end.
+    public struct Shares: Decodable, Sendable { public var since: String; public var change: Double }
+    /// The newest results, and the same months a year before.
+    public struct Quarter: Decodable, Sendable { public var end: String; public var sales, before: Double }
+    public struct Holding: Decodable, Sendable { public var name: String; public var share: Double }
     public var date: String
     public var currency, reportsIn, sector, industry, category, about: String?
-    public var size, pe, debt, spare, yield, payout, fee: Double?
+    public var size, pe, debt, spare, cash, yield, payout, fee: Double?
+    public var shares: Shares?
+    public var quarter: Quarter?
+    public var holdings: [Holding]?
     public var loss, bank: Bool
     public var next: Next?
     /// Newest first.
     public var years: [Year]
-    enum CodingKeys: String, CodingKey { case date, currency, reportsIn = "reports_in", sector, industry, category, about, size, pe, debt, spare, yield, payout, fee, loss, bank, next, years }
+    enum CodingKeys: String, CodingKey { case date, currency, reportsIn = "reports_in", sector, industry, category, about, size, pe, debt, spare, cash, shares, quarter, holdings, yield, payout, fee, loss, bank, next, years }
 }
 
 /// One ticker's result.json.

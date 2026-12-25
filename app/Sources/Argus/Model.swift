@@ -37,7 +37,7 @@ final class Model: ObservableObject {
     @Published var hidden = false
     @Published var tab = Tab.stock
     /// The sidebar takes half the window.
-    @Published var wide = false
+    @Published var wide = false { didSet { if live { UserDefaults.standard.set(wide, forKey: "wide") } } }
     /// Which of YTD, 1Y, 5Y and Max.
     @Published var range = 2
     @Published var horizon = Horizon.months { didSet { if live { UserDefaults.standard.set(horizon.rawValue, forKey: "horizon") } } }
@@ -64,6 +64,7 @@ final class Model: ObservableObject {
         live = true
         let told = UserDefaults.standard
         horizon = told.string(forKey: "horizon").flatMap(Horizon.init) ?? .months
+        wide = told.bool(forKey: "wide")
         greetings = Deck(Jokes.greetings, seen: told.stringArray(forKey: "greetings") ?? [])
         quips = Deck(Jokes.waits, seen: told.stringArray(forKey: "quips") ?? [])
         greet()
@@ -152,7 +153,14 @@ final class Model: ObservableObject {
         (result, page) = (found, .result)
     }
 
-    func pick(_ id: String) { selected = selected == id ? nil : id }
+    /// Choosing one shows it, even if they were hidden.
+    func pick(_ id: String) {
+        selected = selected == id ? nil : id
+        if selected != nil { hidden = false }
+    }
+
+    /// Escape closes the chosen strategy first, then the page.
+    func escape() { if tab == .strategies, selected != nil { selected = nil } else { back() } }
 
     func back() {
         (page, trouble) = (.search, nil)

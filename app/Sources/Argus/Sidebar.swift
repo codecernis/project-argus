@@ -5,6 +5,8 @@ import SwiftUI
 struct Sidebar: View {
     @ObservedObject var m: Model
     let r: TickerResult
+    /// Whether there's room to expand.
+    let widens: Bool
 
     private static let days = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
     private var today: String { Self.days.string(from: .now) }
@@ -12,13 +14,13 @@ struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Choices(all: Tab.allCases.map { ($0, $0.rawValue) }, now: m.tab) { m.tab = $0 }
+                Choices(all: Tab.allCases.map { ($0, $0 == .stock && r.kind != "EQUITY" ? "Overview" : $0.rawValue) }, now: m.tab) { m.tab = $0 }
                 Spacer(minLength: 0)
-                Button { m.wide.toggle() } label: { Label(m.wide ? "Shrink" : "Expand", systemImage: m.wide ? "chevron.right" : "chevron.left") }
-                    .controlSize(.small).accessibilityLabel(m.wide ? "Shrink the sidebar" : "Expand the sidebar")
+                if widens { Button { m.wide.toggle() } label: { Label(m.wide ? "Shrink" : "Expand", systemImage: m.wide ? "chevron.right" : "chevron.left") }
+                    .controlSize(.small).accessibilityLabel(m.wide ? "Shrink the sidebar" : "Expand the sidebar") }
             }.padding(10)
             Rectangle().fill(Theme.surface).frame(height: 1)
-            ScrollView {
+            ScrollViewReader { to in ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     let age = age(through: r.through, today: today)
                     if age.old { warning(age.text).font(.system(size: 12)) } else { quiet(age.text) }
@@ -28,6 +30,8 @@ struct Sidebar: View {
                     }
                 }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
             }.id(m.tab)     // each tab starts at its top
+            .onChange(of: m.selected) { _, now in if now != nil { withAnimation { to.scrollTo("about", anchor: .top) } } }
+            }
         }.card()
     }
 
@@ -43,6 +47,7 @@ struct Sidebar: View {
         let all = questions(r, range: m.range, horizon: m.horizon, today: today)
         ForEach(Array(all.enumerated()), id: \.element.id) { i, q in chapter(q, first: i < 2) }
         quiet("Argus doesn't score this or tell you to buy." + (r.company.map { " Company figures come from Yahoo, as of \(day($0.date)), and haven't been checked against the company's own reports." } ?? ""))
+        ForEach(placed(r.notes).foot, id: \.self) { quiet($0) }
     }
 
     private func chapter(_ q: Chapter, first: Bool) -> some View {
@@ -84,8 +89,10 @@ struct Sidebar: View {
     @ViewBuilder private var strategies: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(truth(r)).fontWeight(.semibold).whole()
-            quiet("Whole test, \(r.from.prefix(4)) to \(r.through.prefix(4)). Ranked by smoothness for the return, not by money made.")
+            quiet("A strategy is a fixed rule for when to hold it, and how much. Ranked by the least bumpy for what they made, not by money made.")
+            quiet("Yearly returns are for the whole test, \(r.from.prefix(4)) to \(r.through.prefix(4)), not the chart's dates.")
         }
+        ForEach(placed(r.notes).strategies, id: \.self) { warning($0).font(.system(size: 12)) }
         VStack(spacing: 2) {
             HStack {
                 VStack(alignment: .leading, spacing: 1) { Text("Just holding").fontWeight(.semibold); quiet("The one to beat") }
@@ -94,7 +101,7 @@ struct Sidebar: View {
             }.padding(10).overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.surface)).padding(.bottom, 4).accessibilityElement(children: .combine)
             ForEach(Array(ranked(r.strategies).enumerated()), id: \.element.id) { i, s in row(i + 1, s) }
         }
-        if let s = r.strategies.first(where: { $0.id == m.selected }) { about(s) } else if !r.strategies.isEmpty { quiet("Choose one to see it alone and what it does.") }
+        if let s = r.strategies.first(where: { $0.id == m.selected }) { about(s).id("about") } else if !r.strategies.isEmpty { quiet("Choose one to see it alone and what it does.") }
         ForEach(r.failed.sorted { $0.key < $1.key }, id: \.key) { id, why in warning(failedLine(id, why)).font(.system(size: 12)) }
     }
 

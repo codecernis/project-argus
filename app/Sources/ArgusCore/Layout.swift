@@ -8,11 +8,12 @@ public func line(_ balance: [Double], over close: [Double], from: Int) -> [Doubl
     return balance[(first - offset)...].map { $0 * scale }
 }
 
-/// Where to name the years, or the months when there are two years or less.
-public func dateLabels(_ dates: [String]) -> [(at: Int, text: String)] {
+/// Where to name the years, or the months when there are two years or less. With over `most` years, only every 2nd, 5th, 10th and so on.
+public func dateLabels(_ dates: [String], most: Int = .max) -> [(at: Int, text: String)] {
     guard let first = dates.first, let last = dates.last, let from = Int(first.prefix(4)), let to = Int(last.prefix(4)) else { return [] }
     let long = to - from > 2 || (to - from == 2 && last.dropFirst(4) > first.dropFirst(4)), part = long ? 4 : 7
-    return dates.indices.dropFirst().filter { dates[$0].prefix(part) != dates[$0 - 1].prefix(part) }.map { i in
+    let every = [1, 2, 5, 10, 20].first { (to - from) / $0 < most } ?? 50
+    return dates.indices.dropFirst().filter { dates[$0].prefix(part) != dates[$0 - 1].prefix(part) && (!long || (Int(dates[$0].prefix(4)) ?? 0) % every == 0) }.map { i in
         let year = String(dates[i].prefix(4))
         return (i, long || year != dates[i - 1].prefix(4) ? year : String(day(dates[i]).split(separator: " ")[1]))
     }

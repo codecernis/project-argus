@@ -14,7 +14,7 @@ func sample(format: Int = 3, dates: Int = 3, worth: Int = 3, luck: String = "0.9
      "from":"1995-01-30","through":"2026-12-22","ran":"2026-12-23T01:00:00.5+00:00",
      "dates":["1995-01-30","1995-01-31","1995-02-01"\(dates == 3 ? "" : ",\"x\"")],
      "price":{"dates":["1993-01-29","1995-01-30","1995-01-31","1995-02-01"],"close":[4,5,6,7]},
-     "lately":{"close":7,"month":0.02,"average_50":6,"average_200":5,"move_20":0.01,"move_year":0.012,"volume":1.0,"low":4,"high":8},
+     "lately":{"close":7,"month":0.02,"average_50":6,"average_200":5,"bad_month":-0.144,"move_20":0.01,"move_year":0.012,"volume":1.0,"low":4,"high":8},
      "ranges":[\(ranges)],"company":\(company),
      "hold":{"balance":\(list(3)),"measures":\(m)},
      "strategies":[{"id":"a","name":"A","description":"d","balance":\(list(worth)),"measures":\(m),"luck":\(luck),"promised":null,
@@ -65,12 +65,12 @@ func home(_ files: [String: String]) throws -> Home {
 @Test func wording() {
     #expect(percent(0.104) == "+10%" && percent(-0.553) == "−55%" && percent(-0.001) == "0%" && percent(12.5) == "+1,250%")
     #expect(score(0.5555) == "0.56")
-    #expect(luckText(0.91) == "Its timing beat 91% of random tries. That isn't a 91% chance it works.")
-    #expect(luckText(1).contains("beat 99%") && luckText(nil) == "It traded too little to tell skill from luck.")
+    #expect(luckText(0.91) == "It did better than 91% of random buy and sell dates. That isn't a 91% chance it works.")
+    #expect(luckText(1).contains("than 99%") && luckText(nil) == "It traded too little to tell skill from luck.")
     #expect(day("2026-12-02") == "2 Dec 2026" && day("junk") == "junk")
-    #expect([Verdict.beats, .maybe, .no].map(\.word) == ["Smoother for the return, and unlikely to be luck", "Smoother for the return, but could be luck", "No better than holding"])
+    #expect([Verdict.beats, .maybe, .no].map(\.word) == ["Less bumpy for what it made, and unlikely to be luck", "Less bumpy for what it made, but could be luck", "Not less bumpy for what it made"])
     #expect(failedLine("my_idea", "broke") == "My idea: broke")
-    #expect(promisedText(1.1, 0.561) == "While learning it scored 1.10. When tested it scored 0.56.")
+    #expect(beatsText(0) == "None stood out" && beatsText(2) == "2 stood out")
 }
 
 @Test func theTally() {
@@ -88,11 +88,14 @@ func home(_ files: [String: String]) throws -> Home {
     #expect(ranked(r.strategies).map(\.id) == ["b", "a"])
 }
 
-@Test func thinningKeepsBothEnds() {
-    let i = thinned(16_000, to: 900)
-    #expect(i.first == 0 && i.last == 15_999 && i.count <= 901 && i == i.sorted())
-    #expect(thinned(3, to: 900) == [0, 1, 2])
-    #expect(thinned(0, to: 900) == [] && thinned(1, to: 900) == [0])
+@Test func thinningKeepsEndsPeaksAndFalls() {
+    var v = (0..<16_000).map { 100 + sin(Double($0) / 500) }
+    (v[7_001], v[9_003]) = (900, 2)
+    let i = thinned(v, to: 900)
+    #expect(i.first == 0 && i.last == 15_999 && i.count <= 902 && i == Array(Set(i)).sorted())
+    #expect(i.contains(7_001) && i.contains(9_003))
+    #expect(thinned([1, 2, 3], to: 900) == [0, 1, 2])
+    #expect(thinned([], to: 900) == [] && thinned([5], to: 900) == [0])
 }
 
 @Test func chartLines() {
@@ -101,6 +104,7 @@ func home(_ files: [String: String]) throws -> Home {
         let t = ticks(low, high)
         #expect((2...7).contains(t.count) && t.allSatisfy { $0 >= low && $0 <= high }, "\(low) \(high) \(t)")
     }
+    #expect(ticks(330, 770) == [400, 500, 600, 700])
     // Bitcoin's few years need more than two lines.
     #expect(ticks(5_500, 46_000) == [7_000, 10_000, 15_000, 20_000, 30_000])
     #expect([500, 10_000, 2_500_000, 1_000_000, 9_950].map { short($0) } == ["500", "10k", "2.5M", "1M", "9.95k"])
@@ -202,22 +206,36 @@ func home(_ files: [String: String]) throws -> Home {
     #expect(say("1Y", 0.27, "2025-12-24") == "+27% over the last year, dividends included")
     #expect(say("YTD", 0.04, "2025-12-31") == "+4% so far in 2026, dividends included")
     #expect(say("Max", 343.7, "1980-12-12") == "345 times its price in 1980, dividends included")
-    #expect(say("Max", -0.8, "2006-04-10") == "0.2 times its price in 2006, dividends included")
+    #expect(say("Max", -0.8, "2006-04-10") == "−80% since 2006, dividends included")
 }
 
 @Test func theLineOfTruth() throws {
     var r = try home(["tickers/SPY/result.json": sample()]).result("SPY")
-    #expect(truth(r) == "None made more than just holding. 1 of 1 gave a smoother ride for the return.")      // both show 7%
+    #expect(truth(r) == "None made more than just holding. 1 of 1 was less bumpy for what it made.")      // both show 7%
     r.strategies += [r.strategies[0]]
     r.strategies[1].measures.annual = 0.09
-    #expect(truth(r) == "1 of 2 made more than just holding. All 2 gave a smoother ride for the return.")
+    #expect(truth(r) == "1 of 2 made more than just holding. All 2 were less bumpy for what they made.")
     r.strategies = []
     #expect(truth(r) == "No strategy could be tested here.")
 }
 
 @Test func smootherIsNotRicher() throws {
     var r = try home(["tickers/SPY/result.json": sample()]).result("SPY")
-    #expect(against(r.strategies[0], r.hold) == "Smoother for the return, but could be luck. It made about the same: +7% a year.")
+    #expect(against(r.strategies[0], r.hold) == "It made about the same: +7% a year. Less bumpy for what it made, but could be luck.")
     r.strategies[0].measures.annual = 0.05
-    #expect(against(r.strategies[0], r.hold).hasSuffix("It made less: +5% a year against +7%."))
+    #expect(against(r.strategies[0], r.hold).hasPrefix("It made less: +5% a year against +7%. "))
+    var lost = r.hold.measures
+    lost.annual = -0.08
+    r.strategies[0].measures.annual = -0.01
+    #expect(against(r.strategies[0], Hold(balance: [], measures: lost)).hasPrefix("It lost less: −1% a year against −8%. "))
+}
+
+@Test func yearsOnTheChartAreEven() {
+    let dates = (1927...2026).flatMap { y in (1...12).map { String(format: "%d-%02d-01", y, $0) } }
+    #expect(dateLabels(dates, most: 12).map(\.text) == ["1930", "1940", "1950", "1960", "1970", "1980", "1990", "2000", "2010", "2020"])
+}
+
+@Test func whereNotesGo() {
+    let n = placed(["Widened the high or low on 3 days to fit the open and close.", "On 50% of days the open only repeats the last close, so trades may look better than they were.", "Only 5 years"])
+    #expect(n.top == ["Only 5 years"] && n.strategies.count == 1 && n.foot.count == 1)
 }

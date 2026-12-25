@@ -13,7 +13,7 @@ NOW = datetime(2026, 12, 25, 12, tzinfo=timezone.utc)
 NAN = float("nan")
 RAW = {
     "info": {"currency": "USD", "financialCurrency": "USD", "sector": "Technology", "industry": "Consumer Electronics", "marketCap": 5.0e12,
-             "trailingPE": 38.5, "trailingEps": 9.0, "totalDebt": 9.4e10, "freeCashflow": 1.06e11, "dividendYield": 0.31, "payoutRatio": 0.118,
+             "trailingPE": 38.5, "trailingEps": 9.0, "totalDebt": 9.4e10, "freeCashflow": 1.06e11, "totalCash": 5.6e10, "dividendYield": 0.31, "payoutRatio": 0.118,
              "earningsTimestampStart": 1801170000, "isEarningsDateEstimate": True, "exchangeTimezoneName": "America/New_York"},
     "years": [{"end": f"{y}-09-30", "sales": s, "profit": p, "eps": e} for y, s, p, e in
               ((2026, 4.79e11, 1.3e11, 8.0), (2025, 4.16e11, 1.12e11, 7.0), (2024, 3.91e11, 9.4e10, 6.0), (2023, 3.83e11, 9.7e10, 6.1), (2022, NAN, NAN, NAN))],
@@ -41,7 +41,7 @@ class Figures(Home):
         years = got.pop("years")
         self.assertEqual(got, {
             "date": "2026-12-25", "currency": "USD", "reports_in": "USD", "sector": "Technology", "industry": "Consumer Electronics", "category": None, "about": None,
-            "size": 5.0e12, "pe": 38.5, "loss": False, "bank": False, "debt": 9.4e10, "spare": 1.06e11, "yield": 0.0031, "payout": 0.118, "fee": None,
+            "size": 5.0e12, "pe": 38.5, "loss": False, "bank": False, "debt": 9.4e10, "spare": 1.06e11, "cash": 5.6e10, "shares": None, "quarter": None, "holdings": [], "yield": 0.0031, "payout": 0.118, "fee": None,
             "next": {"date": "2027-01-28", "estimate": True}})
         self.assertEqual([y["end"][:4] for y in years], ["2026", "2025", "2024", "2023"])
         self.assertEqual((years[0]["sales"], years[0]["profit"], years[0]["loss"]), (4.79e11, 1.3e11, False))
@@ -52,6 +52,33 @@ class Figures(Home):
         self.assertEqual(tidy(raw(longBusinessSummary=say))["about"], say.split(" The company")[0])
         for bad in ("Short. Then more words follow after that one.", "word " * 60 + "end. Next", 7):
             self.assertIsNone(tidy(raw(longBusinessSummary=bad))["about"])
+
+    def test_spare_cash_is_the_yearly_statement_when_there_is_one(self):
+        answer = raw(freeCashflow=-1.1e9)
+        answer["years"][0]["spare"], answer["years"][1]["spare"] = 1.36e11, 9.9e10
+        self.assertEqual(tidy(answer)["spare"], 1.36e11)
+        answer["years"][0]["spare"] = NAN
+        self.assertEqual(tidy(answer)["spare"], -1.1e9)
+
+    def test_more_or_fewer_shares(self):
+        answer = raw()
+        for y, n in zip(answer["years"], (12.4e8, 11.3e8, NAN, 9.3e8, NAN)):
+            y["shares"] = n
+        got = tidy(answer)["shares"]
+        self.assertEqual(got["since"], "2023-09-30")
+        self.assertAlmostEqual(got["change"], 12.4 / 9.3 - 1)
+        answer["years"][0]["shares"] = 93e8         # ten times as many is a split Yahoo missed
+        self.assertIsNone(tidy(answer)["shares"])
+
+    def test_the_latest_results_against_a_year_before(self):
+        answer = raw() | {"quarters": [{"end": e, "sales": s} for e, s in (("2026-09-30", 2.155e9), ("2026-06-30", 1.6e9), ("2025-09-30", 1.558e9), ("2025-06-30", NAN))]}
+        self.assertEqual(tidy(answer)["quarter"], {"end": "2026-09-30", "sales": 2.155e9, "before": 1.558e9})
+        del answer["quarters"][2]
+        self.assertIsNone(tidy(answer)["quarter"])
+
+    def test_what_a_fund_holds(self):
+        fund = {"info": {"currency": "USD"}, "years": [], "holdings": [{"name": "Apple Inc", "share": 0.08}, {"name": None, "share": 0.07}, {"name": "B", "share": NAN}]}
+        self.assertEqual(tidy(fund)["holdings"], [{"name": "Apple Inc", "share": 0.08}])
 
     def test_priced_in_one_currency_and_reporting_in_another(self):
         got = tidy(raw(financialCurrency="TWD", trailingPE=22.56))

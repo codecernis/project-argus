@@ -40,6 +40,7 @@ class Prices:
     frame: pd.DataFrame
     notes: list[str]
     market: Market
+    jump: pd.Timestamp | None = None        # a day whose price may be a mistake
 
     @property
     def years(self) -> float:
@@ -176,14 +177,17 @@ def untraded(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     return without(frame, fake), f"Left out {days} when nobody traded but the price jumped." if count else None
 
 
-def huge(frame: pd.DataFrame, kind: str) -> str | None:
-    """The biggest one-day move, if it's big enough to be a mistake."""
-    ratio = (frame.Close / frame.Close.shift()).where(frame.Splits == 0)
-    size = np.log(ratio).abs()
-    if not size.max() > np.log(1.1 if kind == "CURRENCY" else 2):
+def jump(frame: pd.DataFrame, kind: str) -> pd.Timestamp | None:
+    """The day of the biggest one-day move, if it's big enough to be a mistake."""
+    size = np.log((frame.Close / frame.Close.shift()).where(frame.Splits == 0)).abs()
+    return size.idxmax() if size.max() > np.log(1.1 if kind == "CURRENCY" else 2) else None
+
+
+def huge(frame: pd.DataFrame, when: pd.Timestamp | None) -> str | None:
+    if when is None:
         return None
-    when = size.idxmax()
-    return f"The price moved {ratio[when] - 1:+.0%} in one day on {day(when)}, which could be a mistake at Yahoo."
+    move = f"{(frame.Close / frame.Close.shift())[when] - 1:+.0%}".replace("-", "−")
+    return f"The price moved {move} in one day on {day(when)}, which could be a mistake at Yahoo."
 
 
 def repeated(frame: pd.DataFrame) -> str | None:
@@ -212,8 +216,9 @@ def build(ticker: str, raw: pd.DataFrame, info: dict, now: datetime) -> Prices:
     if len(frame) < 5 * days:
         raise NoData(f"{ticker} needs 5 years of daily prices, and has {years(frame, days)}.")
     kind = info["kind"]
+    leap = jump(frame, kind)
     got = Prices(ticker, info["name"], kind, info["currency"], frame,
-                 [note for note in (cut, missing, fakes, huge(frame, kind), widened, repeated(frame)) if note], Market(days, COSTS.get(kind, 5.0)))
+                 [note for note in (cut, missing, fakes, huge(frame, leap), widened, repeated(frame)) if note], Market(days, COSTS.get(kind, 5.0)), leap)
     if got.short:
         got.notes.append(f"Only {got.years} years of prices, so these results are shaky.")
     if pd.Timestamp(now.date()) - frame.index[-1] > STOPPED:

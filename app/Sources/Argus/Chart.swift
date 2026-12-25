@@ -6,13 +6,24 @@ struct Line {
     var width = 1.6, dash: [CGFloat] = []
 }
 
+private final class Pointer: ObservableObject { let at = Box<Int?>(nil) }
+
+private struct Reading<Shown: View>: View {
+    @ObservedObject var at: Box<Int?>
+    @ViewBuilder let shown: (Int) -> Shown
+    var body: some View { if let i = at.value { shown(i) } }
+}
+
 /// Lines on a log scale that all end on the last date. Shorter ones start later.
 struct LineChart: View {
     let lines: [Line], dates: [String]
     /// What the scale has to fit, so picking a strategy doesn't make the others jump.
     let fit: [[Double]]
     var bare = false
-    @StateObject private var at = Box<Int?>(nil)
+    /// How a value under the pointer is written.
+    var say: (Double) -> String = short
+    /// Held but not watched, so pointing redraws only what's under the pointer.
+    @StateObject private var pointer = Pointer()
     private let left: CGFloat = 46, bottom: CGFloat = 20
 
     var body: some View {
@@ -20,12 +31,14 @@ struct LineChart: View {
             let size = space.size, plot = Plot(count: dates.count, fit: fit, left: bare ? 0 : left, width: size.width - (bare ? 0 : left + 6), height: size.height - (bare ? 0 : bottom) - 8)
             ZStack(alignment: .topLeading) {
                 Canvas { g, size in draw(g, size, plot) }
-                if let i = at.value, !bare, dates.indices.contains(i) { reading(i, plot, size) }
+                if !bare { Reading(at: pointer.at) { i in if dates.indices.contains(i) { reading(i, plot, size) } } }
             }
             .contentShape(.rect)
             .onContinuousHover { phase in
                 guard !bare, dates.count > 1 else { return }
-                if case .active(let p) = phase { at.value = min(max(0, Int(((p.x - left) / plot.width * CGFloat(dates.count - 1)).rounded())), dates.count - 1) } else { at.value = nil }
+                var i: Int?
+                if case .active(let p) = phase { i = min(max(0, Int(((p.x - left) / plot.width * CGFloat(dates.count - 1)).rounded())), dates.count - 1) }
+                if pointer.at.value != i { pointer.at.value = i }
             }
         }
     }
@@ -54,7 +67,7 @@ struct LineChart: View {
             }
             // Each year's or month's name where it starts, leaving room between them.
             var end = -CGFloat.infinity
-            for (i, text) in dateLabels(dates) where plot.x(i) - end > 52 && plot.x(i) > left + 14 && plot.x(i) < size.width - 18 {
+            for (i, text) in dateLabels(dates, most: max(1, Int(plot.width / 60))) where plot.x(i) - end > 52 && plot.x(i) > left + 14 && plot.x(i) < size.width - 18 {
                 g.draw(label(text), at: .init(x: plot.x(i), y: size.height - 7))
                 end = plot.x(i)
             }
@@ -62,7 +75,7 @@ struct LineChart: View {
         for line in lines where line.values.count > 1 {
             let offset = n - line.values.count
             var p = Path()
-            p.addLines(thinned(line.values.count, to: Int(plot.width * 1.5)).map { .init(x: plot.x($0 + offset), y: plot.y(line.values[$0])) })
+            p.addLines(thinned(line.values, to: Int(plot.width * 1.5)).map { .init(x: plot.x($0 + offset), y: plot.y(line.values[$0])) })
             g.stroke(p, with: .color(line.color), style: .init(lineWidth: line.width, lineJoin: .round, dash: line.dash))
         }
     }
@@ -81,7 +94,7 @@ struct LineChart: View {
                             Capsule().fill(line.color).frame(width: 12, height: 3)
                             Text(line.name)
                             Spacer(minLength: 6)
-                            Text(short(line.values[j])).monospacedDigit()
+                            Text(say(line.values[j])).monospacedDigit()
                         }
                     }
                 }
