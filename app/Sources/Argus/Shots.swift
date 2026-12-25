@@ -43,6 +43,10 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [S
         add("\(t)-one") { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
         add("\(t)-hidden") { open($0); ($0.tab, $0.hidden) = (.strategies, true) }
         add("\(t)-strategies-full") { open($0); $0.tab = .strategies; $0.full = true }
+        add("\(t)-list") { open($0); $0.tab = .strategies; $0.listing = true }
+        add("\(t)-small-list", 900, 640) { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id); $0.listing = true }
+        add("\(t)-tiled-list", 566, 1067) { open($0); $0.tab = .strategies; $0.listing = true }
+        add("\(t)-full-list", 900, 640) { open($0); $0.tab = .strategies; ($0.full, $0.listing) = (true, true) }
         add("\(t)-small", 900, 640, open)
         add("\(t)-small-full", 900, 640) { open($0); $0.full = true }
         // The whole page, as if the window were as tall as it.

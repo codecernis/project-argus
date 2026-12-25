@@ -4,7 +4,7 @@ import SwiftUI
 /// Every strategy, ranked against just holding.
 struct StrategyList: Explains {
     @ObservedObject var m: Model
-    let r: TickerResult, width: Double
+    let r: TickerResult
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.figures) {
@@ -26,10 +26,10 @@ struct StrategyList: Explains {
                 ForEach(Array(ranked(r.strategies).enumerated()), id: \.element.id) { i, s in row(i + 1, s) }
             }
             ForEach(r.failed.sorted { $0.key < $1.key }, id: \.key) { id, why in warning(failedLine(id, why)).font(.system(size: 12)) }
-        }.padding(Space.inside).frame(maxWidth: .infinity, alignment: .leading).card(14)
+        }.padding(Space.inside).frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var cell: CGFloat { width > 520 ? 120 : 84 }
+    private let cell: CGFloat = 84
 
     private func row(_ rank: Int, _ s: Strategy) -> some View {
         let on = s.id == m.selected
