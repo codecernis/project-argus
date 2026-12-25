@@ -2,6 +2,28 @@
 
 Every fault found becomes a check, so it can't come back. Rows from before the rewrite are kept where the part survived; the full old list is in git, on `main` before Argus 5.
 
+## Argus 5.6
+
+Found on 2026-12-26 by looking at pictures and by driving the window.
+
+| Fault | Check |
+|---|---|
+| "That isn't a 8% chance" | `aOrAn` |
+| The names under the chart had small ticks at their sides | Looked at. No automatic test |
+| The list appeared at once instead of sliding | Driven |
+| "Hide strategies" showed when there were none | The picture set draws `none`. Looked at |
+| The right column of cards ended far above the left | Looked at |
+| The cards showed the last setting beside a result that came from all of them | `aSettingThatChangedSaysSo` |
+| Choosing the chosen strategy again cleared it from the list, and did nothing visible while lines were hidden | `choosingNeverHidesWhatYouAskedFor`, and driven |
+| "Open Strategies" named a button that had shrunk to a symbol | It keeps its name, and the text shows the symbol. Looked at |
+| Cautions vanished on Full chart | The picture set draws `strategies-full`. Looked at on 1155.KL |
+| "The ranking says little" pointed at a list no longer beside it | `smootherIsNotRicher` |
+| Buy the dip's sources were called tests, and one isn't | Reworded. Looked at |
+| "RSI 30" and "20% swings" weren't explained | `aSettingThatChangedSaysSo` |
+| Tab could reach the page behind the list, and the list had no Close button | The page is switched off behind it. Close driven, Tab not |
+| The list came back after a stopped retest | Fixed in the code. Not driven |
+| At 418 wide, which macOS can squeeze the window to, both tabs were cut off on the left | The picture set now draws that width. Looked at |
+
 ## Argus 5.5
 
 Found on 2026-12-25 by looking at pictures of every screen and by driving the window.

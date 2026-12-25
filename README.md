@@ -2,7 +2,7 @@
 
 Search for anything with a price. Argus tests five simple trading strategies on its history, without letting any of them peek at the future, and tells you whether you'd have been better off doing nothing. Usually, yes.
 
-![Bitcoin's last five years, with five strategies drawn over it and their ranking beside it](docs/bitcoin.png)
+![Bitcoin's last five years with the Breakout strategy drawn over it, and cards explaining it below](docs/bitcoin.png)
 
 No live trading. No advice. Mostly humility.
 
@@ -25,7 +25,7 @@ This is the fifth Argus. The first was a Bitcoin bot with a Random Forest and bi
 1. **Search** by name or ticker, once Argus has finished being dry about 1929. The menus in the bar pick an exchange and a type: shares, funds, commodities, crypto, currencies or indexes. The last few you tested are underneath.
 2. **Click one.** The first time takes a few seconds. After that it opens at once.
 3. **Scroll down.** Under a short chart, *The stock* answers plain questions: what is it, is the business healthy, is it expensive, how rough is the ride, does it pay you, what's coming, and what's it doing lately. Say how long you might hold it, and the questions that matter most move to the top. Press the **?** beside a number for what it means.
-4. **Then the *Strategies* tab:** all five over the price, ranked against just holding. Choose one to see it alone, and what it does.
+4. **Then the *Strategies* tab:** all five over the price, ranked against just holding. Choose one to see it alone, with what it does, when it struggles and where the idea comes from. The **Strategies** button on the left slides the ranking over the page.
 5. **Pick a date range** above the chart: this year, 1 year, 5 years or everything. The worst drop and the swing follow it. **Full chart** makes it fill the window, and Escape puts it back.
 
 Each strategy starts two years after the price does, because it needs those to learn from. It starts with exactly one share's worth, so if its line ends above the price, it made more than holding.

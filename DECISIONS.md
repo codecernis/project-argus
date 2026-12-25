@@ -28,6 +28,25 @@ Calls made while building Argus 5, and why. Kyle's own decisions are in [STATUS.
 | No guard against two runs of the same ticker at once | The app runs one at a time. Files are swapped in whole, so the last one wins |
 | Built by three agents on separate files, then checked by two that hadn't seen the work | Kyle asked for several agents |
 
+## 5.6: the Strategies page matches
+
+| Call | Why |
+|---|---|
+| The chart is the same block on both tabs, no longer taller on Strategies | Kyle asked for the same chart. This replaces 5.5's 0.42 |
+| The list slides over the page and closes once you choose | It would otherwise cover the cards it just filled |
+| Strategy names sit under the chart as buttons | They're the key to the colours, and a way to choose without opening the list |
+| Escape closes the list first, then the chart, the strategy and the page | Whatever is on top goes first |
+| Cards run does, here, when, luck, from | In the first order the right column ended far above the left |
+| A keyword opens its meaning on the page, and the link sits inside that | A click on a word shouldn't throw you out of the app |
+| Two notes are shorter than the design's wording: "Neither tested Argus's exact rule." and "Last step", with its date | They kept the cards under 60 words |
+| SSRN, NBER and investor.gov aren't linked | They refused automated reading, so what they say couldn't be checked |
+| Each strategy's setting says "Re-chosen each quarter" | The result covers every setting it used, not only the last. On Apple, Breakout spent 59 of 177 quarters on the one shown |
+| The luck line starts "For the bumps taken" | Beside "It made less", "better than 99% of random dates" read as a contradiction |
+| The way to the list keeps its name when the other buttons shrink to symbols | It's now the only way to the ranking |
+| The holding-time row on the stock page wraps in a very narrow window | Not asked for, but the page was pushed off the edge there, and it was four lines |
+| A strategy Kyle writes shows no "When" or "Where from" card | Argus doesn't know either, and won't guess |
+| The sliders, cards, filter and tags become 5.7 | This came first |
+
 ## 5.5: a roomier ticker page
 
 | Call | Why |
