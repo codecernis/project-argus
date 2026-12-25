@@ -49,7 +49,7 @@ class Run(Home):
     def test_the_file_has_what_the_app_needs(self):
         self.run_one()
         r = self.read("AAA/result.json")
-        self.assertEqual((r["format"], r["ticker"], r["name"], r["days"], r["cost"], r["short"]), (2, "AAA", "Made Up Inc", 252, 5.0, True))
+        self.assertEqual((r["format"], r["ticker"], r["name"], r["days"], r["cost"], r["short"]), (3, "AAA", "Made Up Inc", 252, 5.0, True))
         self.assertEqual([s["id"] for s in r["strategies"]], ["momentum", "steady_risk"])
         n = len(r["dates"])
         self.assertEqual(n, 1600 - 504 - 1)
@@ -87,6 +87,25 @@ class Run(Home):
         self.assertFalse((self.home / "tickers/AAA").exists())
 
 
+    def test_the_file_explains_the_stock(self):
+        self.run_one()
+        r = self.read("AAA/result.json")
+        self.assertEqual([x["id"] for x in r["ranges"]], ["YTD", "1Y", "5Y", "Max"])
+        self.assertEqual(r["lately"]["close"], r["price"]["close"][-1])
+        self.assertEqual(set(r["price"]), {"dates", "close"})
+        self.assertIsNone(r["company"])
+
+    def test_company_figures_are_kept_and_never_stop_a_test(self):
+        from tests.test_company import raw
+        good = report.run("AAA", self.folder, feed(), NOW, self.said.append, lambda t: raw())
+        self.assertEqual(good["company"]["industry"], "Consumer Electronics")
+
+        def broken(ticker):
+            raise RuntimeError("no")
+        r = report.run("BBB", self.folder, feed(), NOW, self.said.append, broken)
+        self.assertEqual((r["company"], len(r["strategies"])), (None, 2))
+
+
 class Verdict(unittest.TestCase):
     def test_words(self):
         for mine, hold, luck, word in ((1.0, 0.5, 0.96, "beats"), (1.0, 0.5, 0.95, "maybe luck"), (1.0, 0.5, None, "maybe luck"), (0.5, 0.5, 0.99, "no better"), (0.4, 0.5, 0.99, "no better")):
@@ -109,6 +128,15 @@ class Index(Home):
             (self.home / "tickers" / ticker / "result.json").write_text(text)
         report.index()
         self.assertEqual([t["ticker"] for t in self.read("index.json")["tickers"]], ["AAA"])
+
+
+    def test_older_results_stay_listed(self):
+        self.run_one("AAA")
+        new = self.read("AAA/result.json")
+        for n in (1, 2):
+            (self.home / f"tickers/OLD{n}").mkdir()
+            (self.home / f"tickers/OLD{n}/result.json").write_text(json.dumps(new | {"format": n, "ticker": f"OLD{n}"}))
+        self.assertEqual([t["ticker"] for t in report.index()["tickers"]], ["AAA", "OLD1", "OLD2"])
 
 
 class Commands(Home):
