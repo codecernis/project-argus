@@ -94,6 +94,11 @@ func fund() throws -> TickerResult {
     #expect(metric(r, "Size")?.value == "£5.0 trillion" && metric(r, "Worst drop")!.sentence.hasPrefix("£1,000") && metric(r, "Trend")!.sentence.contains("6.00p"))
 }
 
+@Test func inUSCents() throws {
+    let r = try stock("FUTURE", company: "null") { $0.currency = "USX" }
+    #expect(priceText(1279.25, r) == "1,279.25¢" && metric(r, "Worst drop")!.sentence.hasPrefix("$1,000"))
+}
+
 @Test func aFund() throws {
     let r = try fund()
     #expect(Set(asked(r).map(\.id)) == [.what, .expensive, .ride, .pay, .lately])

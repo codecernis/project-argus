@@ -21,6 +21,7 @@ Found on 2026-12-25 by two agents, by looking at pictures of every screen, and b
 | The sliding pill covered the name beside it on its way past | Driven |
 | Debt went unmentioned when Yahoo had no spare cash figure | `debtIsSaidWhenSpareCashIsnt` |
 | With Reduce Motion on, sections and pills still slid | Fixed in the code. Not seen on screen |
+| Soybeans, priced in US cents, read "USX 1,279.25", and its tile cut that short | `inUSCents`. A tile gives up the yearly change before it cuts a price, looked at with a made-up one in won |
 
 ## Argus 5.3
 
