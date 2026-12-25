@@ -33,7 +33,7 @@ struct Detail: View {
                         .padding(.horizontal, -Space.edge).padding(.bottom, -Space.cards)
                         .id(m.tab)      // each tab starts at its top
                     }
-                }.accessibilityHidden(m.listing)
+                }.disabled(m.listing).accessibilityHidden(m.listing)
                 if m.listing { list }
             }.animation(Motion.glide, value: m.listing)
         }
@@ -70,6 +70,7 @@ struct Detail: View {
     @ViewBuilder private var under: some View {
         if m.tab == .strategies, !r.strategies.isEmpty { Key(m: m, r: r).padding(.vertical, 4) }
         caption
+        if m.tab == .strategies, m.full { Cautions(m: m, r: r) }
     }
 
     private var caption: some View {
@@ -104,23 +105,39 @@ struct Detail: View {
         }.frame(maxWidth: m.full ? .infinity : content).frame(maxWidth: .infinity)
     }
 
-    /// With the change over the range beside the dates, or on its own line where there's no room.
-    private func controls(_ change: Text?) -> some View {
+    /// With the change over the range beside the dates, or on its own line where there's no room. The way to the list keeps its name the longest.
+    private func controls(_ change: Text?, named: Bool = false) -> some View {
         HStack(spacing: 6) {
-            if m.tab == .strategies {
-                Button { m.listing = true } label: { Label("Strategies", systemImage: "sidebar.left") }.buttonStyle(Pill()).help("Compare every strategy").accessibilityLabel("Open the strategy list")
-            }
-            Choices(all: Array(r.ranges.enumerated()).map { ($0.offset, $0.element.id) }, now: m.range, label: { ["YTD": "This year so far", "1Y": "One year", "5Y": "Five years"][$0] ?? "Its whole history" }) { m.range = $0 }
+            wayToList(named: named)
+            dates
             change?.lineLimit(1).fixedSize().padding(.leading, 4)
             Spacer(minLength: 0)
-            if picked != nil, strategies { Button { m.selected = nil } label: { Label("Show all", systemImage: "chart.xyaxis.line") }.buttonStyle(Pill()).help("Show all strategies").accessibilityLabel("Show all strategies") }
-            if m.tab == .strategies, !r.strategies.isEmpty {
-                let name = m.hidden ? "Show strategies" : "Hide strategies"
-                Button { m.hidden.toggle() } label: { Label(name, systemImage: m.hidden ? "eye" : "eye.slash") }.buttonStyle(Pill()).help(name).accessibilityLabel(name)
-            }
-            let name = m.full ? "Smaller chart" : "Full chart"
-            Button { m.full.toggle() } label: { Label(name, systemImage: m.full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }.buttonStyle(Pill()).help(name).accessibilityLabel(name)
+            views
         }
+    }
+
+    @ViewBuilder private func wayToList(named: Bool) -> some View {
+        if m.tab == .strategies {
+            Button { m.listing = true } label: {
+                let label = Label("Strategies", systemImage: "sidebar.left")
+                if named { label.labelStyle(.titleAndIcon) } else { label }
+            }.buttonStyle(Pill()).help("Compare every strategy").accessibilityLabel("Open the strategy list")
+        }
+    }
+
+    private var dates: some View {
+        Choices(all: Array(r.ranges.enumerated()).map { ($0.offset, $0.element.id) }, now: m.range, label: { ["YTD": "This year so far", "1Y": "One year", "5Y": "Five years"][$0] ?? "Its whole history" }) { m.range = $0 }
+    }
+
+    /// What's drawn, and how big.
+    @ViewBuilder private var views: some View {
+        if picked != nil, strategies { Button { m.selected = nil } label: { Label("Show all", systemImage: "chart.xyaxis.line") }.buttonStyle(Pill()).help("Show all strategies").accessibilityLabel("Show all strategies") }
+        if m.tab == .strategies, !r.strategies.isEmpty {
+            let name = m.hidden ? "Show strategies" : "Hide strategies"
+            Button { m.hidden.toggle() } label: { Label(name, systemImage: m.hidden ? "eye" : "eye.slash") }.buttonStyle(Pill()).help(name).accessibilityLabel(name)
+        }
+        let name = m.full ? "Smaller chart" : "Full chart"
+        Button { m.full.toggle() } label: { Label(name, systemImage: m.full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }.buttonStyle(Pill()).help(name).accessibilityLabel(name)
     }
 
     private var chart: some View {
@@ -131,9 +148,13 @@ struct Detail: View {
             // Where it's tight the buttons keep only their symbols before the change moves to its own line, so the chart is as tall on both tabs.
             ViewThatFits(in: .horizontal) {
                 controls(change)
+                controls(change, named: true).labelStyle(.iconOnly)
                 controls(change).labelStyle(.iconOnly)
                 VStack(alignment: .leading, spacing: 8) { controls(nil); change.whole() }
+                VStack(alignment: .leading, spacing: 8) { controls(nil, named: true).labelStyle(.iconOnly); change.whole() }
                 VStack(alignment: .leading, spacing: 8) { controls(nil).labelStyle(.iconOnly); change.whole() }
+                // macOS can squeeze the window to about 420 points.
+                VStack(alignment: .leading, spacing: 8) { HStack(spacing: 6) { wayToList(named: true); Spacer(minLength: 0); views }.labelStyle(.iconOnly); dates; change.whole() }
             }
             ZStack {
             LineChart(lines: [Line(name: r.ticker, color: Theme.text, values: price, width: 1.75, filled: shown.isEmpty)] + shown.map { Line(name: $0.name, color: color($0, in: r), values: worth($0)) },

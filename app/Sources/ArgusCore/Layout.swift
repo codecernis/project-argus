@@ -37,6 +37,9 @@ public func listWidth(window: Double) -> Double { min(400, window - Space.edge *
 public enum Layer: Sendable { case list, chart, strategy, page }
 public func closes(listing: Bool, full: Bool, chosen: Bool) -> Layer { listing ? .list : full ? .chart : chosen ? .strategy : .page }
 
+/// What's chosen after clicking `id`. Clicking the chosen one's name again lets go of it, unless its line is hidden or the list is what was clicked.
+public func picks(_ id: String, chosen: String?, listing: Bool, hidden: Bool) -> String? { id == chosen && !listing && !hidden ? nil : id }
+
 /// Whether there's room for two columns. A strategy's name and its two bars need about 360 points.
 public func twoColumns(_ content: Double) -> Bool { content >= 760 }
 /// One of two columns, or the whole width where there's room for only one.

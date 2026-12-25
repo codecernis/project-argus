@@ -8,9 +8,11 @@ struct Questions: Explains {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.cards) {
-            HStack(spacing: 12) {
-                Text("How long might you hold it?").foregroundStyle(Theme.subtext).lineLimit(1).fixedSize()
-                Choices(all: Horizon.allCases.map { ($0, $0.title) }, now: m.horizon) { m.horizon = $0 }
+            let ask = Text("How long might you hold it?").foregroundStyle(Theme.subtext).lineLimit(1).fixedSize()
+            let choices = Choices(all: Horizon.allCases.map { ($0, $0.title) }, now: m.horizon) { m.horizon = $0 }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { ask; choices }
+                VStack(alignment: .leading, spacing: 8) { ask; choices }
             }.help("This changes what comes first.")
             let all = questions(r, range: m.range, horizon: m.horizon, today: today)
             Columns { ForEach(Array(all.enumerated()), id: \.element.id) { i, q in chapter(q, first: i < 2) } }

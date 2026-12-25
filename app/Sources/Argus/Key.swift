@@ -9,7 +9,7 @@ struct Key: View {
     var body: some View {
         Flow(gap: 8) {
             ForEach(ranked(r.strategies)) { s in
-                let on = s.id == m.selected, dim = m.hidden || (m.selected != nil && !on)
+                let on = s.id == m.selected && !m.hidden, dim = m.hidden || (m.selected != nil && !on)
                 Button { m.pick(s.id) } label: {
                     HStack(spacing: 6) {
                         Image(systemName: symbol(strategy: s.id)).font(.system(size: 11, weight: .semibold)).foregroundStyle(color(s, in: r).opacity(dim ? 0.6 : 1))

@@ -66,7 +66,7 @@ func home(_ files: [String: String]) throws -> Home {
 @Test func wording() {
     #expect(percent(0.104) == "+10%" && percent(-0.553) == "−55%" && percent(-0.001) == "0%" && percent(12.5) == "+1,250%")
     #expect(score(0.5555) == "0.56")
-    #expect(luckText(0.91) == "It did better than 91% of random buy and sell dates. That isn't a 91% chance it works.")
+    #expect(luckText(0.91) == "For the bumps taken, it did better than 91% of random buy and sell dates. That isn't a 91% chance it works.")
     #expect(luckText(1).contains("than 99%") && luckText(nil) == "It traded too little to tell skill from luck.")
     #expect(day("2026-12-02") == "2 Dec 2026" && day("junk") == "junk")
     #expect([Verdict.beats, .maybe, .no].map(\.word) == ["Less bumpy for what it made, and unlikely to be luck", "Less bumpy for what it made, but could be luck", "Not less bumpy for what it made"])
@@ -273,7 +273,7 @@ func home(_ files: [String: String]) throws -> Home {
     var lost = r.hold.measures
     lost.annual = -0.08
     r.strategies[0].measures.annual = -0.01
-    #expect(against(r.strategies[0], Hold(balance: [], measures: lost)) == "It lost less: −1% a year against −8%. When both lose, the ranking says little.")
+    #expect(against(r.strategies[0], Hold(balance: [], measures: lost)) == "It lost less: −1% a year against −8%. When both lose, being less bumpy says little.")
 }
 
 @Test func yearsOnTheChartAreEven() {
