@@ -71,7 +71,7 @@ private struct Say {
     let r: TickerResult, range: Stretch, today: String
     var c: Company? { r.company }
     /// What a thousand is counted in: pounds for a share priced in pence.
-    var coin: String { c?.currency ?? r.currency }
+    var coin: String { c?.currency ?? wholes[r.currency] ?? r.currency }
     /// What the company's own totals are in.
     var books: String { c?.reportsIn ?? coin }
     var share: Bool { r.kind == "EQUITY" }

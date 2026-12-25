@@ -203,6 +203,14 @@ struct Tile: View {
     private var change: String? { glance.map { old ? "on \(day($0.through))" : "\(percent($0.change)) in 1Y" } }
     private var price: String? { glance.map { priceText($0.close.last ?? 0, kind: $0.kind, currency: $0.currency) } }
 
+    private func foot(_ size: CGFloat, _ change: String?) -> some View {
+        HStack(spacing: 6) {
+            Text(price ?? " ").font(.system(size: size, weight: .semibold)).fixedSize()
+            Spacer(minLength: 0)
+            if let change { Text(change).font(.system(size: min(size, 11))).foregroundStyle(Theme.subtext).fixedSize() }
+        }.monospacedDigit().lineLimit(1)
+    }
+
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 6) {
@@ -213,11 +221,8 @@ struct Tile: View {
                 }
                 Text(name).font(.system(size: 11)).foregroundStyle(Theme.subtext).lineLimit(1)
                 if let glance { Spark(values: glance.close) } else { Color.clear }
-                HStack(spacing: 6) {
-                    Text(price ?? " ").font(.system(size: 12, weight: .semibold))
-                    Spacer(minLength: 0)
-                    Text(change ?? "").font(.system(size: 11)).foregroundStyle(Theme.subtext)
-                }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                // A price is never cut short. A long one is set smaller, and at worst stands alone.
+                ViewThatFits(in: .horizontal) { foot(12, change); foot(10, change); foot(12, nil) }
             }
             .padding(12).frame(maxWidth: 220).frame(height: 132).card(14).contentShape(.rect(cornerRadius: 14))
         }

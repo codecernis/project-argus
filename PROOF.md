@@ -9,7 +9,7 @@ Evidence for the [design](docs/superpowers/specs/2026-12-25-redesign-design.md),
 | At most half of 5.3's words on a freshly opened share | 231 words down to 88, counting picture labels. `halfTheWords` |
 | Pictures hold at their extremes | `everyPictureStaysInItsBox`, `whatIsntKnownIsAGapNotZero`, `lossesHangBelow`, `aFallIsTheRealPrices` |
 | Every screen looked at | 144 pictures taken. Every kind of screen was looked at, and every kind of ticker, but not all 144 |
-| 5.3's tests pass and the engine is untouched | `scripts/test`: 11 Python files and 52 Swift tests. No Python file differs from `main` |
+| 5.3's tests pass and the engine is untouched | `scripts/test`: 11 Python files and 53 Swift tests. No Python file differs from `main` |
 | A beginner reads the pictures correctly | One agent played one. It misread the strategy bars, the tiles and the trend dots, and those were changed. **It wasn't asked again afterwards** |
 | Keyboard and VoiceOver reach what they did | Driven: typing, Return, Escape from a result and from a test, both tabs, a **?**, a strategy, a date range, and NVDA tested from start to finish. VoiceOver labels were only read in the code |
 

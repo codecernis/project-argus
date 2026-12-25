@@ -70,3 +70,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-25 | On Kyle's word: `main` pushed, with 5.3 |
 | 2026-12-25 | Kyle asked for a redesign with Asteria as the reference, more symbols and pictures, and fewer words. On his word ("Loop for symbols and pictures, run agents"), 5.4 built on `feat/redesign`, checked by two agents and by driving the window, and fixed. Not installed, merged or pushed |
 | 2026-12-25 | On Kyle's word: 5.4 merged into `main` and installed from there. Not pushed |
+| 2026-12-25 | Soybeans, priced in US cents, read "USX" and were cut short on their tile. Fixed on Kyle's word, merged and installed. Not pushed |

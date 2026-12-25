@@ -3,8 +3,10 @@ import Foundation
 private let english = Locale(identifier: "en_US")
 private let signs = ["USD": "$", "MYR": "RM", "SGD": "S$", "GBP": "£", "EUR": "€", "JPY": "¥", "HKD": "HK$", "AUD": "A$", "INR": "₹"]
 
-/// Prices in hundredths, such as pence.
-private let small = ["GBp": "p", "ZAc": "c"]
+/// Prices in hundredths, such as pence, or the US cents grain is priced in.
+private let small = ["GBp": "p", "ZAc": "c", "USX": "¢"]
+/// The currency those are hundredths of.
+let wholes = ["GBp": "GBP", "ZAc": "ZAR", "USX": "USD"]
 
 private func signed(_ v: Double, _ currency: String, _ digits: String) -> String {
     if let after = small[currency] { return (v < 0 ? "−" : "") + digits + after }
