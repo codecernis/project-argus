@@ -38,9 +38,11 @@ final class Model: ObservableObject {
     @Published var selected: String?
     @Published var hidden = false
     /// Going to a tab is to read it, so the chart makes room.
-    @Published var tab = Tab.stock { didSet { if tab != oldValue { full = false } } }
+    @Published var tab = Tab.stock { didSet { if tab != oldValue { (full, listing) = (false, false) } } }
     /// The chart takes the whole page.
     @Published var full = false
+    /// The strategy list is over the page.
+    @Published var listing = false
     /// For screenshots: how far across the chart the pointer is.
     var pointed: Double?
     /// Which of YTD, 1Y, 5Y and Max.
@@ -154,20 +156,27 @@ final class Model: ObservableObject {
     private func show(_ found: TickerResult) {
         if found.ticker != result?.ticker { (selected, hidden, tab, full, open) = (nil, false, .stock, false, [:]) }
         if let selected, !found.strategies.contains(where: { $0.id == selected }) { self.selected = nil }
-        (result, page) = (found, .result)
+        (result, page, listing) = (found, .result, false)
     }
 
     /// Choosing one shows it, even if they were hidden.
     func pick(_ id: String) {
-        selected = selected == id ? nil : id
+        (selected, listing) = (selected == id ? nil : id, false)
         if selected != nil { hidden = false }
     }
 
-    /// Escape shrinks the chart first, then closes the chosen strategy, then the page.
-    func escape() { if full { full = false } else if tab == .strategies, selected != nil { selected = nil } else { back() } }
+    /// Escape closes one thing at a time.
+    func escape() {
+        switch closes(listing: listing, full: full, chosen: tab == .strategies && selected != nil) {
+        case .list: listing = false
+        case .chart: full = false
+        case .strategy: selected = nil
+        case .page: back()
+        }
+    }
 
     func back() {
-        (page, trouble) = (.search, nil)
+        (page, trouble, listing) = (.search, nil, false)
         greet()
     }
 

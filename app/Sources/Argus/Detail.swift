@@ -19,19 +19,38 @@ struct Detail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            if m.full {
-                VStack(alignment: .leading, spacing: 8) { chart.zIndex(1); under }.padding(.top, fade)
-            } else {
-                ScrollView {
-                    page.frame(width: content).frame(maxWidth: .infinity).padding(.top, fade).padding(.bottom, Space.edge)
-                }
-                // What scrolls away fades out under the header.
-                .mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: fade); Rectangle() } }
-                // Out to the window's edges, so the scroll bar isn't on top of a card.
-                .padding(.horizontal, -Space.edge).padding(.bottom, -Space.cards)
-                .id(m.tab)      // each tab starts at its top
-            }
+            ZStack(alignment: .topLeading) {
+                Group {
+                    if m.full {
+                        VStack(alignment: .leading, spacing: 8) { chart.zIndex(1); under }.padding(.top, fade)
+                    } else {
+                        ScrollView {
+                            page.frame(width: content).frame(maxWidth: .infinity).padding(.top, fade).padding(.bottom, Space.edge)
+                        }
+                        // What scrolls away fades out under the header.
+                        .mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: fade); Rectangle() } }
+                        // Out to the window's edges, so the scroll bar isn't on top of a card.
+                        .padding(.horizontal, -Space.edge).padding(.bottom, -Space.cards)
+                        .id(m.tab)      // each tab starts at its top
+                    }
+                }.accessibilityHidden(m.listing)
+                if m.listing { list }
+            }.animation(Motion.glide, value: m.listing)
         }
+    }
+
+    /// Every strategy, over the page. Clicking beside it closes it.
+    @ViewBuilder private var list: some View {
+        Theme.base.opacity(0.6).contentShape(.rect).onTapGesture { m.listing = false }
+            .padding(.horizontal, -Space.edge).padding(.bottom, -Space.cards).accessibilityHidden(true).transition(.opacity)
+        ViewThatFits(in: .vertical) {
+            StrategyList(m: m, r: r)
+            ScrollView { StrategyList(m: m, r: r) }
+        }
+        .card(14).clipShape(.rect(cornerRadius: 14)).shadow(color: .black.opacity(0.45), radius: 24, y: 8)
+        // Its corner is on the chart's.
+        .frame(width: listWidth(window: window.width)).padding(.top, fade).padding(.leading, m.full ? 0 : max(0, (window.width - Space.edge * 2 - content) / 2))
+        .transition(Motion.reduced ? .opacity : .offset(x: -60).combined(with: .opacity))
     }
 
     /// The chart is the same on both tabs. Only what's under it changes.
@@ -40,7 +59,7 @@ struct Detail: View {
             VStack(alignment: .leading, spacing: 8) { chart.frame(height: chartHeight(window: window.height)).zIndex(1); under }.zIndex(1)     // its label can hang below it
             switch m.tab {
             case .stock: Questions(m: m, r: r)
-            case .strategies: StrategyList(m: m, r: r, width: content); about
+            case .strategies: StrategyList(m: m, r: r); about
             }
         }
     }
@@ -90,6 +109,9 @@ struct Detail: View {
     /// With the change over the range beside the dates, or on its own line where there's no room.
     private func controls(_ change: Text?) -> some View {
         HStack(spacing: 6) {
+            if m.tab == .strategies {
+                Button { m.listing = true } label: { Label("Strategies", systemImage: "sidebar.left") }.buttonStyle(Pill()).help("Compare every strategy").accessibilityLabel("Open the strategy list")
+            }
             Choices(all: Array(r.ranges.enumerated()).map { ($0.offset, $0.element.id) }, now: m.range, label: { ["YTD": "This year so far", "1Y": "One year", "5Y": "Five years"][$0] ?? "Its whole history" }) { m.range = $0 }
             change?.lineLimit(1).fixedSize().padding(.leading, 4)
             Spacer(minLength: 0)
