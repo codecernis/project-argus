@@ -72,8 +72,10 @@ class Figures(Home):
 
     def test_the_latest_results_against_a_year_before(self):
         answer = raw() | {"quarters": [{"end": e, "sales": s} for e, s in (("2026-09-30", 2.155e9), ("2026-06-30", 1.6e9), ("2025-09-30", 1.558e9), ("2025-06-30", NAN))]}
-        self.assertEqual(tidy(answer)["quarter"], {"end": "2026-09-30", "sales": 2.155e9, "before": 1.558e9})
-        del answer["quarters"][2]
+        self.assertEqual(tidy(answer)["quarter"], {"end": "2026-09-30", "sales": 2.155e9, "before": 1.558e9, "months": 3})
+        del answer["quarters"][1]
+        self.assertIsNone(tidy(answer)["quarter"]["months"])
+        del answer["quarters"][1]
         self.assertIsNone(tidy(answer)["quarter"])
 
     def test_what_a_fund_holds(self):

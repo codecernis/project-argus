@@ -187,7 +187,7 @@ def huge(frame: pd.DataFrame, when: pd.Timestamp | None) -> str | None:
     if when is None:
         return None
     move = f"{(frame.Close / frame.Close.shift())[when] - 1:+.0%}".replace("-", "−")
-    return f"The price moved {move} in one day on {day(when)}, which could be a mistake at Yahoo."
+    return f"The price moved {move} in one day on {day(when)}. That may be real, or a mistake at Yahoo."
 
 
 def repeated(frame: pd.DataFrame) -> str | None:

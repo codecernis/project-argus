@@ -54,7 +54,11 @@ struct SearchPage: View {
                 if m.atRest { few } else { list }
                 Spacer(minLength: 0)
             }.frame(maxWidth: 680).frame(maxWidth: .infinity)
-        }.onAppear { typing = true }
+        }.task {
+            typing = true
+            try? await Task.sleep(for: .milliseconds(80))      // coming back from a result, the first ask is too early to take
+            typing = true
+        }
     }
 
     private var bar: some View {

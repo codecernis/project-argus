@@ -48,7 +48,7 @@ public struct Company: Decodable, Sendable {
     /// How the number of shares has changed since a year's end.
     public struct Shares: Decodable, Sendable { public var since: String; public var change: Double }
     /// The newest results, and the same months a year before.
-    public struct Quarter: Decodable, Sendable { public var end: String; public var sales, before: Double }
+    public struct Quarter: Decodable, Sendable { public var end: String; public var sales, before: Double; public var months: Int? }
     public struct Holding: Decodable, Sendable { public var name: String; public var share: Double }
     public var date: String
     public var currency, reportsIn, sector, industry, category, about: String?

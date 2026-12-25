@@ -89,8 +89,8 @@ struct Sidebar: View {
     @ViewBuilder private var strategies: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(truth(r)).fontWeight(.semibold).whole()
-            quiet("A strategy is a fixed rule for when to hold it, and how much. Ranked by the least bumpy for what they made, not by money made.")
-            quiet("Yearly returns are for the whole test, \(r.from.prefix(4)) to \(r.through.prefix(4)), not the chart's dates.")
+            quiet("A strategy is a fixed rule for when to hold it, and how much. Ranked by return for the bumps taken, not by money made.")
+            quiet("Returns and worst drops cover the whole test, \(r.from.prefix(4)) to \(r.through.prefix(4)), not the chart's dates.")
         }
         ForEach(placed(r.notes).strategies, id: \.self) { warning($0).font(.system(size: 12)) }
         VStack(spacing: 2) {

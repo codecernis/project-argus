@@ -25,7 +25,7 @@ struct Detail: View {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
                         chart
-                        Text("Past prices, not advice. Old prices are adjusted for splits and dividends. The same height up the chart is always the same % gain.")
+                        Text("Past prices, not advice. \(["EQUITY", "ETF", "MUTUALFUND"].contains(r.kind) ? "Old prices are adjusted for splits and dividends. " : "")The same height up the chart is always the same % gain.")
                             .font(.system(size: 11)).foregroundStyle(Theme.subtext).whole()
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     Sidebar(m: m, r: r, widens: sidebarWidth(content: space.size.width, wide: true) > 400).frame(width: sidebarWidth(content: space.size.width, wide: m.wide)).frame(maxHeight: .infinity)

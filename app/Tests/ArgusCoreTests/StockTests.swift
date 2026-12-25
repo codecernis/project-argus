@@ -5,7 +5,7 @@ import Testing
 
 let apple = """
 {"date":"2026-12-25","currency":"USD","reports_in":"USD","sector":"Technology","industry":"Consumer Electronics","category":null,"size":5.02e12,"pe":38.49,"loss":false,
- "bank":false,"debt":9.4e10,"spare":1.06e11,"cash":5.6e10,"shares":{"since":"2023-09-30","change":-0.066},"quarter":{"end":"2026-09-30","sales":1.145e11,"before":1.025e11},"holdings":[],"yield":0.0031,"payout":0.118,"fee":null,"next":{"date":"2027-01-28","estimate":true},
+ "bank":false,"debt":9.4e10,"spare":1.06e11,"cash":5.6e10,"shares":{"since":"2023-09-30","change":-0.066},"quarter":{"end":"2026-09-30","sales":1.145e11,"before":1.025e11,"months":3},"holdings":[],"yield":0.0031,"payout":0.118,"fee":null,"next":{"date":"2027-01-28","estimate":true},
  "years":[{"end":"2026-09-30","sales":4.79e11,"profit":1.32e11,"pe":37.1,"loss":false},{"end":"2025-09-30","sales":4.16e11,"profit":1.12e11,"pe":34.1,"loss":false},
           {"end":"2024-09-30","sales":3.91e11,"profit":9.37e10,"pe":38.3,"loss":false},{"end":"2023-09-30","sales":3.83e11,"profit":9.7e10,"pe":27.9,"loss":false}]}
 """
@@ -42,12 +42,12 @@ func fund() throws -> TickerResult {
 
 @Test func aShare() throws {
     let r = try stock()
-    #expect(metric(r, "Price against")?.value == "38" && metric(r, "Price against")?.sentence == "You pay about $38 for each $1 S&P earns in a year.")
+    #expect(metric(r, "Price against")?.value == "38" && metric(r, "Price against")?.sentence == "You pay about $38 for each $1 it earned in the last 12 months.")
     #expect(metric(r, "Its own past")?.value == "37, 34, 38, 28")
     #expect(metric(r, "Sales growth")?.value == "+15%" && metric(r, "Sales growth")!.help!.contains("were +6% and +2%"))
     #expect(metric(r, "Profit margin")?.sentence == "It keeps about $28 of every $100 it sells, after all costs.")
     #expect(metric(r, "Profit each")?.sentence == "$132 billion, $112 billion, $93.7 billion, $97.0 billion, newest first.")
-    #expect(metric(r, "Latest results")?.value == "+12%" && metric(r, "Latest results")!.sentence.contains("$114 billion"))
+    #expect(metric(r, "Latest results")?.value == "+12%" && metric(r, "Latest results")!.sentence.hasPrefix("In the 3 months to 30 Sep 2026 it sold $114 billion"))
     #expect(metric(r, "Number of shares")?.value == "−7% since 2023" && metric(r, "Number of shares")!.sentence.contains("bigger slice"))
     #expect(metric(r, "Debt")?.value == "11 months to repay" && metric(r, "Size")?.value == "$5.0 trillion")
     #expect(metric(r, "Dividend yield")?.sentence == "$1,000 of it pays about $3 a year in cash.")
@@ -87,9 +87,9 @@ func fund() throws -> TickerResult {
 @Test func aFund() throws {
     let r = try fund()
     #expect(Set(asked(r).map(\.id)) == [.what, .expensive, .ride, .pay, .lately])
-    #expect(metric(r, "Yearly fee")?.sentence == "$1,000 in it costs about $0.95 a year, taken out for you." && metric(r, "Yearly fee")?.value == "0.0945%")
+    #expect(metric(r, "Yearly fee")?.sentence == "$1,000 in it costs about $0.95 a year. It's taken from the fund, so you never see a bill." && metric(r, "Yearly fee")?.value == "0.0945%")
     #expect(metric(r, "Biggest holdings")?.sentence == "Apple Inc 8%, NVIDIA Corp 6% and Microsoft Corp 6%." && metric(r, "Biggest holdings")?.value == "The top 3 are 20% of it")
-    #expect(metric(r, "Kind of fund")!.sentence.contains("large companies"))
+    #expect(metric(r, "Kind of fund")?.value == "Large companies of all sorts")
     #expect(metric(r, "Price against")!.sentence.contains("the companies inside it"))
 }
 
