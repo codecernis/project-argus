@@ -73,14 +73,17 @@ struct LineChart: View {
                 guard !bare, dates.count > 1 else { return }
                 var under: Under?
                 // Over the tags, it's reading them, not a day.
-                if case .active(let p) = phase, p.x <= plot.left + plot.width + 8 {
-                    let i = min(max(0, Int(((p.x - left) / plot.width * CGFloat(dates.count - 1)).rounded())), dates.count - 1)
-                    under = Under(day: i, line: closest(to: p.y, on: i, plot))
-                }
+                if case .active(let p) = phase { under = beneath(p, plot) }
                 if pointer.at.value != under { pointer.at.value = under }
             }
-            .onTapGesture { if let id = pointer.at.value?.line { pick(id) } }
+            .onTapGesture { if let id = beneath($0, plot)?.line { pick(id) } }
         }
+    }
+
+    private func beneath(_ p: CGPoint, _ plot: Plot) -> Under? {
+        guard !dates.isEmpty, p.x <= plot.left + plot.width + 8 else { return nil }
+        let i = min(max(0, Int(((p.x - plot.left) / plot.width * CGFloat(dates.count - 1)).rounded())), dates.count - 1)
+        return Under(day: i, line: closest(to: p.y, on: i, plot))
     }
 
     /// The strategy whose line runs within 8 points of the pointer.
