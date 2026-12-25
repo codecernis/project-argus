@@ -181,9 +181,25 @@ func home(_ files: [String: String]) throws -> Home {
     #expect(dateLabels([]).isEmpty)
 }
 
-@Test func theSidebarFits() {
-    #expect(sidebarWidth(content: 868, wide: false) == 380 && sidebarWidth(content: 868, wide: true) == 380)
-    #expect(sidebarWidth(content: 1248, wide: true) == 618)
+/// What makes a page look tight is things in a card standing further apart than the cards do.
+@Test func roomierOutsideThanIn() {
+    #expect(Space.edge > Space.cards && Space.cards > Space.inside && Space.inside > Space.figures)
+}
+
+@Test func theChartIsAThirdOfTheWindowAtMost() {
+    for (w, h) in [(900.0, 640.0), (1280, 860), (1600, 2000)] {
+        let content = min(Space.widest, w - Space.edge * 2)
+        #expect(content * chartHeight(window: h, beside: false) <= w * h / 3)
+        #expect(columnWidth(content) * chartHeight(window: h, beside: true) <= w * h / 3)
+    }
+    #expect(chartHeight(window: 1200, beside: false) == chartHeight(window: 3000, beside: false))
+}
+
+@Test func twoColumnsFit() {
+    for w in [851.0, 900, 1280] {
+        let content = w - Space.edge * 2
+        #expect(columnWidth(content) * 2 + Space.cards <= content)
+    }
 }
 
 @Test func howOld() {

@@ -19,11 +19,19 @@ public func dateLabels(_ dates: [String], most: Int = .max) -> [(at: Int, text: 
     }
 }
 
-/// The sidebar's width. Expanded it's half, unless that leaves the chart under 480.
-public func sidebarWidth(content: Double, wide: Bool) -> Double {
-    let gap = 12.0
-    return wide ? max(380, min((content - gap) / 2, content - gap - 480)) : 380
+/// How far apart things stand. Each is wider than the next, so what belongs together looks it.
+public enum Space {
+    /// The window's edge, between cards, a card's own edge, and between the figures in it.
+    public static let edge = 32.0, cards = 24.0, inside = 20.0, figures = 16.0
+    /// A page grows no wider than this, or its lines get too long to read.
+    public static let widest = 1240.0
 }
+
+/// The chart's panel, a third of the window at most. Beside the strategies it's half as wide, so it can be taller.
+public func chartHeight(window: Double, beside: Bool) -> Double { min(360, (window * (beside ? 0.42 : 0.33)).rounded(.down)) }
+
+/// One of two columns.
+public func columnWidth(_ content: Double) -> Double { ((content - Space.cards) / 2).rounded(.down) }
 
 private func date(_ iso: String) -> Date? { try? Date(iso + "T00:00:00Z", strategy: .iso8601) }
 

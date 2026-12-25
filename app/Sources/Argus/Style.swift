@@ -39,7 +39,7 @@ struct Pill: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12, weight: .medium)).lineLimit(1).fixedSize()
-            .padding(.horizontal, 12).frame(height: 26)
+            .padding(.horizontal, 14).frame(height: 28)
             .background(over.value ? Theme.raised : Theme.surface, in: .capsule).contentShape(.capsule)
             .scaleEffect(configuration.isPressed && !Motion.reduced ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.75 : 1)
@@ -68,7 +68,7 @@ struct Choices<Value: Equatable>: View {
                         Text(name).font(.system(size: 12, weight: on ? .semibold : .regular)).lineLimit(1).fixedSize()
                     }
                     .foregroundStyle(on ? Theme.text : Theme.subtext)
-                    .padding(.horizontal, 10).frame(height: 24)
+                    .padding(.horizontal, 12).frame(height: 26)
                     .matchedGeometryEffect(id: name, in: slide)
                     .contentShape(.rect)
                 }.buttonStyle(.plain).accessibilityLabel(label(name)).accessibilityAddTraits(on ? .isSelected : [])
@@ -78,7 +78,7 @@ struct Choices<Value: Equatable>: View {
         .background { if let name = all.first(where: { $0.0 == now })?.1 { Capsule().fill(Theme.surface).matchedGeometryEffect(id: name, in: slide, isSource: false) } }
         .padding(2).background(Theme.base, in: .capsule)
         // Not a Capsule: its outline is drawn with a tick at each side.
-        .overlay(RoundedRectangle(cornerRadius: 13.9, style: .circular).strokeBorder(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 14.9, style: .circular).strokeBorder(Theme.surface))
         .animation(Motion.reduced ? nil : Motion.snap, value: now)
     }
 }

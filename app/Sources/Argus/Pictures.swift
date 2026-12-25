@@ -20,7 +20,7 @@ struct Picture: View {
     }
 
     private func small(_ text: String, _ color: Color = Theme.subtext) -> some View {
-        Text(text).font(.system(size: 11)).monospacedDigit().foregroundStyle(color).lineLimit(1)
+        Text(text).font(.system(size: 12)).monospacedDigit().foregroundStyle(color).lineLimit(1)
     }
 
     private func dot(_ main: Bool = true) -> some View {
@@ -42,7 +42,7 @@ struct Picture: View {
     }
 
     private func dots(_ all: [Figure.Mark]) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
             ForEach(all, id: \.label) { x in
                 GridRow { small(x.label, x.main ? Theme.text : Theme.subtext); track(at: x.size ?? 0.5, main: x.main); small(x.text, x.main ? Theme.text : Theme.subtext).gridColumnAlignment(.trailing) }
             }
@@ -50,7 +50,7 @@ struct Picture: View {
     }
 
     private func bars(_ all: [Figure.Mark]) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 7) {
             ForEach(all, id: \.label) { x in
                 GridRow {
                     small(x.label, x.main ? Theme.text : Theme.subtext)
@@ -142,9 +142,9 @@ private struct Dip: View {
             // The lowest is named under its dot, as near as the words at each end allow.
             GeometryReader { g in
                 Text(high)
-                Text(bottom).foregroundStyle(Theme.text).fixedSize().position(x: min(g.size.width - 110, max(96, 4 + (g.size.width - 8) * CGFloat(low) / CGFloat(max(1, values.count - 1)))), y: 7)
+                Text(bottom).foregroundStyle(Theme.text).fixedSize().position(x: min(g.size.width - 118, max(104, 4 + (g.size.width - 8) * CGFloat(low) / CGFloat(max(1, values.count - 1)))), y: 7)
                 Text(back ? "Back level" : "Not back yet").frame(maxWidth: .infinity, alignment: .trailing)
-            }.frame(height: 14).font(.system(size: 11)).monospacedDigit().foregroundStyle(Theme.subtext).lineLimit(1)
+            }.frame(height: 14).font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.subtext).lineLimit(1)
         }
     }
 }
