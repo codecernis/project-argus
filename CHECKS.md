@@ -2,6 +2,26 @@
 
 Every fault found becomes a check, so it can't come back. Rows from before the rewrite are kept where the part survived; the full old list is in git, on `main` before Argus 5.
 
+## Argus 5.4
+
+Found on 2026-12-25 by two agents, by looking at pictures of every screen, and by driving the window.
+
+| Fault | Check |
+|---|---|
+| At 851 wide, choosing a strategy pushed the sidebar off the right edge | Driven, and the picture set now draws `small-one` at that size |
+| A big loss was the longest bright bar, so it looked like the best result | Losses are hollow. Looked at |
+| The mark for just holding had no key | Named above the list. Looked at |
+| A tile's line was stretched to fill its box, so the euro's 10% fall looked like Bitcoin's 44% | `aQuietYearLooksQuiet` |
+| Every fall was stretched to fill its box, so 16% looked like 59% | They share a scale down to zero. Looked at. No automatic test |
+| Tiles showed an old price as if it were today's | They give its date once it's a week old. `aTileReadsAnyFormat` checks only that the date is read |
+| VoiceOver could no longer get the past P/E figures, or a tile's price | `picturesAreReadAloud`. The tile was read in the code |
+| Two cautions had gone behind the **?**: that the worst fall can happen again, and that prices jump on results | `cautionsStayInSight` |
+| "15–20%" was drawn at 20% | Drawn at 17.5%. No automatic test |
+| A currency's **?** opened an empty box | It has none when there's nothing to add. No automatic test |
+| The sliding pill covered the name beside it on its way past | Driven |
+| Debt went unmentioned when Yahoo had no spare cash figure | `debtIsSaidWhenSpareCashIsnt` |
+| With Reduce Motion on, sections and pills still slid | Fixed in the code. Not seen on screen |
+
 ## Argus 5.3
 
 Found on 2026-12-25 by six agents and by driving the window.

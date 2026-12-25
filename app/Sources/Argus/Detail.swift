@@ -50,16 +50,24 @@ struct Detail: View {
         }
     }
 
+    private var controls: some View {
+        HStack(spacing: 10) {
+            Choices(all: Array(r.ranges.enumerated()).map { ($0.offset, $0.element.id) }, now: m.range, label: { ["YTD": "This year so far", "1Y": "One year", "5Y": "Five years"][$0] ?? "Its whole history" }) { m.range = $0 }
+            Spacer(minLength: 0)
+            if picked != nil, strategies { Button { m.selected = nil } label: { Label("Show all", systemImage: "chart.xyaxis.line") }.buttonStyle(Pill()).help("Show all strategies").accessibilityLabel("Show all strategies") }
+            if m.tab == .strategies {
+                let name = m.hidden ? "Show strategies" : "Hide strategies"
+                Button { m.hidden.toggle() } label: { Label(name, systemImage: m.hidden ? "eye" : "eye.slash") }.buttonStyle(Pill()).help(name).accessibilityLabel(name)
+            }
+        }
+    }
+
     private var chart: some View {
         let from = range.from, close = r.price.close, worth = { (s: Strategy) in line(s.balance, over: close, from: from) }
         let shown = !strategies ? [] : picked.map { [$0] } ?? r.strategies, price = Array(close[from...])
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Choices(all: Array(r.ranges.enumerated()).map { ($0.offset, $0.element.id) }, now: m.range, label: { ["YTD": "This year so far", "1Y": "One year", "5Y": "Five years"][$0] ?? "Its whole history" }) { m.range = $0 }
-                Spacer(minLength: 0)
-                if picked != nil, strategies { Button { m.selected = nil } label: { Label("Show all", systemImage: "chart.xyaxis.line") }.buttonStyle(Pill()).accessibilityLabel("Show all strategies") }
-                if m.tab == .strategies { Button { m.hidden.toggle() } label: { Label(m.hidden ? "Show strategies" : "Hide strategies", systemImage: m.hidden ? "eye" : "eye.slash") }.buttonStyle(Pill()) }
-            }
+            // In a narrow window the buttons keep only their symbols, or they'd push the sidebar off the edge.
+            ViewThatFits(in: .horizontal) { controls; controls.labelStyle(.iconOnly) }
             Text(changeText(range, since: r.price.dates[from], kind: r.kind)).font(.system(size: 12)).foregroundStyle(Theme.subtext).whole()
             ZStack {
             LineChart(lines: [Line(name: r.ticker, color: Theme.text, values: price, width: 1.75, filled: shown.isEmpty)] + shown.map { Line(name: $0.name, color: color($0, in: r), values: worth($0)) },

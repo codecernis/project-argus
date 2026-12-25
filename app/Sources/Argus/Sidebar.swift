@@ -2,14 +2,14 @@ import ArgusCore
 import SwiftUI
 
 /// Beside the chart: the stock in plain questions, or the strategies.
+private let days = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
+var today: String { days.string(from: .now) }
+
 struct Sidebar: View {
     @ObservedObject var m: Model
     let r: TickerResult
     /// Whether there's room to expand.
     let widens: Bool
-
-    private static let days = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
-    private var today: String { Self.days.string(from: .now) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -30,7 +30,7 @@ struct Sidebar: View {
                     }
                 }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
             }.id(m.tab)     // each tab starts at its top
-            .onChange(of: m.selected) { _, now in if now != nil { withAnimation(Motion.settle) { to.scrollTo("about", anchor: .top) } } }
+            .onChange(of: m.selected) { _, now in if now != nil { withAnimation(Motion.open) { to.scrollTo("about", anchor: .top) } } }
             }
         }.card()
     }
@@ -60,7 +60,7 @@ struct Sidebar: View {
 
     private func ask(_ key: String, _ name: String) -> some View {
         let on = m.open[key] ?? false
-        return Button { withAnimation(Motion.settle) { m.open[key] = !on } } label: {
+        return Button { withAnimation(Motion.open) { m.open[key] = !on } } label: {
             Image(systemName: on ? "questionmark.circle.fill" : "questionmark.circle").font(.system(size: 13)).foregroundStyle(on ? Theme.text : Theme.subtext).frame(width: 24, height: 20).contentShape(.rect)
         }.buttonStyle(PressStyle()).help("What this means").accessibilityLabel("How to read \(name)").accessibilityValue(on ? "Open" : "Closed")
     }
@@ -75,7 +75,7 @@ struct Sidebar: View {
         let key = "\(m.horizon.rawValue)/\(q.id.rawValue)", on = m.open[key] ?? first
         let extra = q.metrics.filter(\.extra), more = "more/\(q.id.rawValue)", all = m.open[more] ?? false
         return VStack(alignment: .leading, spacing: 16) {
-            Button { withAnimation(Motion.settle) { m.open[key] = !on } } label: {
+            Button { withAnimation(Motion.open) { m.open[key] = !on } } label: {
                 HStack(spacing: 11) {
                     Image(systemName: q.id.symbol).font(.system(size: 14, weight: .medium)).frame(width: 32, height: 32).background(Theme.surface, in: .rect(cornerRadius: 9)).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
@@ -91,7 +91,7 @@ struct Sidebar: View {
                     ForEach(q.metrics.filter { !$0.extra }, id: \.name) { metric($0) }
                     if all { ForEach(extra, id: \.name) { metric($0) } }
                     if !extra.isEmpty {
-                        Button { withAnimation(Motion.settle) { m.open[more] = !all } } label: { Label(all ? "Less" : "\(extra.count) more", systemImage: all ? "minus" : "plus") }
+                        Button { withAnimation(Motion.open) { m.open[more] = !all } } label: { Label(all ? "Less" : "\(extra.count) more", systemImage: all ? "minus" : "plus") }
                             .buttonStyle(Pill()).accessibilityLabel(all ? "Show less" : "Show \(extra.map(\.name).joined(separator: " and "))")
                     }
                 }.transition(Motion.arrive(from: -6))
@@ -103,15 +103,16 @@ struct Sidebar: View {
 
     private func metric(_ x: Metric) -> some View {
         let key = "help/\(x.name)"
+        let more = (x.note == x.sentence ? [] : [x.sentence]) + (x.help.map { [$0] } ?? [])
         return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) { quiet(x.name); Spacer(minLength: 0); ask(key, x.name) }
+            HStack(spacing: 4) { quiet(x.name); Spacer(minLength: 0); if !more.isEmpty { ask(key, x.name) } }
             VStack(alignment: .leading, spacing: 3) {
                 if !x.drawn { Text(x.value).font(.system(size: 18, weight: .semibold)).monospacedDigit().whole() }
                 if let note = x.note, !note.isEmpty { Text(note).font(.system(size: 12)).foregroundStyle(Theme.subtext).whole() }
             }.textSelection(.enabled)
             // Read aloud, the sentence says what the picture shows.
-            if let figure = x.figure { Picture(figure: figure).padding(.top, 5).accessibilityElement().accessibilityLabel(x.sentence) }
-            if m.open[key] ?? false { answer((x.note == x.sentence ? [] : [x.sentence]) + (x.help.map { [$0] } ?? [])).textSelection(.enabled).padding(.top, 4) }
+            if let figure = x.figure { Picture(figure: figure).padding(.top, 5).accessibilityElement().accessibilityLabel("\(x.sentence) \(figure.spoken)") }
+            if !more.isEmpty, m.open[key] ?? false { answer(more).textSelection(.enabled).padding(.top, 4) }
         }
     }
 
@@ -120,12 +121,15 @@ struct Sidebar: View {
     @ViewBuilder private var strategies: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(truth(r)).fontWeight(.semibold).whole()
-            explained("rank", "Ordered by return for the bumps taken, not by money made. The whole test, \(r.from.prefix(4)) to \(r.through.prefix(4)).",
-                      ["A strategy is a fixed rule for when to hold it, and how much.", "Returns and worst drops cover the whole test, not the chart's dates.", "The dashed mark on each bar is where just holding came to. It's the one to beat."])
+            explained("rank", "Ordered by return for the bumps taken, not by money made. Covers the whole test, \(r.from.prefix(4)) to \(r.through.prefix(4)), not the chart's dates.",
+                      ["A strategy is a fixed rule for when to hold it, and how much.", "The dashed mark on each bar is where just holding came to. It's the one to beat.", "Where something lost money, the thin line is zero and a hollow bar is a loss. For worst drop, shorter is gentler."])
         }
         ForEach(placed(r.notes).strategies, id: \.self) { warning($0).font(.system(size: 12)) }
         VStack(spacing: 2) {
-            HStack(spacing: 10) { Spacer(minLength: 0); Text("Made a year").frame(width: cell, alignment: .leading); Text("Worst drop").frame(width: cell, alignment: .leading) }
+            HStack(spacing: 10) {
+                Path { $0.move(to: .init(x: 1, y: 0)); $0.addLine(to: .init(x: 1, y: 12)) }.stroke(Theme.text, style: Theme.mark).frame(width: 2, height: 12)
+                Text("Just holding").padding(.leading, -4)
+                Spacer(minLength: 0); Text("Made a year").frame(width: cell, alignment: .leading); Text("Worst drop").frame(width: cell, alignment: .leading) }
                 .font(.system(size: 11)).foregroundStyle(Theme.subtext).padding(.horizontal, 10).accessibilityHidden(true)
             line("Just holding", "arrow.right", Theme.subtext, r.hold.measures, bold: true)
                 .background(Theme.base.opacity(0.55), in: .rect(cornerRadius: 10)).padding(.bottom, 4)
@@ -192,11 +196,15 @@ private struct Gauge: View {
                 let width = max(high - low, 0.0001), x = { (v: Double) in size.width * CGFloat((min(max(v, low), high) - low) / width) }
                 g.fill(Path(roundedRect: .init(x: 0, y: 3, width: size.width, height: 6), cornerRadius: 3), with: .color(Theme.surface))
                 let from = min(x(0), x(value)), to = max(x(0), x(value))
-                if value != 0 { g.fill(Path(roundedRect: .init(x: from, y: 3, width: max(1, to - from), height: 6), cornerRadius: min(3, (to - from) / 2)), with: .color(color)) }
+                let bar = CGRect(x: from, y: 3, width: max(1, to - from), height: 6)
+                if value > 0 { g.fill(Path(roundedRect: bar, cornerRadius: min(3, bar.width / 2)), with: .color(color)) }
+                if value < 0 { g.stroke(Path(roundedRect: bar.insetBy(dx: min(0.75, bar.width / 2), dy: 0.75), cornerRadius: min(2.25, bar.width / 2)), with: .color(color), lineWidth: 1.5) }
                 // Where there are losses, zero isn't at the edge.
                 if low < 0 { g.fill(Path(CGRect(x: min(size.width - 1, x(0)), y: 0, width: 1, height: 12)), with: .color(Theme.subtext)) }
                 let at = min(size.width - 1, max(1, x(holding)))
-                if value != holding { g.stroke(Path { $0.move(to: .init(x: at, y: 0)); $0.addLine(to: .init(x: at, y: 12)) }, with: .color(Theme.accent), style: .init(lineWidth: 1.5, dash: [2, 1.5])) }
+                let mark = Path { $0.move(to: .init(x: at, y: 0)); $0.addLine(to: .init(x: at, y: 12)) }
+                // Edged in the panel's colour, or it would vanish against a bar.
+                if value != holding { g.stroke(mark, with: .color(Theme.mantle), lineWidth: 4); g.stroke(mark, with: .color(Theme.text), style: Theme.mark) }
             }.frame(height: 12)
         }
     }

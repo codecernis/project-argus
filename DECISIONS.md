@@ -69,3 +69,18 @@ Calls made while building Argus 5, and why. Kyle's own decisions are in [STATUS.
 | The tab is called Overview for anything that isn't a share | "The stock" is wrong for gold |
 | Trades a year and the last five years of each strategy wait for 5.4 | They belong with its cards |
 | Results from 5.2 are tested again when opened | They lack the new figures. The saved prices are reused |
+
+## 5.4: symbols, pictures and polish
+
+| Call | Why |
+|---|---|
+| No separate mockup | Kyle: "Loop for symbols and pictures" |
+| This is 5.4, and the cards, filter, sliders and tags become 5.5 | Both rebuild the same sidebar |
+| "Less word heavy" means at most half of 5.3's words on a freshly opened ticker | It needed a number. The longer holding times only have to show clearly fewer, because years of figures need labels |
+| Sentences moved behind a **?**, and cautions stayed out | Hiding a caution would mislead |
+| No red or green on results | They read as sell and buy. An agent's idea for green and red change labels was turned down for this |
+| No ticks or medals on strategies | They read as advice |
+| Losses are hollow | A colour would have broken the rule above |
+| Pictures share a scale that starts at zero, or never zooms in on a small gap | Stretching each one made small moves look large |
+| Below a certain width, the buttons over the chart keep only their symbols | Otherwise they push the sidebar off the edge |
+| Strategies keep their colours, including a green and a red | The beginner agent found them misleading. They're only names for lines, and changing them is Kyle's call |

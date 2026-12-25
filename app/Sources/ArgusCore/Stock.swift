@@ -102,7 +102,7 @@ private struct Say {
         let way = ["above": "up", "below": "down"]
         let trend = near == far ? near.prefix(1).uppercased() + near.dropFirst() + " both averages" : "Long trend \(way[far] ?? "flat"), recent trend \(way[near] ?? "flat")"
         var m = [
-            Metric(name: "Trend (moving averages)", value: trend, note: near == far ? "The last 50 and 200 trading days" : nil,
+            Metric(name: "Trend (moving averages)", value: trend, note: "Further right is a higher price.",
                    figure: .dots(places([("Now", l.close, price(l.close)), ("50-day average", l.average50, price(l.average50)), ("200-day average", l.average200, price(l.average200))], narrowest: l.close * 0.1)),
                    sentence: "The price is \(near) its average for the last 50 trading days (\(price(l.average50))) and \(far) its average for the last 200 (\(price(l.average200))).",
                    help: "Above both is usually called an uptrend, and below both a downtrend. It describes what has happened, not what comes next."),
@@ -292,7 +292,7 @@ private struct Say {
         }
         if let swing = x.swing {
             m.append(Metric(name: "Yearly swing (volatility)", value: plain(swing),
-                            figure: .bars(marks([("This", swing, plain(swing)), ("Broad share fund, often", 0.2, "15–20%")], main: 0)), extra: true, sentence: "How much its return jumps around over a year, judged by its daily moves in \(range.id == "Max" ? "its whole history" : "this date range").",
+                            figure: .bars(marks([("This", swing, plain(swing)), ("Broad share fund, often", 0.175, "15–20%")], main: 0)), extra: true, sentence: "How much its return jumps around over a year, judged by its daily moves in \(range.id == "Max" ? "its whole history" : "this date range").",
                             help: "Bigger means a wilder ride. A broad share fund is often 15–20%. It counts rises and falls alike, and a real year can land well outside it."))
         }
         if l.badMonth < -0.0005 {
@@ -300,7 +300,7 @@ private struct Say {
                             help: "Picture losing that much in a month. Would you keep it, or sell at the bottom?"))
         }
         if range.id != "Max", let all = r.ranges.last?.ride, let top = all.top {
-            m.append(Metric(name: "Worst ever", value: percent(all.drop) + (all.back.map { ", back after \(span(top, $0))" } ?? ", not back yet"), note: "Since \(r.price.dates[0].prefix(4)).\(all.jump == nil ? "" : " It may include a mistake at Yahoo.")",
+            m.append(Metric(name: "Worst ever", value: percent(all.drop) + (all.back.map { ", back after \(span(top, $0))" } ?? ", not back yet"), note: "Since \(r.price.dates[0].prefix(4)).\(all.jump == nil ? " It can happen again." : " It may include a mistake at Yahoo.")",
                             figure: all.top == x.top && all.bottom == x.bottom ? nil : ArgusCore.dip(all, r.price, high: thousand(1), bottom: thousand(1 + all.drop)),
                             sentence: "The worst over its whole history, since \(r.price.dates[0].prefix(4)).\(all.jump == nil ? " It can happen again." : doubt(all))", help: nil))
         }
@@ -315,7 +315,7 @@ private struct Say {
         if let y = c.yield {
             if y > 0 {
                 short = "About \(thousand(y)) a year for each \(thousand(1))"
-                m.append(Metric(name: "Dividend yield", value: fine(y, 1), note: "\(thousand(y)) a year on \(thousand(1))", sentence: "\(thousand(1)) of it pays about \(thousand(y)) a year in cash.",
+                m.append(Metric(name: "Dividend yield", value: fine(y, 1), note: "About \(thousand(y)) a year on \(thousand(1))", sentence: "\(thousand(1)) of it pays about \(thousand(y)) a year in cash.",
                                 help: "Dividends aren't promised. A very high yield can be a warning: it rises when the price falls."))
                 if let out = c.payout {
                     m.append(Metric(name: "Share of profit paid out", value: plain(out),
@@ -328,7 +328,7 @@ private struct Say {
             }
         }
         if !share, let fee = c.fee {
-            m.append(Metric(name: "Yearly fee", value: feeText(fee), note: "\(money((100_000 * fee).rounded() / 100, coin)) a year on \(thousand(1))", sentence: "\(thousand(1)) in it costs about \(money((100_000 * fee).rounded() / 100, coin)) a year. It's taken from the fund, so you never see a bill.",
+            m.append(Metric(name: "Yearly fee", value: feeText(fee), note: "About \(money((100_000 * fee).rounded() / 100, coin)) a year on \(thousand(1))", sentence: "\(thousand(1)) in it costs about \(money((100_000 * fee).rounded() / 100, coin)) a year. It's taken from the fund, so you never see a bill.",
                             help: "It comes out whether the fund rises or falls. Compare it with other funds that hold the same things."))
             if c.yield ?? 0 == 0 { short = "It costs \(feeText(fee)) a year" }
         }
@@ -343,7 +343,7 @@ private struct Say {
             return ("No date yet", [Metric(name: "Next results (earnings)", value: "Not known", note: "Yahoo has no date yet.", sentence: "Yahoo has no date for the next results.", help: "Companies report every three or six months. The company's own site has the date first.")])
         }
         return ("Results \(next.estimate ? "around" : "on") \(day(next.date))",
-                [Metric(name: "Next results (earnings)", value: day(next.date), note: next.estimate ? "Yahoo's estimate, not confirmed." : "The date Yahoo gives.",
+                [Metric(name: "Next results (earnings)", value: day(next.date), note: (next.estimate ? "Yahoo's estimate, not confirmed." : "The date Yahoo gives.") + " Prices often jump, either way.",
                         figure: .ahead(days: daysBetween(today, next.date) ?? 0, estimate: next.estimate), sentence: "\(next.estimate ? "Yahoo's estimate, not confirmed." : "The date Yahoo gives.") It'll say what it sold and earned, and prices often jump, either way.",
                         help: "Holding only for weeks? Check this date first. The longer you hold, the less one report matters.")])
     }

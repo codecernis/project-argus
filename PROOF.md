@@ -1,5 +1,31 @@
 # Proof
 
+## 5.4: symbols, pictures and polish
+
+Evidence for the [design](docs/superpowers/specs/2026-12-25-redesign-design.md), gathered on 25 December 2026 on nine freshly tested tickers: AAPL, RIVN, 1155.KL, TSM, GLD, SPY, BTC-USD, ^GSPC and EURUSD=X.
+
+| Done means | Evidence |
+|---|---|
+| At most half of 5.3's words on a freshly opened share | 231 words down to 88, counting picture labels. `halfTheWords` |
+| Pictures hold at their extremes | `everyPictureStaysInItsBox`, `whatIsntKnownIsAGapNotZero`, `lossesHangBelow`, `aFallIsTheRealPrices` |
+| Every screen looked at | 144 pictures taken. Every kind of screen was looked at, and every kind of ticker, but not all 144 |
+| 5.3's tests pass and the engine is untouched | `scripts/test`: 11 Python files and 52 Swift tests. No Python file differs from `main` |
+| A beginner reads the pictures correctly | One agent played one. It misread the strategy bars, the tiles and the trend dots, and those were changed. **It wasn't asked again afterwards** |
+| Keyboard and VoiceOver reach what they did | Driven: typing, Return, Escape from a result and from a test, both tabs, a **?**, a strategy, a date range, and NVDA tested from start to finish. VoiceOver labels were only read in the code |
+
+What this doesn't show:
+
+- **The longer holding times miss the half.** An ordinary share goes from 181 to 102 words, one that loses money from 182 to 127, and a fund from 72 to 55.
+- **VoiceOver and Reduce Motion were never switched on.**
+- **The two search menus, Tab, and dragging the window by its top weren't tried.** Background control can't open menus.
+- **How smooth it feels.** That was only seen in still pictures.
+
+Only Kyle can tick these:
+
+- [ ] Does it feel like Asteria's sibling?
+- [ ] Open both search menus, and drag the window by its top edge.
+- [ ] Open a share. Can you say what could go wrong without pressing a **?**
+
 ## 5.3: the stock, in plain questions
 
 Evidence for the [design](docs/superpowers/specs/2026-12-25-sidebar-design.md)'s 5.3 half, gathered on 25 December 2026 on 13 live tickers: AAPL, NVDA, TSM, RIVN, 1155.KL, U11.SI, SHEL.L, SPY, GLD, BTC-USD, GC=F, EURUSD=X and ^GSPC.

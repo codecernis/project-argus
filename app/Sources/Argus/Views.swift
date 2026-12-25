@@ -10,6 +10,8 @@ enum Theme {
     static let grey = hex(0x7F849C), raised = hex(0x45475A)
     static let lines = [0x0F8CB0, 0xD23F45, 0x4AB57C, 0xD28E05, 0x9887EF, 0xE76624, 0xE24D8B, 0x0AAC23].map { hex(UInt32($0)) }
     static let holdDash: [CGFloat] = [4, 3]
+    /// Where just holding came to, on a bar.
+    static let mark = StrokeStyle(lineWidth: 1.5, dash: [2, 1.5])
 }
 
 /// Stands in for @State, whose macro comes with Xcode and not with the Command Line Tools.
@@ -196,7 +198,10 @@ struct Tile: View {
     let open: () -> Void
     @StateObject private var over = Box(false)
 
-    private var change: String? { glance.map { "\(percent($0.change)) in 1Y" } }
+    private var old: Bool { glance.map { age(through: $0.through, today: today).old } ?? false }
+    /// An old price says so, in place of a year that isn't the last one.
+    private var change: String? { glance.map { old ? "on \(day($0.through))" : "\(percent($0.change)) in 1Y" } }
+    private var price: String? { glance.map { priceText($0.close.last ?? 0, kind: $0.kind, currency: $0.currency) } }
 
     var body: some View {
         Button(action: open) {
@@ -209,7 +214,7 @@ struct Tile: View {
                 Text(name).font(.system(size: 11)).foregroundStyle(Theme.subtext).lineLimit(1)
                 if let glance { Spark(values: glance.close) } else { Color.clear }
                 HStack(spacing: 6) {
-                    Text(glance.map { priceText($0.close.last ?? 0, kind: $0.kind, currency: $0.currency) } ?? " ").font(.system(size: 12, weight: .semibold))
+                    Text(price ?? " ").font(.system(size: 12, weight: .semibold))
                     Spacer(minLength: 0)
                     Text(change ?? "").font(.system(size: 11)).foregroundStyle(Theme.subtext)
                 }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
@@ -220,7 +225,7 @@ struct Tile: View {
         .scaleEffect(over.value && !Motion.reduced ? 1.03 : 1)
         .shadow(color: .black.opacity(over.value ? 0.35 : 0), radius: 10, y: 5)
         .animation(Motion.snap, value: over.value).onHover { over.value = $0 }
-        .help(name).accessibilityLabel(["\(ticker), \(name)", glance.map { "\(percent($0.change)) in a year" }].compactMap(\.self).joined(separator: ", "))
+        .help(name).accessibilityLabel(["\(ticker), \(name)", price, old ? change : glance.map { "\(percent($0.change)) in a year" }].compactMap(\.self).joined(separator: ", "))
     }
 }
 

@@ -4,16 +4,16 @@ Read this first.
 
 ## Now
 
-**Argus 5.3 is on `main` and installed in `~/Applications`, running from `~/developer/project/argus`.** It's pushed to GitHub.
+**Argus 5.4 is built on `feat/redesign`, in `~/developer/project/argus-brainstorm`. It isn't installed, merged or pushed.** `main` and the installed app are still 5.3, running from `~/developer/project/argus`.
 
-A sidebar beside the chart explains the stock in seven plain questions, ordered by how long you might hold it, and lists the strategies on a second tab. The chart has date ranges: YTD, 1Y, 5Y and Max. [Design](superpowers/specs/2026-12-25-sidebar-design.md), [plan](superpowers/plans/2026-12-25-sidebar-5.3-the-stock.md), [research](research/2026-12-25-sidebar/README.md). Underneath are 5.2's jokes and 5.1's walk-forward engine, whose strategy results are unchanged.
+5.4 is a new look, with Asteria as the reference: tiles for recent tickers, a symbol for each question and strategy, small pictures drawn from the figures, and about 60% fewer words on a freshly opened share. The full sentences are behind a **?**. The engine is unchanged. [Design](superpowers/specs/2026-12-25-redesign-design.md).
 
-**Works:** the 5.3 half of the design. Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
+Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
 ## Next
 
-1. **Kyle:** try 5.3, and show it to the traders who asked.
-2. **5.4, designed but not planned:** four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends that open the sidebar, and two more strategies. Start it in a new session from the design.
+1. **Kyle:** try 5.4, then say whether to merge and install it.
+2. **5.5, designed but not planned** (it was 5.4 in the [sidebar design](superpowers/specs/2026-12-25-sidebar-design.md)): four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends that open the sidebar, and two more strategies. Start it in a new session.
 
 ## Open
 
@@ -68,3 +68,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-25 | On his word ("Loop and install, run some agents at the end"), 5.3 built on `feat/sidebar`, checked by six agents over two rounds, fixed and installed. Not merged or pushed |
 | 2026-12-25 | On Kyle's word: 5.3 merged into `main` and installed from there. Not pushed |
 | 2026-12-25 | On Kyle's word: `main` pushed, with 5.3 |
+| 2026-12-25 | Kyle asked for a redesign with Asteria as the reference, more symbols and pictures, and fewer words. On his word ("Loop for symbols and pictures, run agents"), 5.4 built on `feat/redesign`, checked by two agents and by driving the window, and fixed. Not installed, merged or pushed |
