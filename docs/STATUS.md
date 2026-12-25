@@ -4,7 +4,7 @@ Read this first.
 
 ## Now
 
-**Argus 5.4 is built on `feat/redesign`, in `~/developer/project/argus-brainstorm`. It isn't installed, merged or pushed.** `main` and the installed app are still 5.3, running from `~/developer/project/argus`.
+**Argus 5.4 is on `main` and installed in `~/Applications`, running from `~/developer/project/argus`.** It isn't pushed: GitHub still has 5.3.
 
 5.4 is a new look, with Asteria as the reference: tiles for recent tickers, a symbol for each question and strategy, small pictures drawn from the figures, and about 60% fewer words on a freshly opened share. The full sentences are behind a **?**. The engine is unchanged. [Design](superpowers/specs/2026-12-25-redesign-design.md).
 
@@ -12,13 +12,13 @@ Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md]
 
 ## Next
 
-1. **Kyle:** try 5.4, then say whether to merge and install it.
+1. **Kyle:** use 5.4, and say whether to push it.
 2. **5.5, designed but not planned** (it was 5.4 in the [sidebar design](superpowers/specs/2026-12-25-sidebar-design.md)): four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends that open the sidebar, and two more strategies. Start it in a new session.
 
 ## Open
 
 1. **Kyle:** the unticked checks in [PROOF.md](../PROOF.md).
-2. Left alone, for Kyle to keep or delete: the old version's `prices/`, `results/` and `engine.log` in `~/Library/Application Support/Argus`, the throwaway pages in `spike/` in `~/developer/project/argus-brainstorm`, and the branches `feat/sidebar`, `feat/dry-opening`, `rewrite/walk-forward` and `brainstorm/next`, which `main` now contains.
+2. Left alone, for Kyle to keep or delete: the old version's `prices/`, `results/` and `engine.log` in `~/Library/Application Support/Argus`, the throwaway pages in `spike/` in `~/developer/project/argus-brainstorm`, and the branches `feat/redesign`, `feat/sidebar`, `feat/dry-opening`, `rewrite/walk-forward` and `brainstorm/next`, which `main` now contains.
 
 ## Timeline
 
@@ -69,3 +69,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-25 | On Kyle's word: 5.3 merged into `main` and installed from there. Not pushed |
 | 2026-12-25 | On Kyle's word: `main` pushed, with 5.3 |
 | 2026-12-25 | Kyle asked for a redesign with Asteria as the reference, more symbols and pictures, and fewer words. On his word ("Loop for symbols and pictures, run agents"), 5.4 built on `feat/redesign`, checked by two agents and by driving the window, and fixed. Not installed, merged or pushed |
+| 2026-12-25 | On Kyle's word: 5.4 merged into `main` and installed from there. Not pushed |
