@@ -12,7 +12,8 @@ Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md]
 
 ## Next
 
-1. **5.6, designed but not planned:** four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends, and two more strategies. Its [design](superpowers/specs/2026-12-25-sidebar-design.md) assumed the sidebar, so rework where things go first. Start it in a new session.
+1. **5.6, the Strategies page, planned but not built:** the stock page's layout, the list behind a button, and explanations with sources. [Design](superpowers/specs/2026-12-26-strategies-page-design.md), [plan](superpowers/plans/2026-12-26-strategies-page.md), on the branch `feat/strategies-page`. Waiting for Kyle to read the plan.
+2. **5.7, designed but not planned** (was 5.6): four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends, and two more strategies. Its [design](superpowers/specs/2026-12-25-sidebar-design.md) assumed the sidebar, so rework where things go first.
 
 ## Open
 
@@ -74,3 +75,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-25 | Kyle asked for less tightness and a smaller chart, based on how other apps do it. Three live ticker pages compared, and he chose one scrolling page over keeping the sidebar. 5.5 built on `feat/roomier`. Not merged, installed or pushed |
 | 2026-12-26 | Kyle tried 5.5 and loves it. The price label no longer covers the lines. Merged into `main`, pushed and installed, as he asked |
 | 2026-12-26 | Opening the installed 5.5 showed it breaks in a narrow window. Fixed, then merged, pushed and installed, as he asked |
+| 2026-12-26 | Kyle asked for the Strategies page to match the stock page, with the list hidden behind a button and explanations with links to sources. He agreed the design ("So one cohesive page? I like it"). Sources found and read, plan written on `feat/strategies-page`. Nothing built |
