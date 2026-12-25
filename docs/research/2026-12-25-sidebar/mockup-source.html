@@ -1,0 +1,231 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Argus sidebar mockup</title>
+<style>
+:root{--base:#1E1E2E;--mantle:#181825;--surface:#313244;--sub:#A6ADC8;--text:#CDD6F4;--accent:#338CED;--yellow:#F9E2AF}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--base);color:var(--text);font:13px/1.45 -apple-system,system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mock{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 16px;background:#11111B;color:var(--sub);font-size:12px}
+.seg{display:inline-flex;background:var(--mantle);border-radius:8px;padding:2px}.seg button{padding:4px 10px;border-radius:6px;color:var(--sub);white-space:nowrap}.seg button[aria-pressed=true]{background:var(--surface);color:var(--text);font-weight:600}
+.mock .seg button{padding:2px 8px}
+main{flex:1;min-height:0;display:flex;gap:12px;padding:14px 16px}
+.left{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.top b{font-size:22px}.top .p{font-size:17px;font-weight:600}
+.chart{flex:1;min-height:0;background:var(--mantle);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.legend{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:12px;color:var(--sub);min-height:18px}.legend i,.key{display:inline-block;width:14px;height:0;border-top:3px solid;border-radius:2px;margin-right:5px;vertical-align:middle}.dash{border-top-style:dashed!important}
+.plot{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%}
+.tag2{position:absolute;right:0;width:142px;height:20px;padding:0 7px;border-left:3px solid var(--c);border-radius:3px;background:var(--base);font-size:11.5px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tag2.d{border-left-style:dashed}button.tag2:hover,.tag2.hot{background:var(--surface)}
+.tip{position:absolute;pointer-events:none;background:var(--base);border:1px solid var(--surface);border-radius:7px;padding:7px 9px;font-size:11px;width:205px;display:none}.tip div{display:flex;justify-content:space-between;gap:8px}
+.side{width:380px;flex:none;background:var(--mantle);border-radius:10px;display:flex;flex-direction:column;min-height:0;transition:width .15s}.wide .side{width:50%}
+.side>header{padding:10px 12px;display:grid;gap:9px;border-bottom:1px solid var(--surface)}
+h2{margin:0;font-size:21px;line-height:1.25}h2:focus-visible{outline:none}h3{margin:0 0 3px;font-size:13px}[hidden]{display:none!important}
+.scroll{overflow:auto;padding:12px;display:grid;gap:12px;align-content:start;grid-auto-rows:max-content;flex:1;min-height:0}
+.q{border:1px solid var(--surface);border-radius:9px}.q>summary{padding:9px 11px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px}.q>summary::-webkit-details-marker{display:none}
+.q>summary b{font-size:14px;display:block}.q>summary span{color:var(--sub)}.q>summary::after{content:"+";color:var(--sub);font-size:16px}.q[open]>summary::after{content:"–"}
+.body{padding:0 11px 11px;display:grid;gap:12px}.wide .body{grid-template-columns:1fr 1fr}
+.m .t{color:var(--sub);font-size:12px}.m .v{font-size:18px;font-weight:600}.m details{margin-top:3px;color:var(--sub);font-size:12px}.m summary,.more summary{cursor:pointer;color:var(--sub);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--surface)}
+.sub{color:var(--sub);font-size:12px}.sm{font-size:12px}p{margin:0}
+.hold{display:flex;justify-content:space-between;gap:8px;padding:8px 11px;background:var(--surface);border-radius:9px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wide .cards{grid-template-columns:repeat(4,1fr)}
+.card{border:1px solid var(--surface);border-radius:9px;padding:8px 10px;display:grid;gap:1px;align-content:start}.card:hover,.row:hover{background:var(--base)}.card .v{font-size:16px;font-weight:600}
+.row{width:100%;display:flex;justify-content:space-between;gap:10px;padding:8px 11px}.row .n{color:var(--sub);display:inline-block;width:18px}.row:focus-visible{outline-offset:-2px;border-radius:9px}.row+.row{border-top:1px solid var(--surface)}.list{border:1px solid var(--surface);border-radius:9px;overflow:hidden}
+.tag{font-size:11px;border:1px solid var(--surface);border-radius:9px;padding:0 7px;color:var(--sub);margin-left:5px;white-space:nowrap}
+.open{display:grid;gap:14px}
+label.s{display:grid;grid-template-columns:1fr auto;gap:2px}label.s input{grid-column:1/3;width:100%;accent-color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th{font-weight:500;color:var(--sub);font-size:12px;text-align:right;padding:3px 0 3px 8px}td{text-align:right;padding:3px 0 3px 8px;border-top:1px solid var(--surface)}th:first-child,td:first-child{text-align:left;padding-left:0;color:var(--sub)}
+.find input{width:100%;font:inherit;color:inherit;background:var(--base);border:1px solid var(--surface);border-radius:9px;padding:8px 11px}.find input::placeholder{color:var(--sub);opacity:1}.eg{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0 0}.eg button{border:1px solid var(--surface);border-radius:9px;padding:1px 8px;font-size:12px;color:var(--sub)}.eg button:hover{background:var(--surface)}.said{font-size:12px;margin-top:7px}.none{padding:11px}.warn{border-left:3px solid var(--yellow);padding-left:9px}.btn{border:1px solid var(--surface);border-radius:7px;padding:4px 10px}.btn:hover{background:var(--surface)}
+@media(max-width:820px){main{flex-direction:column;overflow:auto}.left{min-height:420px;flex:none}.side,.wide .side{width:100%}}
+</style>
+<body>
+<div class="mock"><span>Throwaway mockup. Apple's real figures, to 24 December 2026.</span></div>
+<main id="main"><section class="left"><div class="top" id="top"></div>
+<div class="chart"><div class="bar"><span class="seg" id="range"></span><span class="sub" id="moved"></span><button class="btn" id="lines"></button></div><div class="plot"><canvas id="c" role="img"></canvas><div id="tags"></div><div class="tip" id="tip"></div></div></div>
+<p class="sub">Past prices, not advice. Older prices are lowered for splits and dividends, and equal steps up the chart are equal gains in %.</p></section>
+<aside class="side"><header><div class="bar"><span class="seg" id="tab"></span><button class="btn" id="back">‹ All strategies</button><button class="btn" id="wide"></button></div><h2 id="title"></h2><div id="ask"><div class="sub" style="margin-bottom:4px">How long might you hold it?</div><span class="seg" id="who"></span></div></header><div class="scroll" id="side"></div></aside></main>
+<script>
+const D=/*DATA*/;
+const $=i=>document.getElementById(i),C=D.close,O=D.open,N=C.length,T0=D.train,DAYS=D.days;
+const COL={breakout:"#0F8CB0",buy_the_dip:"#D23F45",momentum:"#4AB57C",moving_average_cross:"#D28E05",steady_risk:"#9887EF",monthly_trend:"#E76624"};
+/* ---- the engine, ported from src/argus so sliders can run here ---- */
+const sma=(a,n)=>{const o=Array(a.length).fill(NaN);let s=0;for(let i=0;i<a.length;i++){s+=a[i];if(i>=n)s-=a[i-n];if(i>=n-1)o[i]=s/n}return o};
+const latch=f=>{let v=0;return C.map((_,i)=>{const x=f(i);if(x!==null)v=x;return v})};
+const POS={
+ breakout:([h,l])=>latch(i=>{let r=null;if(i>=h){let m=-1/0;for(let j=i-h;j<i;j++)m=Math.max(m,C[j]);if(C[i]>m)r=1}if(i>=l){let m=1/0;for(let j=i-l;j<i;j++)m=Math.min(m,C[j]);if(C[i]<m)r=0}return r}),
+ buy_the_dip:([x])=>{let u=0,d=0;return latch(i=>{if(!i)return null;const c=C[i]-C[i-1],a=Math.max(c,0),b=Math.max(-c,0);if(i==1){u=a;d=b}else{u+=(a-u)/14;d+=(b-d)/14}if(i<14)return null;const r=100*u/(u+d);return r>55?0:r<x?1:null})},
+ momentum:([n])=>C.map((c,i)=>i>=n&&c>C[i-n]?1:0),
+ moving_average_cross:([a,b])=>{const x=sma(C,a),y=sma(C,b);return x.map((v,i)=>v>y[i]?1:0)},
+ steady_risk:([p])=>{const r=C.map((c,i)=>i?c/C[i-1]-1:NaN);return C.map((_,i)=>{if(i<20)return 0;let m=0,s=0;for(let j=i-19;j<=i;j++)m+=r[j]/20;for(let j=i-19;j<=i;j++)s+=(r[j]-m)**2;return Math.min(1,p/100/(Math.sqrt(s/19)*Math.sqrt(DAYS)))})},
+ monthly_trend:([n])=>{const y=sma(C,n*21);return latch(i=>i&&D.dates[i].slice(5,7)!=D.dates[i-1].slice(5,7)?(C[i]>y[i]?1:0):null)}};
+function simulate(p){const r=[];let now=0,trades=0;for(let i=T0;i<N-2;i++){const w=p[i],ch=Math.abs(w-now);let t=0;if(ch>=.05-1e-12||(w==0&&now>0)){t=ch;now=w;trades++}r.push(now*(O[i+2]/O[i+1]-1)-t*D.cost/1e4)}return{r,trades,today:p[N-1]}}
+/* returns[k] runs from the open of day T0+k+1 to the open after it */
+function meas(r,from){const a=from==null?r:r.slice(Math.max(0,from-T0-1));let b=1,top=1,drop=0,m=0;for(const x of a){b*=1+x;top=Math.max(top,b);drop=Math.min(drop,b/top-1);m+=x/a.length}let s=0;for(const x of a)s+=(x-m)**2;return{total:b-1,annual:b**(DAYS/a.length)-1,drop,risk:m/Math.sqrt(s/(a.length-1))*Math.sqrt(DAYS)}}
+const HOLD=simulate(C.map(()=>1)),HM=meas(HOLD.r);
+/* ---- words ---- */
+const day=s=>{const[y,m,d]=s.split("-");return+d+" "+"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[m-1]+" "+y};
+const pc=(x,plus)=>{const v=Math.round(x*100);return(plus&&v>0?"+":"")+(v<0?"−":"")+Math.abs(v)+"%"};
+const pc1=x=>(Math.abs(x)*100).toFixed(1)+"%",usd=x=>"$"+Math.round(x).toLocaleString("en-US"),big=x=>x>=1e12?"$"+(x/1e12).toFixed(1)+" trillion":"$"+Math.round(x/1e9)+" billion";
+const S={
+ breakout:{does:"Buys when the price closes higher than it has in a while, and sells when it closes lower than it has in a while.",works:"a long run starts. It gets in early on and stays while the run lasts.",rule:v=>`Buy at a ${v[0]}-day high. Sell at a ${v[1]}-day low.`,fails:"the price keeps poking out of a range and falling back. Expect many small losses between a few big wins.",s:[["Days for the high",10,200,5],["Days for the low",5,100,5]],swing:[20,10],long:[200,100],fit:"swing",why:"Shorter means more trades and quicker exits."},
+ buy_the_dip:{does:"Waits for a sharp fall, buys, and sells once the price has recovered.",works:"a sharp fall is a wobble in something that keeps rising.",rule:v=>`Buy when RSI, a 0 to 100 gauge of recent rises against falls, drops below ${v[0]}. Sell when it passes 55.`,fails:"a fall keeps going. It buys on the way down and has no way to cut a loss.",s:[["How low RSI must go",15,45,1]],swing:[35],long:[25],fit:"swing",why:"Lower means waiting for a harsher fall, so fewer trades."},
+ momentum:{does:"Holds while the price is higher than it was some days ago. The idea is that rising things tend to keep rising.",works:"the price climbs, or falls, for months at a time.",rule:v=>`Hold if today's price is above the price ${v[0]} days ago. Otherwise sell.`,fails:"the price bounces up and down. It can flip in and out for days.",s:[["Days to look back",10,300,5]],swing:[20],long:[250],fit:"swing",why:"Further back means slower to react, and usually fewer trades."},
+ moving_average_cross:{does:"Follows the trend by comparing a recent average price with an older, slower one.",works:"there's a long, steady trend, up or down.",rule:v=>`Hold while the ${v[0]}-day average is above the ${v[1]}-day average. Otherwise sell.`,fails:"the price zigzags: you buy high and sell low, again and again. It also reacts late.",s:[["Short average, days",5,100,5],["Long average, days",20,300,10]],swing:[10,50],long:[50,200],why:"Longer averages mean fewer, later trades."},
+ steady_risk:{does:"Never guesses direction. Holds less when the price gets wild and more when it calms down.",works:"wild spells come with falls, which they often do.",rule:v=>`Hold just enough that yearly swings stay near ${v[0]}%. Never more than you have.`,fails:"the price rises wildly, because you own little of it.",s:[["Yearly swing to aim for, %",5,50,1]],swing:[20],long:[15],fit:"long",why:"Higher means owning more, with bigger gains and bigger falls."},
+ monthly_trend:{does:"Checks once a month whether the price is above its longer average. New in this mockup.",works:"a fall is slow and long, so there's time to step aside.",rule:v=>`On the first trading day of the month, hold if the price is above its ${v[0]}-month average. Otherwise sell until the next check.`,fails:"the price drops fast between checks, or dips and recovers.",s:[["Months in the average",6,12,1]],swing:[6],long:[10],fit:"long",why:"Longer means slower to leave, and slower to return."}};
+D.tested.forEach(t=>t.h=meas(t.returns));
+const ranked=[...D.tested].sort((a,b)=>b.m.risk-a.m.risk);
+const st={tab:"stock",who:"long",range:"5Y",find:"",lines:true,wide:false,pick:null,v:{},yours:{},tried:{},amount:200,years:10};
+const reset=()=>{for(const k in S)st.v[k]=[...S[k][st.who]];st.yours={}};reset();
+const LAST=D.dates[N-1];
+function start(r){if(r=="Max")return 0;const y=+LAST.slice(0,4),want=r=="YTD"?`${y}-01-01`:`${y-(r=="1Y"?1:5)}${LAST.slice(4)}`;let i=D.dates.findIndex(d=>d>=want);return r=="YTD"?i-1:i}
+const five=start("5Y"),rangeWords={YTD:"this year",'1Y':"over the last year",'5Y':"over the last 5 years",Max:"since "+D.dates[0].slice(0,4)};
+/* ---- stock tab ---- */
+function drops(a){let top=0,w=0,wt=0,wb=0;for(let i=a;i<N;i++){if(C[i]>C[top]||top<a)top=i;const d=C[i]/C[top]-1;if(d<w){w=d;wt=top;wb=i}}let back=-1;for(let i=wb;i<N;i++)if(C[i]>=C[wt]){back=i;break}return{w,wt,wb,back}}
+const span=(a,b)=>{const d=(new Date(b)-new Date(a))/864e5;return d>=700?Math.round(d/365.25)+" years":d>=60?Math.round(d/30.4)+" months":Math.round(d)+" days"};
+function questions(){
+ const I=D.info,Y=D.yearly,a=start(st.range),x=drops(a),a50=sma(C,50)[N-1],a200=sma(C,200)[N-1],now=C[N-1],w=rangeWords[st.range];
+ const mv=n=>{let s=0;for(let i=N-n;i<N;i++)s+=Math.abs(C[i]/C[i-1]-1);return s/n},V=D.volume,av=(p,q)=>V.slice(p,q).reduce((s,v)=>s+v,0)/V.slice(p,q).length,vol=av(-5)/av(-65,-5);
+ const y=C.slice(-252),lo=Math.min(...y),hi=Math.max(...y),pe=Y.map(q=>Math.round(q.price/q.eps)).reverse(),g=Y[0].sales/Y[1].sales-1,months=Math.round(I.totalDebt/I.freeCashflow*12),mm=Y[0].profit/Y[0].sales;
+ let s=0,m=0,k=N-Math.max(a,1);for(let i=Math.max(a,1);i<N;i++)m+=(C[i]/C[i-1]-1)/k;for(let i=Math.max(a,1);i<N;i++)s+=(C[i]/C[i-1]-1-m)**2;const swing=Math.sqrt(s/(k-1)*DAYS);
+ const ab=v=>Math.abs(now/v-1)<.01?"about level with":now>v?"above":"below",A=ab(a50),B=ab(a200);
+ const Q={
+ now:["What's it doing lately?",`${pc(now/C[N-22]-1,1)} in the last month`,[
+  ["Trend (moving averages)",A==B?A[0].toUpperCase()+A.slice(1)+" both averages":B=="about level with"?"Mixed":"Long trend "+(B=="above"?"up":"down")+", recent trend "+(A=="above"?"up":A=="below"?"down":"flat"),`The price is ${ab(a50)} its average for the last 50 days (${usd(a50)}) and ${ab(a200)} its average for the last 200 (${usd(a200)}).`,"Above both is usually called an uptrend, and below both a downtrend. It describes what has happened. It doesn't say what comes next."],
+  ["Typical daily move",pc1(mv(20)),`$1,000 of Apple has moved about ${usd(mv(20)*1000)} a day lately. Over the past year it was ${usd(mv(252)*1000)}.`,"Useful for judging how much a normal day could cost you. Sudden news can move it several times further."],
+  ["Trading volume",vol>1.15?"Busier than usual":vol<.85?"Quieter than usual":"About usual",`The last 5 days traded ${pc(vol)} of the normal amount for the past 3 months.`,"A big move on high volume means more people took part. Holidays make it quiet."],
+  ["Place in its year",pc((now-lo)/(hi-lo))+" of the way up",`Its lowest close in the past year was ${usd(lo)} and its highest ${usd(hi)}.`,"Near the top isn't the same as expensive, and near the bottom isn't the same as cheap."]]],
+ what:["What is it?","Phones, computers and services",[
+  ["Business",I.industry,`Apple is in ${I.sector.toLowerCase()}. It sells iPhones, Macs and services such as the App Store.`],
+  ["Size (market value)",big(I.marketCap),"What it would cost to buy every share at today's price.","Bigger companies tend to swing less and grow slower. Size alone doesn't make one safe."]]],
+ health:["Is the business healthy?",`Sales up ${pc(g)} last year`,[
+  ["Sales growth",pc(g,1),`It sold ${big(Y[0].sales)} in the year to ${day(Y[0].end)}, against ${big(Y[1].sales)} the year before.`,"Compare a few years, because one can be a fluke. The two years before were "+pc(Y[1].sales/Y[2].sales-1,1)+" and "+pc(Y[2].sales/Y[3].sales-1,1)+"."],
+  ["Profit margin",pc(mm),`It keeps about ${Math.round(mm*100)} cents of every $1 it sells, after all costs.`,"Margins differ a lot by business. Supermarkets keep a few cents. Compare similar companies."],
+  ["Debt",months+" months to repay",`It owes ${big(I.totalDebt)} and has ${big(I.freeCashflow)} of spare cash coming in a year.`,"This assumes every spare dollar went to the debt. Banks need a different measure, because borrowing is their business."]]],
+ price:["Is it expensive?",`$${Math.round(I.trailingPE)} for each $1 of yearly profit`,[
+  ["Price against profit (P/E)",Math.round(I.trailingPE),`You pay about $${Math.round(I.trailingPE)} for each $1 Apple earns in a year.`,"A high number means buyers expect growth, and there's further to fall if it doesn't come. It misleads when profit is unusually high or low, and means nothing when there's a loss."],
+  ["Its own past",pe.join(", "),`The same number at its last four year-ends, ${Y[3].end.slice(0,4)} to ${Y[0].end.slice(0,4)}.`,"Higher than its past means people are paying more for the same profit. They may be right or wrong."]]],
+ ride:["How rough is the ride?",`Fell ${pc(-x.w)} at worst, ${w}`,[
+  ["Worst drop",pc(x.w),`$1,000 put in at the top on ${day(D.dates[x.wt])} was down to ${usd(1000*(1+x.w))} by ${day(D.dates[x.wb])}.`,"Ask whether you'd have held on. The worst drop so far isn't a limit on the next one."],
+  ["Time to recover",x.back<0?"Not yet":span(D.dates[x.wt],D.dates[x.back]),x.back<0?"It hasn't got back to that high yet.":`From that high until it got back there, on ${day(D.dates[x.back])}.`,"If you might need the money sooner than this, the drop matters more."],
+  ["Yearly swing (volatility)",pc(swing),`How much its return tends to vary in a year, ${w}.`,"It counts rises and falls alike. A steady slide can look calm."]]],
+ pay:["Does it pay me?",`About $${(I.dividendYield*10).toFixed(0)} a year for each $1,000`,[
+  ["Dividend yield",I.dividendYield.toFixed(2)+"%",`$1,000 of shares pays about $${(I.dividendYield*10).toFixed(0)} a year in cash.`,"A very high yield can be a warning: it rises when the price falls."],
+  ["Share of profit paid out",pc(I.payoutRatio),`It hands out ${Math.round(I.payoutRatio*100)} cents of each $1 of profit.`,"Close to or over 100% is hard to keep up. Low leaves room to grow, or to buy back shares."]]],
+ next:["What's coming?","Results around 28 January 2027",[
+  ["Next results (earnings)","28 Jan 2027","Yahoo's estimate, not confirmed. Prices often jump on results, either way.","If you plan to hold for days, this date matters more than most numbers here."]]]};
+ const order=st.who=="swing"?["now","next","ride","what","health","price","pay"]:["what","health","price","ride","pay","next","now"];
+ return order.map((id,i)=>{const[t,h,ms]=Q[id];const o=open[st.who+id]??i<2;return`<details class="q" data-q="${id}" ${o?"open":""}><summary><span><b>${t}</b><span>${h}</span></span></summary><div class="body">${ms.map(([a,b,c,d])=>`<div class="m"><div class="t">${a}</div><div class="v">${b}</div><p>${c}</p>${d?`<details><summary>How to read this</summary>${d}</details>`:""}</div>`).join("")}</div></details>`}).join("")
+  +`<p class="sub">Argus doesn't score this or tell you to buy. Company figures come from Yahoo and haven't been checked against Apple's reports.</p>`}
+const open={};
+/* ---- the filter ---- */
+D.tested.forEach(t=>{t.x={return:Math.round(t.m.annual*100),drop:Math.round(-t.m.drop*100),recent:Math.round(meas(t.returns,five).annual*100),trades:Math.round(t.trades/(t.returns.length/DAYS))}});
+HOLD.x={return:Math.round(HM.annual*100),drop:Math.round(-HM.drop*100),recent:Math.round(meas(HOLD.r,five).annual*100),trades:0};
+const NAMES={return:"return",returns:"return",made:"return",gain:"return",year:"return",annual:"return",drop:"drop",fall:"drop",worst:"drop",loss:"drop",recent:"recent",lately:"recent",trades:"trades",trade:"trades"},FLIP={">":"<","<":">",">=":"<=","<=":">=","=":"="};
+const OPS={">":"more than","<":"less than",">=":"at least","<=":"at most","=":"exactly"};
+const SAY={return:(o,n)=>`made ${o} ${n}% a year`,drop:(o,n)=>`fell ${o} ${n}% at worst`,recent:(o,n)=>`made ${o} ${n}% a year over the last 5 years`,trades:(o,n)=>`traded ${o} ${n} times a year`};
+/* Text in, {words, tests, wait, trouble} out. Numbers are compared as they're shown, so ">17" never hides or shows a 17 oddly. */
+function parse(text){const out={words:[],tests:[],wait:false,trouble:""};
+ const t=text.toLowerCase().replace(/[−–]/g,"-").replace(/≥|=>/g,">=").replace(/≤|=</g,"<=").replace(/==/g,"=").replace(/[%$]/g,"").replace(/worst drop/g,"drop").replace(/(last )?5 ?(years|yrs|y)\b/g,"recent").replace(/just holding/g,"holding").replace(/[,&]|\band\b/g," ").replace(/\s*(>=|<=|>|<|=)\s*/g,"$1").trim();
+ for(const part of t.split(/\s+/).filter(Boolean)){if(!/[<>=]/.test(part)){if(/^-?[\d.]+$/.test(part)){out.wait=true;out.bare=part}else out.words.push(part);continue}
+  const q=part.split(/(>=|<=|>|<|=)/),num=x=>/^-?\d*\.?\d+$/.test(x),val=x=>num(x)||x=="holding"||x=="hold";
+  if(q.length>5){out.trouble=`"${part}" has too many parts. Split it with a space.`;continue}
+  let name=null,pairs=[];
+  if(q.length==5){if(!q[0]||!q[4]){out.wait=true;continue}name=q[2];pairs=[[FLIP[q[1]],q[0]],[q[3],q[4]]]}
+  else if(val(q[0])&&val(q[2])){out.trouble=`"${part}" compares two numbers. Name what to compare, such as return or drop.`;continue}
+  else if(val(q[0])){name=q[2];pairs=[[FLIP[q[1]],q[0]]]}
+  else{name=q[0];if(!q[2]||q[2]=="-"){out.wait=true;continue}pairs=[[q[1],q[2]]]}
+  let k=name?NAMES[name]:"return";if(!k&&/^[a-z]/.test(name)&&ranked.some(t=>t.name.toLowerCase().includes(name))){out.words.push(name);k="return"}if(!k){out.trouble=`Argus doesn't know "${name}". Try return, drop, recent or trades.`;continue}
+  for(let[op,v]of pairs){if(!val(v)&&"holding".startsWith(v)){out.wait=true;break}if(!val(v)){out.trouble=`"${v}" isn't a number.`;break}let n=num(v)?+v:HOLD.x[k];if(k=="drop"&&n<0){n=-n;op=FLIP[op]}out.tests.push({k,op,n})}}
+ return out}
+const pass=(t,{k,op,n})=>{const v=t.x[k];return op==">"?v>n:op=="<"?v<n:op==">="?v>=n:op=="<="?v<=n:v==n};
+const matches=()=>{const f=parse(st.find);return ranked.filter(t=>f.words.every(w=>(t.name+" "+S[t.id].does).toLowerCase().includes(w))&&f.tests.every(x=>pass(t,x)))};
+const esc=x=>x.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+function said(){const f=parse(st.find),m=matches().length;if(f.trouble)return esc(f.trouble);const bits=[...f.words.length?[`mention "${esc(f.words.join(" "))}"`]:[],...f.tests.map(x=>SAY[x.k](OPS[x.op],x.n))];
+ if(!bits.length)return f.bare?`Put &gt; or &lt; in front of ${f.bare} to filter by it.`:f.wait?"Now type a number, or holding.":`<span class="sub">With no name in front, &gt; and &lt; mean yearly return. All ${ranked.length} shown.</span>`;return`${m} of ${ranked.length} ${bits.join(", and ")}.${f.wait?" Keep typing to add to it.":""}`}
+const rows=()=>matches().map(item).join("")||`<p class="none sub">Nothing matches. Just holding made ${pc(HM.annual,1)} a year and fell ${pc(-HM.drop)} at worst.</p>`;
+function filter(v){st.find=v;$("said").innerHTML=said();$("list").innerHTML=rows();draw()}
+/* ---- strategies tab ---- */
+const key=(id,d)=>`<i class="key ${d?"dash":""}" style="color:${COL[id]}"></i>`;
+const today=(id,p)=>p==0?"Out":id=="steady_risk"?pc(p)+" in":"In";
+function detail(t){const id=t.id,s=S[id],v=st.v[id],y=st.yours[id],n=(st.tried[id]||new Set).size;
+ const H5=meas(HOLD.r,five),T5=meas(t.returns,five),ym=y&&meas(y.r),y5=y&&meas(y.r,five);
+ let note="Move a slider to try your own setting beside it.";
+ if(y){const all=ym.annual>HM.annual,l=y5.annual>H5.annual;note=`You've tried ${n} setting${n==1?"":"s"}. `+(all&&l?"This one made more than holding, both overall and in the last 5 years.":all?"This one made more than holding overall, but not in the last 5 years.":l?"This one made less than holding overall, and more in the last 5 years.":"This one made less than holding, overall and in the last 5 years.")+" You picked it knowing how things turned out, and the more you try, the more likely one looks good by luck."}
+ const line=(a,f)=>`<tr><td>${a}</td><td>${f(HM,H5,1)}</td><td>${f(t.m,T5,t.now)}</td>${y?`<td>${f(ym,y5,y.today)}</td>`:""}</tr>`;
+ const rank=ranked.indexOf(t)+1;
+ return`<div class="open"><p>${s.does}</p><div><h3>The rule</h3><p id="rule">${s.rule(v)}</p></div><div><h3>Works when</h3><p>${s.works[0].toUpperCase()+s.works.slice(1)}</p></div><div><h3>Struggles when</h3><p>${s.fails[0].toUpperCase()+s.fails.slice(1)}</p></div>
+ <div><h3>Try your own setting</h3>${s.s.map((q,i)=>`<label class="s"><span>${q[0]}</span><b id="o${i}">${v[i]}</b><input type="range" data-i="${i}" min="${q[1]}" max="${q[2]}" step="${q[3]}" value="${v[i]}"></label>`).join("")}<p class="sub">${s.why}</p></div>
+ <div id="res"><h3>How it did on Apple</h3><table><tr><th></th><th>Just holding</th><th>${key(id)}Tested</th>${y?`<th>${key(id,1)}Yours</th>`:""}</tr>
+ ${line("Made a year",(m)=>pc(m.annual,1))}${line("Worst drop",m=>pc(m.drop))}${line("Last 5 years, a year",(m,f)=>pc(f.annual,1))}<tr><td>Right now</td><td>In</td><td>${today(id,t.now)}</td>${y?`<td>${today(id,y.today)}</td>`:""}</tr></table>
+ <p class="${y?"warn":"sub"}" style="margin-top:8px">${note}</p></div>
+ <div><h3>What "Tested" means</h3><p>Every three months Argus picks the setting that did best over the two years before, then trades on prices it hasn't seen. Its setting now: ${id=="monthly_trend"?"10 months, always":t.setting}. "Right now" is what the rule says. It isn't advice.</p></div><div><h3>Its place in the list</h3><p>${rank} of ${ranked.length} for how smooth the ride was for the return: ${t.m.risk>HM.risk?"smoother":"rougher"} than just holding. ${S[id].fit==st.who?"It suits the holding time you chose.":""}</p></div></div>`}
+const SHOW={return:t=>pc(t.m.annual,1)+" a year",drop:t=>pc(t.m.drop)+" at worst",recent:t=>pc(t.x.recent/100,1)+" a year, last 5",trades:t=>t.x.trades+" trades a year"};
+/* One figure a row: yearly return, or whatever the filter is about. */
+function item(t){const ks=[...new Set(parse(st.find).tests.map(x=>x.k))];return`<button class="row" data-pick="${t.id}"><span><span class="n">${ranked.indexOf(t)+1}</span>${key(t.id)}<span class="nm">${t.name}</span></span><span class="sub">${(ks.length?ks:["return"]).map(k=>SHOW[k](t)).join(" · ")}</span></button>`}
+function plan(){const a=Math.max(1,D.dates.findIndex(d=>d>=`${+LAST.slice(0,4)-st.years}${LAST.slice(4)}`));let sh=0,put=0,low=0,lowAt="";for(let i=a;i<N;i++){if(D.dates[i].slice(5,7)!=D.dates[i-1].slice(5,7)){sh+=st.amount*(1-D.cost/1e4)/O[i];put+=st.amount}if(put){const x=sh*C[i]/put-1;if(x<low){low=x;lowAt=D.dates[i]}}}return{put,worth:sh*C[N-1],low,lowAt}}
+function planHTML(){const p=plan();return`<div class="q"><div class="body" style="padding-top:10px;grid-template-columns:1fr"><div><b style="font-size:14px">Buy a bit every month</b>${st.who=="long"?`<span class="tag">Suits your holding time</span>`:""}<p>Puts in the same amount each month, whatever the price. Kept out of the rankings, because it adds money as it goes.</p></div>
+ <div><label class="s"><span>Each month</span><b>$${st.amount}</b><input type="range" data-plan="amount" min="50" max="1000" step="50" value="${st.amount}"></label><label class="s"><span>For the last</span><b>${st.years} years</b><input type="range" data-plan="years" min="1" max="30" value="${st.years}"></label></div>
+ <p id="pres">${planText(p)}</p></div></div>`}
+const planText=p=>`You'd have put in <b>${usd(p.put)}</b>. It would be worth <b>${usd(p.worth)}</b> now, dividends included. ${p.low<-.005?`At its lowest, on ${day(p.lowAt)}, it was worth ${pc(-p.low)} less than you'd put in.`:"It was never worth noticeably less than you'd put in."}<br><span class="sub">You're looking at Apple because it did well. Most companies didn't do this.</span>`;
+function strategies(){if(st.pick)return detail(D.tested.find(t=>t.id==st.pick));const sm=ranked.filter(t=>t.m.risk>HM.risk).length,mo=ranked.filter(t=>t.m.annual>HM.annual).length;
+ const from=D.dates[T0+1].slice(0,4),hold=`<div class="hold"><span><b>Just holding</b><br><span class="sub">The one to beat</span></span><span style="text-align:right"><b>${pc(HM.annual,1)} a year</b><br><span class="sub">${pc(HM.drop)} at worst</span></span></div>`;
+ const intro=`<div><p><b>${mo?mo+" of "+ranked.length:"None"} made more than just holding.</b> ${sm} of ${ranked.length} gave a smoother ride for the return.</p><p class="sub">Whole test, ${from} to 2026. Ranked by smoothness for the return, not by money made.</p></div>`;
+ const pick=[[ranked[0],"Best"],[ranked[1],"2nd best"],[ranked.at(-2),"2nd worst"],[ranked.at(-1),"Worst"]];
+ const cards=`<div class="cards">${pick.map(([t,l])=>`<button class="card" data-pick="${t.id}"><span class="sub">${l}</span><span>${key(t.id)}<span class="nm">${t.name}</span></span><span class="v">${pc(t.m.annual,1)} a year</span><span class="sub">${pc(t.m.drop)} at worst</span></button>`).join("")}</div>`;
+ const find=`<div class="find"><input id="find" type="search" autocomplete="off" spellcheck="false" value="${st.find.replace(/"/g,"&quot;")}" placeholder="Search a name, or filter: >14, drop<70" aria-label="Search or filter strategies"><div class="eg">${[">14","drop<70","recent>5","trades<5",">holding"].map(x=>`<button data-eg="${x}">${x.replace(">","&gt;").replace("<","&lt;")}</button>`).join("")}</div><p class="said" id="said" aria-live="polite">${said()}</p></div>`;
+ const list=hold+cards+find+`<div class="list" id="list">${rows()}</div>`;
+ return st.who=="long"?intro+planHTML()+list:intro+list+planHTML()}
+/* ---- chart ---- */
+const cum=r=>{const b=[1];for(const x of r)b.push(b.at(-1)*(1+x));return b}; /* b[k] is at the open of day T0+1+k */
+D.tested.forEach(t=>t.b=cum(t.returns));
+function lines(){const a=start(st.range),L=[{id:"stock",n:"Apple",c:"#CDD6F4",w:2,f:i=>C[i]}],pick=st.tab=="strat"&&st.pick;if(st.lines||pick){const s=Math.max(a,T0+1),base=C[s],add=(id,n,c,b,dash)=>L.push({id,n,c,w:1.6,dash,f:i=>i<s?null:base*b[i-T0-1]/b[s-T0-1]});
+ const ms=st.tab=="strat"?matches():ranked;for(const t of D.tested)if(pick?pick==t.id:ms.includes(t))add(t.id,t.name,COL[t.id],t.b);const y=pick&&st.yours[pick];if(y)add("yours","Yours",COL[pick],y.b,[5,4])}return[a,L]}
+function ticks(lo,hi){for(const set of[[1,2,5],[1,1.5,2,3,5,7],[1,3],[1]]){const o=[];for(let d=Math.floor(Math.log10(lo));d<=Math.ceil(Math.log10(hi));d++)for(const m of set){const v=m*10**d;if(v>=lo&&v<=hi)o.push(v)}if(o.length>2&&o.length<8)return o}const r=(hi-lo)/4,u=10**Math.floor(Math.log10(r)),s=u*[1,2,2.5,5,10].find(q=>q*u>=r),o=[];for(let v=Math.ceil(lo/s)*s;v<=hi;v+=s)o.push(v);return o}
+const TAGS=168;let P=null,hot=null,sig="";const num=v=>v<1?v.toPrecision(2):v<10?v.toFixed(2).replace(/\.?0+$/,""):Math.round(v).toLocaleString("en-US");
+function draw(at){const cv=$("c"),r=cv.getBoundingClientRect(),dp=devicePixelRatio||1;if(r.width<50||r.height<50)return;cv.width=r.width*dp;cv.height=r.height*dp;const g=cv.getContext("2d");g.scale(dp,dp);const[a,L]=lines(),n=N-a,W=r.width-52-TAGS,H=r.height-26,right=46+W;
+ let lo=1/0,hi=0;for(const l of L)for(let i=a;i<N;i++){const v=l.f(i);if(v>0){lo=Math.min(lo,v);hi=Math.max(hi,v)}}const X=i=>46+W*(i-a)/(n-1),Yy=v=>5+H*Math.log(hi/v)/Math.log(hi/lo);P={a,n,W,X,L,Yy};if(!L.some(l=>l.id==hot))hot=null;
+ g.font="11px -apple-system,system-ui";g.fillStyle="#A6ADC8";g.strokeStyle="#313244";g.textAlign="right";for(const v of ticks(lo,hi)){g.beginPath();g.moveTo(46,Yy(v));g.lineTo(right,Yy(v));g.stroke();g.fillText(num(v),40,Yy(v)+4)}
+ g.textAlign="center";let end=-99;const short=st.range=="YTD"||st.range=="1Y";for(let i=a+1;i<N;i++){const q=short?7:4;if(D.dates[i].slice(0,q)!=D.dates[i-1].slice(0,q)&&X(i)-end>52&&X(i)<right-14&&X(i)>58){g.fillText(short?day(D.dates[i]).split(" ")[1]:D.dates[i].slice(0,4),X(i),r.height-5);end=X(i)}}
+ const step=Math.max(1,Math.floor(n/(W*1.5)));for(const l of L){g.beginPath();g.strokeStyle=l.c;g.globalAlpha=hot&&hot!=l.id?.3:1;g.lineWidth=l.w+(hot==l.id?1:0);g.setLineDash(l.dash||[]);g.lineJoin="round";let on=false;for(let i=a;;i=i+step<N-1?i+step:N-1){const v=l.f(i);if(v!=null){on?g.lineTo(X(i),Yy(v)):g.moveTo(X(i),Yy(v));on=true}if(i==N-1)break}g.stroke()}g.setLineDash([]);g.globalAlpha=1;
+ const ends=place(L.map(l=>({l,y:Yy(l.f(N-1))})),r.height);for(const e of ends){g.globalAlpha=hot&&hot!=e.l.id?.3:.8;g.strokeStyle=e.l.c;g.lineWidth=1;g.beginPath();g.moveTo(right+1,e.y);g.lineTo(right+8,e.y);g.lineTo(r.width-150,e.t);g.lineTo(r.width-142,e.t);g.stroke()}g.globalAlpha=1;tags(ends);
+ if(at!=null){g.strokeStyle="#A6ADC8";g.lineWidth=1;g.beginPath();g.moveTo(X(at),5);g.lineTo(X(at),5+H);g.stroke()}
+ cv.setAttribute("aria-label",`Apple's price ${rangeWords[st.range]}, from ${num(C[a])} to ${num(C[N-1])} dollars`)}
+/* Tags sit beside their line's end, pushed apart just enough not to overlap. */
+function place(e,h){const gap=23,top=11,low=h-12;e.sort((a,b)=>a.y-b.y);e.forEach((x,i)=>x.t=Math.max(x.y,i?e[i-1].t+gap:top));for(let i=e.length-1,m=low;i>=0;i--){e[i].t=Math.min(e[i].t,m);m=e[i].t-gap}
+ for(let pass=0;pass<20;pass++)for(let i=0;i<e.length;){let j=i;while(j+1<e.length&&e[j+1].t-e[j].t<=gap+.01)j++;const g=e.slice(i,j+1),d=g.reduce((s,x)=>s+x.y-x.t,0)/g.length,lo=i?e[i-1].t+gap:top,hi=j+1<e.length?e[j+1].t-gap:low,m=Math.max(lo-g[0].t,Math.min(hi-g.at(-1).t,d));g.forEach(x=>x.t+=m);i=j+1}return e}
+function tags(ends){const box=$("tags"),k=ends.map(e=>e.l.id+Math.round(e.t)).join();if(k!=sig){sig=k;box.innerHTML=ends.map(e=>{const own=e.l.id=="yours"||e.l.id==st.pick&&st.tab=="strat",el=own?"span":"button";return`<${el} class="tag2 ${e.l.dash?"d":""}" data-tag="${e.l.id}" ${own?"":`title="Open ${e.l.n}"`} style="--c:${e.l.c};top:${e.t-10}px"><span class="nm">${e.l.n}</span></${el}>`}).join("")}box.querySelectorAll(".tag2").forEach(t=>t.classList.toggle("hot",t.dataset.tag==hot))}
+const tagOf=id=>document.querySelector(`[data-tag="${id}"]`);
+function go(id){hot=null;$("tip").style.display="none";if(id=="stock"){st.pick=null;st.tab="stock";page();$("side").scrollTop=0}else if(id&&id!="yours"&&!(st.tab=="strat"&&st.pick==id))show(id,tagOf(id))}
+/* The line under the pointer, if one is within a few pixels. */
+function near(x,y){if(x<46||x>46+P.W+6)return null;const at=P.a+(x-46)/P.W*(P.n-1),d=Math.max(1,Math.ceil(5/P.W*(P.n-1))),i0=Math.max(P.a,Math.floor(at-d)),i1=Math.min(N-1,Math.ceil(at+d));let best=8,id=null;
+ for(const l of P.L){let last=null;for(let i=i0;i<=i1;i++){const v=l.f(i);if(v==null){last=null;continue}const px=P.X(i),py=P.Yy(v);let q=Math.hypot(px-x,py-y);if(last){const dx=px-last[0],dy=py-last[1],u=Math.max(0,Math.min(1,((x-last[0])*dx+(y-last[1])*dy)/(dx*dx+dy*dy||1)));q=Math.hypot(last[0]+u*dx-x,last[1]+u*dy-y)}if(q<best){best=q;id=l.id}last=[px,py]}}return id}
+$("tags").onclick=e=>{const b=e.target.closest("button.tag2");if(b)go(b.dataset.tag)};
+$("tags").onmouseover=$("tags").onfocusin=e=>{const b=e.target.closest(".tag2");if(b&&hot!=b.dataset.tag){hot=b.dataset.tag;draw()}};$("tags").onmouseleave=()=>{hot=null;draw()};
+$("c").onclick=e=>{const id=near(e.offsetX,e.offsetY);if(id)go(id)};
+$("c").onmousemove=e=>{if(!P)return;const x=e.offsetX,i=Math.min(N-1,Math.max(P.a,P.a+Math.round((x-46)/P.W*(P.n-1))));hot=near(x,e.offsetY);$("c").style.cursor=hot&&hot!="yours"&&!(st.tab=="strat"&&hot==st.pick)?"pointer":"";if(x>46+P.W+6){$("tip").style.display="none";draw();return}draw(i);const t=$("tip");t.style.display="block";t.style.left=(P.X(i)+220>46+P.W?P.X(i)-217:P.X(i)+12)+"px";t.style.top="8px";t.innerHTML=`<b>${day(D.dates[i])}</b>`+P.L.map(l=>l.f(i)==null?"":`<div ${l.id==hot?'style="font-weight:700"':""}><span>${`<i class="key ${l.dash?"dash":""}" style="color:${l.c}"></i>`}${l.n}</span><span>$${num(l.f(i))}</span></div>`).join("")};
+$("c").onmouseleave=()=>{hot=null;$("tip").style.display="none";draw()};
+/* ---- page ---- */
+function seg(id,all,now,set){$(id).innerHTML=all.map(([v,l,off])=>`<button data-v="${v}" aria-pressed="${v==now}" ${off?'disabled style="opacity:.45;cursor:default" title="Not drawn in this mockup"':""}>${l}</button>`).join("");$(id).onclick=e=>{const v=e.target.dataset?.v;if(v&&!e.target.disabled){set(v);page()}}}
+function page(){const sc=$("side").scrollTop;
+ seg("range",["YTD","1Y","5Y","Max"].map(x=>[x,x]),st.range,v=>st.range=v);seg("tab",[["stock","The stock"],["strat","Strategies"]],st.tab,v=>{st.tab=v;$("side").scrollTop=0});
+ seg("who",[["swing","Weeks"],["position","Months",1],["picker","1–5 years",1],["long","Over 5 years"]],st.who,v=>{if(v!=st.who){st.who=v;reset()}});
+ $("lines").textContent=st.lines?"Hide strategies":"Show strategies";$("lines").hidden=st.tab=="strat"&&!!st.pick;$("wide").textContent=st.wide?"Shrink ›":"‹ Expand";$("main").classList.toggle("wide",st.wide);
+ const a=start(st.range),ch=C[N-1]/C[a]-1;$("top").innerHTML=`<b>AAPL</b><span>Apple</span><span class="p">$${C[N-1].toFixed(2)}</span>`;$("moved").textContent=st.range=="Max"?`About ${Math.round(C[N-1]/C[a]).toLocaleString("en-US")} times its first price, dividends included`:`${pc(ch,1)} ${rangeWords[st.range]}, dividends included`;
+ const one=st.tab=="strat"&&st.pick;$("tab").hidden=$("ask").hidden=!!one;$("back").hidden=$("title").hidden=!one;if(one)$("title").innerHTML=key(st.pick)+`<span class="nm">${D.tested.find(t=>t.id==st.pick).name}</span>`;
+ $("side").innerHTML=st.tab=="stock"?questions():strategies();$("side").scrollTop=sc;draw()}
+$("lines").onclick=()=>{st.lines=!st.lines;page()};
+$("wide").onclick=()=>{st.wide=!st.wide;page();setTimeout(draw,180)};
+$("side").addEventListener("toggle",e=>{const q=e.target.dataset?.q;if(q)open[st.who+q]=e.target.open},true);
+/* The name slides from the row to the top, so it's clear where it went. */
+let from=0;function show(id,el){const a=el?.querySelector(".nm").getBoundingClientRect();if(!st.pick)from=st.tab=="strat"?$("side").scrollTop:0;st.tab="strat";st.pick=id;page();$("side").scrollTop=0;const n=$("title").querySelector(".nm"),b=n.getBoundingClientRect();n.style.display="inline-block";n.style.transformOrigin="0 0";
+ if(a&&!matchMedia("(prefers-reduced-motion: reduce)").matches)n.animate([{transform:`translate(${a.x-b.x}px,${a.y-b.y}px) scale(${a.height/b.height})`},{transform:"none"}],{duration:260,easing:"cubic-bezier(.2,.8,.2,1)"});$("title").tabIndex=-1;$("title").focus({preventScroll:true})}
+function back(){const id=st.pick;st.pick=null;page();$("side").scrollTop=from;$("side").querySelector(`.row[data-pick="${id}"]`)?.focus({preventScroll:true})}
+$("back").onclick=back;addEventListener("keydown",e=>{if(e.key=="Escape"&&st.pick&&st.tab=="strat")back()});
+$("side").onclick=e=>{const g=e.target.closest("[data-eg]");if(g){$("find").value=g.dataset.eg;filter(g.dataset.eg);$("find").focus();return}const b=e.target.closest("[data-pick]");if(b)show(b.dataset.pick,b)};
+$("side").oninput=e=>{const x=e.target;if(x.id=="find"){filter(x.value);return}if(x.dataset.plan){st[x.dataset.plan]=+x.value;x.parentNode.querySelector("b").textContent=x.dataset.plan=="amount"?"$"+x.value:x.value+(x.value==1?" year":" years");$("pres").innerHTML=planText(plan());return}
+ const id=st.pick,i=+x.dataset.i,v=st.v[id];v[i]=+x.value;if(id=="moving_average_cross"&&v[0]>=v[1])v[i?0:1]=i?Math.max(5,v[1]-5):Math.min(300,v[0]+10);if(id=="breakout"&&v[1]>v[0])v[i?0:1]=v[i];
+ const y=simulate(POS[id](v));y.b=cum(y.r);st.yours[id]=y;refresh(id)};
+$("side").onchange=e=>{if(e.target.dataset.i==null)return;const id=st.pick;(st.tried[id]??=new Set).add(st.v[id].join());refresh(id)};
+/* Redraw the result without replacing the slider being dragged. */
+function refresh(id){const box=document.createElement("div");box.innerHTML=detail(D.tested.find(t=>t.id==id));$("res").innerHTML=box.querySelector("#res").innerHTML;$("rule").innerHTML=box.querySelector("#rule").innerHTML;st.v[id].forEach((v,i)=>{$("o"+i).textContent=v;const s=$("side").querySelector(`[data-i="${i}"]`);if(+s.value!=v)s.value=v});draw()}
+new ResizeObserver(()=>draw()).observe($("c").parentNode);page();
+</script></body></html>
