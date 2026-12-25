@@ -4,14 +4,13 @@ Read this first.
 
 ## Now
 
-**Argus 5.6 is on `main` here and in `~/Applications`**, installed from `~/developer/project/argus`. GitHub still has 5.5: Kyle hasn't asked for a push. It's one page now: a **Strategies** pill at the top right opens a panel, and the page moves left for it. The panel has the best two strategies this year in green, the worst two in red, a search by name or numbers, and a list. Choosing one explains it, with links to where it comes from. The engine is unchanged. [Design](superpowers/specs/2026-12-26-strategies-panel-design.md).
+**Argus 5.6 is on `main`, on GitHub and in `~/Applications`**, installed from `~/developer/project/argus`. It's one page now: a **Strategies** pill at the top right opens a panel, and the page moves left for it. The panel has the best two strategies this year in green, the worst two in red, a search by name or numbers, and a list. Choosing one explains it, with links to where it comes from. The engine is unchanged. [Design](superpowers/specs/2026-12-26-strategies-panel-design.md).
 
 Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
 ## Next
 
-1. **5.6:** push to GitHub, when Kyle says so.
-2. **5.7, designed but not planned:** sliders for each strategy's settings, tags at the line ends, and two more strategies. The cards and the search from its [design](superpowers/specs/2026-12-25-sidebar-design.md) are in 5.6.
+1. **5.7, designed but not planned:** sliders for each strategy's settings, tags at the line ends, and two more strategies. The cards and the search from its [design](superpowers/specs/2026-12-25-sidebar-design.md) are in 5.6.
 
 ## Open
 
@@ -76,4 +75,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | Kyle asked for the Strategies page to match the stock page, with the list hidden behind a button and explanations with links to sources. He agreed the design ("So one cohesive page? I like it"). Sources found and read, plan written on `feat/strategies-page`. Nothing built |
 | 2026-12-26 | On Kyle's word ("Build it here with your team of agents"), 5.6 built by two Sonnet agents and the main session, reviewed by an Opus agent, and driven in the window. Ten review faults and a narrow-window one fixed. Not merged, pushed or installed |
 | 2026-12-26 | Kyle tried the tabs and sliding list and chose one page instead: a pill at the top right, a panel on the right, four cards, a search and a list. "Return" is this year's profit. Built the same day on the same branch |
-| 2026-12-26 | Kyle: "Looking good", but choosing a strategy "feels flat". Motion added, then merged into `main` and installed, as he asked. Not pushed |
+| 2026-12-26 | Kyle: "Looking good", but choosing a strategy "feels flat". Motion added, then merged into `main`, installed and pushed, as he asked |
