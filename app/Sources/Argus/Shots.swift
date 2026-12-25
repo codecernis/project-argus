@@ -33,56 +33,46 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [S
         add("\(t)-ytd") { open($0); $0.range = 0 }
         for (name, at) in [("early", 0.25), ("middle", 0.55), ("late", 0.95)] {
             add("\(t)-label-\(name)") { open($0); ($0.range, $0.pointed) = (0, at) }
-            add("\(t)-small-label-\(name)", 900, 640) { open($0); ($0.tab, $0.pointed) = (.strategies, at) }
-            add("\(t)-one-label-\(name)", 851, 1067) { open($0); ($0.tab, $0.selected, $0.pointed) = (.strategies, $0.result?.strategies.last?.id, at) }
-            add("\(t)-full-label-\(name)", 900, 640) { open($0); $0.tab = .strategies; ($0.full, $0.pointed) = (true, at) }
+            add("\(t)-small-label-\(name)", 900, 640) { open($0); $0.showStrategies(); $0.pointed = at }
+            add("\(t)-full-label-\(name)", 900, 640) { open($0); $0.showStrategies(); ($0.full, $0.pointed) = (true, at) }
         }
         add("\(t)-1y") { open($0); $0.range = 1 }
         add("\(t)-max") { open($0); $0.range = 3 }
-        add("\(t)-strategies") { open($0); $0.tab = .strategies }
-        add("\(t)-one") { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
-        add("\(t)-hidden") { open($0); ($0.tab, $0.hidden) = (.strategies, true) }
-        // The cards under each strategy, on one tall page.
-        let ids = (try? home.result(t))?.strategies.map(\.id) ?? []
-        for id in ids { add("\(t)-one-\(id)", 1280, 2000) { open($0); ($0.tab, $0.selected) = (.strategies, id) } }
-        add("\(t)-small-cards", 900, 2000) { open($0); ($0.tab, $0.selected) = (.strategies, ids.first) }
-        add("\(t)-tiled-cards", 566, 2400) { open($0); ($0.tab, $0.selected) = (.strategies, ids.first) }
+        // The panel at every size: listing, searching, and explaining one.
+        let ids = (try? home.result(t))?.thisYear.map(\.id) ?? []
+        for (size, w, h) in [("", 1280.0, 860.0), ("-small", 900, 640), ("-least", 851, 1067), ("-tiled", 566, 1067), ("-narrow", 418, 1067), ("-wide", 1900, 1000)] {
+            add("\(t)\(size)-panel", w, h) { open($0); $0.showStrategies() }
+            add("\(t)\(size)-search", w, h) { open($0); $0.showStrategies(); $0.find = ">holding drop<30" }
+            add("\(t)\(size)-one", w, h) { open($0); $0.showStrategies(); $0.selected = ids.first }
+        }
+        add("\(t)-search-half") { open($0); $0.showStrategies(); $0.find = "breakout >" }
+        add("\(t)-search-none") { open($0); $0.showStrategies(); $0.find = ">500%" }
+        for id in ids { add("\(t)-one-\(id)", 1280, 2000) { open($0); $0.showStrategies(); $0.selected = id } }
         add("\(t)-words", 1280, 2400) { m in
             open(m)
-            (m.tab, m.selected) = (.strategies, ids.first)
-            for (card, key) in [("does", "breakout"), ("here", "test"), ("here", "drop")] { m.open["word/\(ids.first ?? "")/\(card)/\(key)"] = true }
+            m.showStrategies()
+            m.selected = "breakout"
+            for (card, key) in [("does", "breakout"), ("here", "test"), ("here", "drop")] { m.open["word/breakout/\(card)/\(key)"] = true }
         }
+        add("\(t)-help") { open($0); $0.showStrategies(); $0.open["help/rank"] = true }
         // One you wrote yourself, with no guide, and a ticker where nothing could be tested.
         if let mine = made(home, t, "mine", { $0["strategies"] = ($0["strategies"] as? [[String: Any]] ?? []).prefix(1).map { $0.merging(["id": "my_idea", "name": "My idea"]) { $1 } } }) {
-            add("\(t)-mine", 1280, 2000, home: mine) { open($0); ($0.tab, $0.selected) = (.strategies, "my_idea") }
+            add("\(t)-mine", 1280, 2000, home: mine) { open($0); $0.showStrategies(); $0.selected = "my_idea" }
+            add("\(t)-only", home: mine) { open($0); $0.showStrategies() }
         }
         if let none = made(home, t, "none", { $0["strategies"] = [[String: Any]](); $0["failed"] = ["breakout": "Not enough price history to test it.", "my_idea": "It asked for a column that isn't there."] }) {
-            add("\(t)-none", 1280, 1200, home: none) { open($0); $0.tab = .strategies }
+            add("\(t)-none", home: none) { open($0); $0.showStrategies() }
         }
-        add("\(t)-strategies-full") { open($0); $0.tab = .strategies; $0.full = true }
-        add("\(t)-list") { open($0); $0.tab = .strategies; $0.listing = true }
-        add("\(t)-small-list", 900, 640) { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id); $0.listing = true }
-        add("\(t)-tiled-list", 566, 1067) { open($0); $0.tab = .strategies; $0.listing = true }
-        add("\(t)-full-list", 900, 640) { open($0); $0.tab = .strategies; ($0.full, $0.listing) = (true, true) }
+        add("\(t)-panel-full") { open($0); $0.showStrategies(); $0.full = true }
         add("\(t)-small", 900, 640, open)
         add("\(t)-small-full", 900, 640) { open($0); $0.full = true }
         // The whole page, as if the window were as tall as it.
         add("\(t)-tall", 1280, 2000, open)
         add("\(t)-small-tall", 900, 2000, open)
-        add("\(t)-small-strategies", 900, 640) { open($0); $0.tab = .strategies }
-        // The narrowest: every button is over the chart, and the window can be this small when restored.
-        add("\(t)-small-one", 851, 1067) { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
-        // Tiled, the window can be far narrower than its smallest size.
+        // macOS can squeeze the window far below its smallest size.
         add("\(t)-tiled", 566, 1700, open)
-        add("\(t)-tiled-strategies", 566, 1067) { open($0); $0.tab = .strategies }
-        add("\(t)-tiled-stock", 566, 1067, open)
-        add("\(t)-tiled-one", 566, 1700) { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
-        add("\(t)-tiled-label", 566, 1067) { open($0); ($0.tab, $0.pointed) = (.strategies, 0.5) }
-        // As narrow as macOS has been seen to squeeze it.
-        add("\(t)-narrow-stock", 418, 1067, open)
-        add("\(t)-narrow-one", 418, 1067) { open($0); ($0.tab, $0.selected) = (.strategies, ids.first) }
-        add("\(t)-narrow-list", 418, 1067) { open($0); $0.tab = .strategies; $0.listing = true }
-        add("\(t)-tiled-full", 566, 1067) { open($0); $0.tab = .strategies; $0.full = true }
+        add("\(t)-tiled-full", 566, 1067) { open($0); $0.full = true }
+        add("\(t)-narrow", 418, 1067, open)
         // Every question and explanation, on one tall page.
         add("\(t)-open", 1280, 3000) { m in
             open(m)
