@@ -114,7 +114,7 @@ struct Detail: View {
             change?.lineLimit(1).fixedSize().padding(.leading, 4)
             Spacer(minLength: 0)
             if picked != nil, strategies { Button { m.selected = nil } label: { Label("Show all", systemImage: "chart.xyaxis.line") }.buttonStyle(Pill()).help("Show all strategies").accessibilityLabel("Show all strategies") }
-            if m.tab == .strategies {
+            if m.tab == .strategies, !r.strategies.isEmpty {
                 let name = m.hidden ? "Show strategies" : "Hide strategies"
                 Button { m.hidden.toggle() } label: { Label(name, systemImage: m.hidden ? "eye" : "eye.slash") }.buttonStyle(Pill()).help(name).accessibilityLabel(name)
             }

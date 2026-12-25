@@ -1,7 +1,8 @@
 import ArgusCore
 import SwiftUI
 
-/// What the chosen one does, when, how it did here, and who else has tested the idea. All start open.
+/// What the chosen one does, how it did here, when it works, and who else has tested the idea. All start open.
+/// The longest is second, so the two columns end up about as long.
 struct StrategyCards: Explains {
     @ObservedObject var m: Model
     let r: TickerResult, s: Strategy
@@ -14,12 +15,6 @@ struct StrategyCards: Explains {
                 if let guide { worded(guide.rule, in: "\(s.id)/does") }
                 if let setting = s.windows.last?.setting, !setting.isEmpty { text("Setting in use: \(setting)") }
             }
-            if let guide {
-                card("when", "When does it work?", "And when it struggles", "cloud.sun") {
-                    fact("Works when", guide.works)
-                    fact("Struggles when", guide.struggles)
-                }
-            }
             card("here", "How did it do here?", "\(r.from.prefix(4)) to \(r.through.prefix(4))", "chart.xyaxis.line") {
                 VStack(alignment: .leading, spacing: 4) {
                     LineChart(lines: [Line(name: "Just holding", color: Theme.subtext, values: r.hold.balance, width: 1, dash: Theme.holdDash), Line(name: s.name, color: color(s, in: r), values: s.balance, width: 1.5)],
@@ -29,6 +24,12 @@ struct StrategyCards: Explains {
                 text(against(s, r.hold))
                 worded("Its [worst drop](argus:drop) was \(percent(s.measures.drop)), against \(percent(r.hold.measures.drop)) for just holding.", in: "\(s.id)/here")
                 fact("Last step, \(day(s.now.decided))", s.now.reason)
+            }
+            if let guide {
+                card("when", "When does it work?", "And when it struggles", "cloud.sun") {
+                    fact("Works when", guide.works)
+                    fact("Struggles when", guide.struggles)
+                }
             }
             card("luck", "Could it be luck?", "Against random dates", "dice") { text(luckText(s.luck)) }
             if let guide {
