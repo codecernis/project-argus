@@ -25,9 +25,44 @@ extension Explains {
         }.padding(.trailing, -5).buttonStyle(PressStyle()).help("What this means").accessibilityLabel("How to read \(name)").accessibilityValue(on ? "Open" : "Closed")
     }
 
-    func answer(_ all: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 6) { ForEach(all, id: \.self) { Text($0).whole() } }
+    func answer(_ all: [String]) -> some View { boxed { ForEach(all, id: \.self) { Text($0).whole() } } }
+
+    private func boxed(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) { content() }
             .font(.system(size: 12)).lineSpacing(2).foregroundStyle(Theme.text.opacity(0.85)).padding(10).frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface.opacity(0.45), in: .rect(cornerRadius: 8)).transition(Motion.arrive(from: -4))
+    }
+
+    /// Text with its keywords underlined. Clicking one opens what it means, under the text.
+    /// It's left unselectable, or selecting would take the click meant for a keyword.
+    func worded(_ text: String, in card: String) -> some View {
+        var marked = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(plain(text))
+        for range in marked.runs.filter({ $0.link != nil }).map(\.range) {
+            marked[range].underlineStyle = .single
+            marked[range].foregroundColor = Theme.text
+        }
+        let keys = wordKeys(in: text), at = { (key: String) in "word/\(card)/\(key)" }
+        let toggle = { (key: String) in withAnimation(Motion.open) { m.open[at(key)] = !(m.open[at(key)] ?? false) } }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(marked).tint(Theme.text).whole()
+                .environment(\.openURL, OpenURLAction { url in
+                    guard url.scheme == "argus" else { return .systemAction }
+                    toggle(String(url.absoluteString.dropFirst("argus:".count)))
+                    return .handled
+                })
+                // By name too, for VoiceOver.
+                .accessibilityActions { ForEach(keys, id: \.self) { key in if let word = words[key] { Button("Explain \(word.title)") { toggle(key) } } } }
+            ForEach(keys.filter { m.open[at($0)] ?? false }, id: \.self) { key in
+                if let word = words[key] { boxed { Text(word.meaning).whole(); outward("Read more at \(word.from)", word.url) } }
+            }
+        }
+    }
+
+    /// A link to a page, which opens in the browser.
+    func outward(_ title: String, _ url: URL) -> some View {
+        Link(destination: url) {
+            Text("\(Text(title).underline()) \(Text(Image(systemName: "arrow.up.right")).font(.system(size: 10, weight: .semibold)))")
+                .foregroundStyle(Theme.text).multilineTextAlignment(.leading).whole()
+        }.buttonStyle(.plain).accessibilityLabel("\(title), opens in your browser")
     }
 }

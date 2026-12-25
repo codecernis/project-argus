@@ -22,30 +22,14 @@ struct Questions: Explains {
     private func chapter(_ q: Chapter, first: Bool) -> some View {
         let key = "\(m.horizon.rawValue)/\(q.id.rawValue)", on = m.open[key] ?? first
         let extra = q.metrics.filter(\.extra), more = "more/\(q.id.rawValue)", all = m.open[more] ?? false
-        return VStack(alignment: .leading, spacing: Space.figures) {
-            Button { withAnimation(Motion.open) { m.open[key] = !on } } label: {
-                HStack(spacing: 11) {
-                    Image(systemName: q.id.symbol).font(.system(size: 14, weight: .medium)).frame(width: 32, height: 32).background(Theme.surface, in: .rect(cornerRadius: 9)).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(q.id.title).serif(15, .semibold)
-                        quiet(q.short)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.subtext).rotationEffect(.degrees(on ? 180 : 0))
-                }.contentShape(.rect)
-            }.buttonStyle(.plain).accessibilityLabel("\(q.id.title) \(q.short)").accessibilityValue(on ? "Open" : "Closed").accessibilityAddTraits(.isHeader)
-            if on {
-                VStack(alignment: .leading, spacing: Space.figures) {
-                    ForEach(q.metrics.filter { !$0.extra }, id: \.name) { metric($0) }
-                    if all { ForEach(extra, id: \.name) { metric($0) } }
-                    if !extra.isEmpty {
-                        Button { withAnimation(Motion.open) { m.open[more] = !all } } label: { Label(all ? "Less" : "\(extra.count) more", systemImage: all ? "minus" : "plus") }
-                            .buttonStyle(Pill()).accessibilityLabel(all ? "Show less" : "Show \(extra.map(\.name).joined(separator: " and "))")
-                    }
-                }.transition(Motion.arrive(from: -6))
+        return Fold(q.id.title, q.short, symbol: q.id.symbol, on: on, toggle: { m.open[key] = !on }) {
+            ForEach(q.metrics.filter { !$0.extra }, id: \.name) { metric($0) }
+            if all { ForEach(extra, id: \.name) { metric($0) } }
+            if !extra.isEmpty {
+                Button { withAnimation(Motion.open) { m.open[more] = !all } } label: { Label(all ? "Less" : "\(extra.count) more", systemImage: all ? "minus" : "plus") }
+                    .buttonStyle(Pill()).accessibilityLabel(all ? "Show less" : "Show \(extra.map(\.name).joined(separator: " and "))")
             }
         }
-        .padding(Space.inside).frame(maxWidth: .infinity, alignment: .leading).card(14).clipShape(.rect(cornerRadius: 14))
     }
 
     private func metric(_ x: Metric) -> some View {
@@ -64,8 +48,35 @@ struct Questions: Explains {
     }
 }
 
+/// A card that opens and closes under its header.
+struct Fold<Content: View>: View {
+    let title, short, symbol: String, tint: Color, on: Bool, toggle: () -> Void, content: Content
+
+    init(_ title: String, _ short: String, symbol: String, tint: Color = Theme.text, on: Bool, toggle: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        (self.title, self.short, self.symbol, self.tint, self.on, self.toggle, self.content) = (title, short, symbol, tint, on, toggle, content())
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.figures) {
+            Button { withAnimation(Motion.open) { toggle() } } label: {
+                HStack(spacing: 11) {
+                    Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(tint).frame(width: 32, height: 32).background(Theme.surface, in: .rect(cornerRadius: 9)).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).serif(15, .semibold)
+                        quiet(short)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.subtext).rotationEffect(.degrees(on ? 180 : 0))
+                }.contentShape(.rect)
+            }.buttonStyle(.plain).accessibilityLabel("\(title) \(short)").accessibilityValue(on ? "Open" : "Closed").accessibilityAddTraits(.isHeader)
+            if on { VStack(alignment: .leading, spacing: Space.figures) { content }.transition(Motion.arrive(from: -6)) }
+        }
+        .padding(Space.inside).frame(maxWidth: .infinity, alignment: .leading).card(14).clipShape(.rect(cornerRadius: 14))
+    }
+}
+
 /// One column where it's narrow. Otherwise two, filled left, right, left, right. Each packs upwards on its own, so opening one card leaves no hole beside it.
-private struct Columns: Layout {
+struct Columns: Layout {
     private func place(_ all: Subviews, _ width: Double) -> (at: [CGPoint], height: Double) {
         var next = twoColumns(width) ? [0.0, 0.0] : [0.0], at: [CGPoint] = []
         for (i, one) in all.enumerated() {

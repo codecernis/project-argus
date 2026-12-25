@@ -42,6 +42,23 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [S
         add("\(t)-strategies") { open($0); $0.tab = .strategies }
         add("\(t)-one") { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
         add("\(t)-hidden") { open($0); ($0.tab, $0.hidden) = (.strategies, true) }
+        // The cards under each strategy, on one tall page.
+        let ids = (try? home.result(t))?.strategies.map(\.id) ?? []
+        for id in ids { add("\(t)-one-\(id)", 1280, 2000) { open($0); ($0.tab, $0.selected) = (.strategies, id) } }
+        add("\(t)-small-cards", 900, 2000) { open($0); ($0.tab, $0.selected) = (.strategies, ids.first) }
+        add("\(t)-tiled-cards", 566, 2400) { open($0); ($0.tab, $0.selected) = (.strategies, ids.first) }
+        add("\(t)-words", 1280, 2400) { m in
+            open(m)
+            (m.tab, m.selected) = (.strategies, ids.first)
+            for (card, key) in [("does", "breakout"), ("here", "test"), ("here", "drop")] { m.open["word/\(ids.first ?? "")/\(card)/\(key)"] = true }
+        }
+        // One you wrote yourself, with no guide, and a ticker where nothing could be tested.
+        if let mine = made(home, t, "mine", { $0["strategies"] = ($0["strategies"] as? [[String: Any]] ?? []).prefix(1).map { $0.merging(["id": "my_idea", "name": "My idea"]) { $1 } } }) {
+            add("\(t)-mine", 1280, 2000, home: mine) { open($0); ($0.tab, $0.selected) = (.strategies, "my_idea") }
+        }
+        if let none = made(home, t, "none", { $0["strategies"] = [[String: Any]](); $0["failed"] = ["breakout": "Not enough price history to test it.", "my_idea": "It asked for a column that isn't there."] }) {
+            add("\(t)-none", 1280, 1200, home: none) { open($0); $0.tab = .strategies }
+        }
         add("\(t)-strategies-full") { open($0); $0.tab = .strategies; $0.full = true }
         add("\(t)-small", 900, 640, open)
         add("\(t)-small-full", 900, 640) { open($0); $0.full = true }
@@ -89,4 +106,17 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [S
         }
         exit(0)
     }
+}
+
+/// A copy of a ticker's result with something changed, in a folder of its own.
+private func made(_ home: Home, _ ticker: String, _ name: String, _ change: (inout [String: Any]) -> Void) -> Home? {
+    let out = FileManager.default.temporaryDirectory.appendingPathComponent("argus-shots/\(ticker)-\(name)"), path = "tickers/\(ticker)/result.json"
+    guard let data = try? Data(contentsOf: home.url.appendingPathComponent(path)), var all = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+    change(&all)
+    do {
+        try FileManager.default.createDirectory(at: out.appendingPathComponent("tickers/\(ticker)"), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: all).write(to: out.appendingPathComponent(path))
+        try Data(contentsOf: home.url.appendingPathComponent("tickers/index.json")).write(to: out.appendingPathComponent("tickers/index.json"))
+    } catch { return nil }
+    return Home(out)
 }
