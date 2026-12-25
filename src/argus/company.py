@@ -1,6 +1,7 @@
 """What Yahoo says about a company or fund: size, profit, debt, dividend and next results. None of it is checked elsewhere."""
 import json
 import math
+import re
 import threading
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -49,6 +50,12 @@ def text(x) -> str | None:
     return x if isinstance(x, str) and x else None
 
 
+def first_sentence(x) -> str | None:
+    """What a company does, if Yahoo says it in one sentence of a readable length."""
+    found = re.split(r"(?<=\.)\s+(?=[A-Z])", text(x) or "")[0].strip()
+    return found if 6 <= len(found.split()) <= 45 else None
+
+
 def coming(info: dict, now: datetime) -> dict | None:
     """The next results, unless they're out already."""
     stamp = number(info.get("earningsTimestampStart"))
@@ -80,6 +87,7 @@ def tidy(raw: dict, prices: pd.DataFrame, now: datetime) -> dict:
     return {
         "date": str(now.date()), "currency": SMALL.get(priced, priced), "reports_in": reports,
         "sector": text(info.get("sector")), "industry": text(info.get("industry")), "category": text(info.get("category")),
+        "about": first_sentence(info.get("longBusinessSummary")) if raw["years"] else None,
         "size": number(info.get("marketCap")), "pe": None if loss else number(info.get("trailingPE")), "loss": loss,
         "bank": (text(info.get("industry")) or "").startswith("Banks"), "debt": number(info.get("totalDebt")), "spare": number(info.get("freeCashflow")),
         "yield": paid, "payout": payout if payout and payout > 0 else None, "fee": share(info.get("netExpenseRatio")),

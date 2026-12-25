@@ -2,6 +2,7 @@ import ArgusCore
 import SwiftUI
 
 enum Page { case search, testing, result }
+enum Tab: String, CaseIterable { case stock = "The stock", strategies = "Strategies" }
 
 final class Model: ObservableObject {
     @Published var page = Page.search
@@ -34,6 +35,14 @@ final class Model: ObservableObject {
     /// Nil shows every strategy.
     @Published var selected: String?
     @Published var hidden = false
+    @Published var tab = Tab.stock
+    /// The sidebar takes half the window.
+    @Published var wide = false
+    /// Which of YTD, 1Y, 5Y and Max.
+    @Published var range = 2
+    @Published var horizon = Horizon.months { didSet { if live { UserDefaults.standard.set(horizon.rawValue, forKey: "horizon") } } }
+    /// Which questions and explanations have been opened or closed by hand.
+    @Published var open: [String: Bool] = [:]
     /// The engine's last printed line, and what it's testing.
     @Published var line = ""
     @Published private(set) var testing = Found(ticker: "", name: "")
@@ -54,6 +63,7 @@ final class Model: ObservableObject {
     func goLive() {
         live = true
         let told = UserDefaults.standard
+        horizon = told.string(forKey: "horizon").flatMap(Horizon.init) ?? .months
         greetings = Deck(Jokes.greetings, seen: told.stringArray(forKey: "greetings") ?? [])
         quips = Deck(Jokes.waits, seen: told.stringArray(forKey: "quips") ?? [])
         greet()
@@ -137,7 +147,7 @@ final class Model: ObservableObject {
     }
 
     private func show(_ found: TickerResult) {
-        if found.ticker != result?.ticker { (selected, hidden) = (nil, false) }
+        if found.ticker != result?.ticker { (selected, hidden, tab, open) = (nil, false, .stock, [:]) }
         if let selected, !found.strategies.contains(where: { $0.id == selected }) { self.selected = nil }
         (result, page) = (found, .result)
     }

@@ -4,14 +4,46 @@ private let english = Locale(identifier: "en_US")
 
 public func percent(_ v: Double) -> String {
     let p = min(max((v * 100).rounded(), -1e15), 1e15)
-    return (p > 0 ? "+" : "") + Int(p).formatted(.number.locale(english)) + "%"
+    return (p > 0 ? "+" : p < 0 ? "−" : "") + Int(abs(p)).formatted(.number.locale(english)) + "%"
 }
 
 public func score(_ v: Double) -> String { String(format: "%.2f", v) }
 
 /// Rounded down, and never "100%".
 public func luckText(_ luck: Double?) -> String {
-    luck.map { "better than \(min(99, Int($0 * 100 + 1e-9)))% of random timings" } ?? "—"
+    guard let luck else { return "It traded too little to tell skill from luck." }
+    let beat = min(99, Int(luck * 100 + 1e-9))
+    return "Its timing beat \(beat)% of random tries. That isn't a \(beat)% chance it works."
+}
+
+/// "+96% over the last 5 years, dividends included", if it's a kind that can pay any. Over the whole history it's how many times over.
+public func changeText(_ s: Stretch, since: String, kind: String) -> String {
+    let year = since.prefix(4), times = s.change + 1
+    let words = switch s.id {
+    case "YTD": "\(percent(s.change)) so far in \((Int(year) ?? 0) + 1)"
+    case "1Y": "\(percent(s.change)) over the last year"
+    case "5Y": "\(percent(s.change)) over the last 5 years"
+    default: "\(times.formatted(.number.precision(.fractionLength(times < 9.95 ? 1 : 0)).locale(english))) times its price in \(year)"
+    }
+    return words + (["EQUITY", "ETF", "MUTUALFUND"].contains(kind) ? ", dividends included" : kind == "INDEX" ? ", without dividends" : "")
+}
+
+/// One strategy against just holding: the ride, then the money, so a smoother one that made less can't pass for a win.
+public func against(_ s: Strategy, _ hold: Hold) -> String {
+    let mine = percent(s.measures.annual), theirs = percent(hold.measures.annual)
+    let money = mine == theirs ? "It made about the same: \(mine) a year." : "It made \(s.measures.annual > hold.measures.annual ? "more" : "less"): \(mine) a year against \(theirs)."
+    return "\(s.verdict.word). \(money)"
+}
+
+private func count(_ n: Int, of all: Int) -> String { n == 0 ? "None" : n == all && all > 1 ? "All \(all)" : "\(n) of \(all)" }
+
+/// What the strategies came to, in returns as they're shown.
+public func truth(_ r: TickerResult) -> String {
+    let all = r.strategies.count
+    guard all > 0 else { return "No strategy could be tested here." }
+    let shown = { (m: Measures) in (m.annual * 100).rounded() }
+    let more = r.strategies.count { shown($0.measures) > shown(r.hold.measures) }, smoother = r.strategies.count { $0.verdict != .no }
+    return "\(count(more, of: all)) made more than just holding. \(count(smoother, of: all)) gave a smoother ride for the return."
 }
 
 /// 2026-12-02 becomes 2 Dec 2026.

@@ -2,11 +2,11 @@ import AppKit
 import ArgusCore
 import SwiftUI
 
-/// `Argus --shots FOLDER`: draws set-up states to PNG files and quits. It runs no engine,
+/// `Argus --shots FOLDER [TICKER,TICKER]`: draws set-up states to PNG files and quits. It runs no engine,
 /// and draws the window's own view, so it needs no screen recording permission.
-func takeShots(_ window: NSWindow, into folder: String) {
-    let home = Home.standard
-    let tickers = (try? home.index())?.tickers.map(\.ticker) ?? []
+func takeShots(_ window: NSWindow, into folder: String, only: String?) {
+    let home = Home.standard, wanted = only?.split(separator: ",").map(String.init)
+    let tickers = ((try? home.index())?.tickers.map(\.ticker) ?? []).filter { wanted?.contains($0) ?? true }
     let some = [Found(ticker: "GLD", name: "Gold, as a fund", kind: "Commodities"), Found(ticker: "GC=F", name: "Gold futures", kind: "Commodities"),
                 Found(ticker: "GOLD", name: "Gold.com, Inc.", exchange: "NYSE", kind: "Shares"), Found(ticker: "GDX", name: "VanEck Gold Miners ETF", exchange: "NYSE", kind: "Funds")]
     var states: [(String, Double, Double, Model)] = []
@@ -26,10 +26,29 @@ func takeShots(_ window: NSWindow, into folder: String) {
     add("testing", 900, 640) { $0.show(testing: Found(ticker: "GLD", name: "Gold, as a fund")); $0.line = "Testing Breakout (1 of 5)" }
     for t in tickers {
         let open = { (m: Model) in m.open(Found(ticker: t, name: t)) }
-        add("\(t)-all", 1280, 860, open)
-        add("\(t)-one", 1280, 860) { open($0); $0.selected = $0.result?.strategies.last?.id }
-        add("\(t)-hidden") { open($0); $0.hidden = true }
+        add("\(t)-stock", 1280, 860, open)
+        add("\(t)-stock-wide") { open($0); ($0.wide, $0.horizon) = (true, .longer) }
+        add("\(t)-weeks") { open($0); $0.horizon = .weeks }
+        add("\(t)-ytd") { open($0); $0.range = 0 }
+        add("\(t)-1y") { open($0); $0.range = 1 }
+        add("\(t)-max") { open($0); $0.range = 3 }
+        add("\(t)-strategies") { open($0); $0.tab = .strategies }
+        add("\(t)-one") { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
+        add("\(t)-hidden") { open($0); ($0.tab, $0.hidden) = (.strategies, true) }
+        add("\(t)-strategies-wide") { open($0); ($0.tab, $0.wide) = (.strategies, true) }
         add("\(t)-small", 900, 640, open)
+        add("\(t)-small-wide", 900, 640) { open($0); $0.wide = true }
+        add("\(t)-small-strategies", 900, 640) { open($0); $0.tab = .strategies }
+        // Every question and explanation, on one tall page.
+        add("\(t)-open", 1280, 3000) { m in
+            open(m)
+            (m.wide, m.horizon) = (true, .longer)
+            guard let r = m.result else { return }
+            for q in questions(r, range: m.range, horizon: m.horizon, today: r.through) {
+                m.open["longer/\(q.id.rawValue)"] = true
+                for x in q.metrics { m.open["help/\(x.name)"] = true }
+            }
+        }
     }
 
     try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
@@ -37,8 +56,12 @@ func takeShots(_ window: NSWindow, into folder: String) {
     Task {
         for (name, w, h, model) in states {
             let view = hosting(model)
-            window.contentView = view
-            window.setContentSize(.init(width: w, height: h))
+            // In a box, since the window itself can't be taller than the screen.
+            let box = NSView()
+            window.contentView = box
+            window.setContentSize(.init(width: w, height: min(h, 860)))
+            view.frame = .init(x: 0, y: 0, width: w, height: h)
+            box.addSubview(view)
             try? await Task.sleep(for: .milliseconds(400))
             guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
             view.cacheDisplay(in: view.bounds, to: image)
