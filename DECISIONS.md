@@ -10,7 +10,7 @@ Calls made while building Argus 5, and why. Kyle's own decisions are in [STATUS.
 | Holding is what strategies are compared with, not a strategy itself | It's the one to beat. Listing it as a result would count it twice |
 | "Beats holding" needs both a better return for risk and better than 95% of random timings | Either alone is easy to get by chance |
 | A strategy that lost money, or never traded, is always "no better" | On a ticker that fell 100%, losing 98% scored as better. True, and useless |
-| Return for risk ranks strategies, not money made | A strategy that sits in cash half the time makes less money almost by definition, so the money is shown beside it |
+| Return for risk ranked strategies, not money made, until 5.6 | A strategy that sits in cash half the time makes less money almost by definition, so the money is shown beside it |
 | Every setting is chosen again each quarter from the past two years | Tuning on all of history was February's main fault |
 | At least 5 years of daily prices, with a warning under 10 | Two years go on the first lesson, so 5 leaves three to be tested on |
 | A day counts once the date at the exchange has moved on | Yahoo shows half-finished days. This is late by a few hours, and never wrong |
@@ -28,7 +28,23 @@ Calls made while building Argus 5, and why. Kyle's own decisions are in [STATUS.
 | No guard against two runs of the same ticker at once | The app runs one at a time. Files are swapped in whole, so the last one wins |
 | Built by three agents on separate files, then checked by two that hadn't seen the work | Kyle asked for several agents |
 
-## 5.6: the Strategies page matches
+## 5.6: one page with a strategies panel
+
+Kyle tried the first layout, below, and chose one page, a panel on the right, four cards, a search and a list, all by this year's profit. These are the calls made inside that.
+
+| Call | Why |
+|---|---|
+| Just holding is counted the strategies' way, from open to open | They trade at the next open. Against the chart's closing prices, the comparison would be unfair by up to a few points. The **?** says so |
+| "Just holding made ... None did better" stands above the cards | Green is the best of five, and can still be worse than doing nothing. On Apple and SPY this year, all five are |
+| The panel turns the chart to this year, and closing it turns it back | The lines, the cards and the list should cover the same time |
+| The strategies are only on the chart while the panel is open, and only those the search finds | It replaces the Hide button and the names under the chart |
+| A chosen strategy's cards still cover its whole test | One year is too short to judge a rule |
+| A page that keeps its columns glides over. One that goes from two to one is there at once | Its cards flew across each other |
+| Which strategies were less bumpy is no longer counted at the top | The list is about profit now. Each strategy's own cards still say it |
+
+## 5.6, first layout: the Strategies page matches
+
+The explanations, keywords and sources are kept. The tabs, the sliding list and the names under the chart are gone.
 
 | Call | Why |
 |---|---|

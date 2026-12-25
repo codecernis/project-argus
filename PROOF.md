@@ -1,6 +1,32 @@
 # Proof
 
-## 5.6: the Strategies page matches
+## 5.6, second layout: one page with a strategies panel
+
+Evidence for the [design](docs/superpowers/specs/2026-12-26-strategies-panel-design.md), gathered on 26 December 2026. It replaces the tabs and sliding list proved in the next section. What that section says about the explanations, keywords and sources still holds.
+
+| Done means | Evidence |
+|---|---|
+| This year's profit and drop are right | A separate Python calculation and the app agree on all 42 figures, over the seven saved tickers the app can open |
+| The search does what the design's table says | `FilterTests.swift`: names, sums either way round, ranges, drops, just holding, both together, half-typed and nonsense |
+| Looked at in every size | Apple at 1900, 1280, 900, 851, 566 and 418 wide, listing and explaining one. Also searching, half a search, no match, one strategy, none, and the full chart. SPY and Bitcoin at some sizes, not all |
+| The window works | Driven on a copy of the data, on NVDA at 851 wide: the pill, a search, a row, going back with the search kept, a card the search hides, Full chart, and Escape closing the strategy, the panel, the full chart and the page in that order. The chart went back to 5Y |
+| Earlier tests pass and the engine is untouched | `scripts/test`: 11 Python files and 72 Swift tests. No Python file differs from `main` |
+
+What this doesn't show:
+
+- **How the slide feels.** It was seen in stills. In a narrow window the page moves at once, and only the panel slides.
+- **The panel over the page, in a real window.** That happens under about 800 wide, and was only seen in pictures. Clicking beside it to close it wasn't tried.
+- **Anyone else's check.** The first layout was reviewed by a second agent. This one wasn't.
+- **A source link clicked in the app, VoiceOver and Reduce Motion.**
+
+Only Kyle can tick these:
+
+- [ ] Open Strategies. Does the page move over smoothly?
+- [ ] Type `>5`, then `5<`. Do you get what you meant?
+- [ ] Choose a strategy, then click a source. Does your browser open the paper?
+- [ ] Can you say what Breakout does, and when it struggles, after reading its cards once?
+
+## 5.6, first layout: the Strategies page matches (replaced)
 
 Evidence for the [design](docs/superpowers/specs/2026-12-26-strategies-page-design.md), gathered on 26 December 2026.
 
@@ -21,12 +47,6 @@ What this doesn't show:
 - **How the slide feels.** It was seen in still pictures, some of them caught halfway.
 - **VoiceOver and Reduce Motion were never switched on.**
 - **Whether the explanations are right for you.** The sources were read, but no beginner was asked.
-
-Only Kyle can tick these:
-
-- [ ] Choose a strategy, then click a source. Does your browser open the paper?
-- [ ] Does the list slide in smoothly?
-- [ ] Can you say what Breakout does, and when it struggles, after reading its cards once?
 
 ## 5.5: a roomier ticker page
 

@@ -11,6 +11,9 @@ Found on 2026-12-26 by looking at pictures and by driving the window.
 | "That isn't a 8% chance" | `aOrAn` |
 | The names under the chart had small ticks at their sides | Looked at. No automatic test |
 | The list appeared at once instead of sliding | Driven |
+| Opening the panel in a narrow window sent the cards across each other | Driven. No automatic test |
+| Long names were cut off in the panel's list | Looked at, at 566 and 418 wide |
+| Just holding said +26% beside a chart saying +28% | Explained behind the **?**. It's open to open against close to close |
 | "Hide strategies" showed when there were none | The picture set draws `none`. Looked at |
 | The right column of cards ended far above the left | Looked at |
 | The cards showed the last setting beside a result that came from all of them | `aSettingThatChangedSaysSo` |
