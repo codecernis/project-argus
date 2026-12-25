@@ -4,7 +4,7 @@ Read this first.
 
 ## Now
 
-**Argus 5.3 is on `main` and installed in `~/Applications`, running from `~/developer/project/argus`. It isn't pushed:** GitHub is still at 5.2.
+**Argus 5.3 is on `main` and installed in `~/Applications`, running from `~/developer/project/argus`.** It's pushed to GitHub.
 
 A sidebar beside the chart explains the stock in seven plain questions, ordered by how long you might hold it, and lists the strategies on a second tab. The chart has date ranges: YTD, 1Y, 5Y and Max. [Design](superpowers/specs/2026-12-25-sidebar-design.md), [plan](superpowers/plans/2026-12-25-sidebar-5.3-the-stock.md), [research](research/2026-12-25-sidebar/README.md). Underneath are 5.2's jokes and 5.1's walk-forward engine, whose strategy results are unchanged.
 
@@ -12,7 +12,7 @@ A sidebar beside the chart explains the stock in seven plain questions, ordered 
 
 ## Next
 
-1. **Kyle:** try 5.3, then say whether to push `main`.
+1. **Kyle:** try 5.3, and show it to the traders who asked.
 2. **5.4, designed but not planned:** four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends that open the sidebar, and two more strategies. Start it in a new session from the design.
 
 ## Open
@@ -67,3 +67,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-25 | Traders Kyle knows liked Argus and asked for a sidebar. Researched with agents, mocked up, changed on his word, and the design approved |
 | 2026-12-25 | On his word ("Loop and install, run some agents at the end"), 5.3 built on `feat/sidebar`, checked by six agents over two rounds, fixed and installed. Not merged or pushed |
 | 2026-12-25 | On Kyle's word: 5.3 merged into `main` and installed from there. Not pushed |
+| 2026-12-25 | On Kyle's word: `main` pushed, with 5.3 |
