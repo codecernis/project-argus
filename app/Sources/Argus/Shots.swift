@@ -78,6 +78,10 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [S
         add("\(t)-tiled-stock", 566, 1067, open)
         add("\(t)-tiled-one", 566, 1700) { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
         add("\(t)-tiled-label", 566, 1067) { open($0); ($0.tab, $0.pointed) = (.strategies, 0.5) }
+        // As narrow as macOS has been seen to squeeze it.
+        add("\(t)-narrow-stock", 418, 1067, open)
+        add("\(t)-narrow-one", 418, 1067) { open($0); ($0.tab, $0.selected) = (.strategies, ids.first) }
+        add("\(t)-narrow-list", 418, 1067) { open($0); $0.tab = .strategies; $0.listing = true }
         add("\(t)-tiled-full", 566, 1067) { open($0); $0.tab = .strategies; $0.full = true }
         // Every question and explanation, on one tall page.
         add("\(t)-open", 1280, 3000) { m in

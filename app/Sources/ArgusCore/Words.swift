@@ -15,7 +15,18 @@ public func luckText(_ luck: Double?) -> String {
     let beat = min(99, Int(luck * 100 + 1e-9))
     // Said aloud: an eight, an eleven, an eighteen, an eighty-one.
     let a = beat == 8 || beat == 11 || beat == 18 || (80...89).contains(beat) ? "an" : "a"
-    return "It did better than \(beat)% of random buy and sell dates. That isn't \(a) \(beat)% chance it works."
+    return "For the bumps taken, it did better than \(beat)% of random buy and sell dates. That isn't \(a) \(beat)% chance it works."
+}
+
+/// The setting of the last three months, given each one's in order. The result beside it came from all of them.
+public func settingText(_ id: String, _ all: [String]) -> String? {
+    guard let last = all.last, !last.isEmpty else { return nil }
+    let plain = switch id {
+    case "buy_the_dip": "buys below \(last)"
+    case "steady_risk": "yearly swings near \(last.replacing(" swings", with: ""))"
+    default: last
+    }
+    return Set(all).count > 1 ? "Setting now: \(plain). Re-chosen each quarter." : "Setting in use: \(plain)."
 }
 
 /// "+96% over the last 5 years, dividends included", if it's a kind that can pay any. Over the whole history it's how many times over.
@@ -36,7 +47,7 @@ public func against(_ s: Strategy, _ hold: Hold) -> String {
     let up = s.measures.annual > hold.measures.annual, lost = max(s.measures.annual, hold.measures.annual) < 0
     let money = mine == theirs ? "It made about the same: \(mine) a year." : "It \(lost ? "lost" : "made") \(up != lost ? "more" : "less"): \(mine) a year against \(theirs)."
     // Return for the bumps means little when there was no return.
-    return "\(money) " + (lost ? "When both lose, the ranking says little." : "\(s.verdict.word).")
+    return "\(money) " + (lost ? "When both lose, being less bumpy says little." : "\(s.verdict.word).")
 }
 
 private func count(_ n: Int, of all: Int) -> String { n == 0 ? "None" : n == all && all > 1 ? "All \(all)" : "\(n) of \(all)" }

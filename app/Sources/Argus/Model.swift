@@ -161,8 +161,8 @@ final class Model: ObservableObject {
 
     /// Choosing one shows it, even if they were hidden.
     func pick(_ id: String) {
-        (selected, listing) = (selected == id ? nil : id, false)
-        if selected != nil { hidden = false }
+        selected = picks(id, chosen: selected, listing: listing, hidden: hidden)
+        (listing, hidden) = (false, false)
     }
 
     /// Escape closes one thing at a time.
@@ -183,7 +183,7 @@ final class Model: ObservableObject {
     func test(_ wanted: Found) {
         guard !busy else { return }
         let from = page
-        (testing, page) = (wanted, .testing)
+        (testing, page, listing) = (wanted, .testing, false)
         start(wanted.ticker) { [self] problem in
             reload()
             if let problem { (page, trouble) = (from, problem) }

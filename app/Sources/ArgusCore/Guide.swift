@@ -43,7 +43,7 @@ public let guides: [String: Guide] = [
         struggles: "The price zigzags: you buy high and sell low, again and again. It also reacts late.",
         sources: [brock, zakamulin]),
     "steady_risk": Guide(
-        rule: "[Volatility](argus:volatility) is how much the price swings. Above a set level, the strategy holds less. It never borrows to hold more.",
+        rule: "[Volatility](argus:volatility) is how much the price swings. Above a set level, it holds less. It never borrows to hold more.",
         works: "Wild spells come with falls, which they often do.",
         struggles: "The price rises wildly, because you own little of it.",
         sources: [source("Volatility Managed Portfolios", "Moreira and Muir, 2016", "Taking less risk when prices were wild gave better returns for the risk.", "https://econpapers.repec.org/RePEc:nbr:nberwo:22208"),

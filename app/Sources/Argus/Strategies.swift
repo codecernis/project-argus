@@ -9,9 +9,14 @@ struct StrategyList: Explains {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.figures) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(truth(r)).fontWeight(.semibold).whole()
+                HStack(alignment: .top, spacing: 8) {
+                    Text(truth(r)).fontWeight(.semibold).whole()
+                    Spacer(minLength: 0)
+                    Button { m.listing = false } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.subtext).frame(width: 24, height: 20).contentShape(.rect) }
+                        .buttonStyle(PressStyle()).help("Close the list").accessibilityLabel("Close the list")
+                }
                 explained("rank", "Ordered by return for the bumps taken, not by money made. Covers the whole test, \(r.from.prefix(4)) to \(r.through.prefix(4)), not the chart's dates.",
-                          ["A strategy is a fixed rule for when to hold it, and how much.", "The dashed mark on each bar is where just holding came to. It's the one to beat.", "Where something lost money, the thin line is zero and a hollow bar is a loss. For worst drop, shorter is gentler."])
+                          ["A strategy is a rule for when to hold it, and how much.", "The dashed mark on each bar is where just holding came to. It's the one to beat.", "Where something lost money, the thin line is zero and a hollow bar is a loss. For worst drop, shorter is gentler."])
             }
             ForEach(placed(r.notes).strategies, id: \.self) { warning($0).font(.system(size: 12)) }
             VStack(spacing: 2) {
@@ -41,7 +46,7 @@ struct StrategyList: Explains {
         let all = r.strategies.map(\.measures.annual) + [r.hold.measures.annual], top = max(0, all.max() ?? 0), low = min(0, all.min() ?? 0)
         return HStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).frame(width: 20)
-            Text(name).fontWeight(bold ? .semibold : .regular).lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            Text(name).fontWeight(bold ? .semibold : .regular).lineLimit(3).whole().multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             Gauge(text: percent(x.annual), value: x.annual, holding: r.hold.measures.annual, low: low, high: top, color: Theme.text).frame(width: cell)
             Gauge(text: percent(x.drop), value: -x.drop, holding: -r.hold.measures.drop, low: 0, high: 1, color: Theme.grey).frame(width: cell)
         }.padding(.horizontal, 10).padding(.vertical, 10)

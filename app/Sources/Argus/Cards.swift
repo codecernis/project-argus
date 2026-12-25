@@ -13,7 +13,7 @@ struct StrategyCards: Explains {
             card("does", "What does it do?", s.name, symbol(strategy: s.id), tint: color(s, in: r)) {
                 text(s.description)
                 if let guide { worded(guide.rule, in: "\(s.id)/does") }
-                if let setting = s.windows.last?.setting, !setting.isEmpty { text("Setting in use: \(setting)") }
+                if let setting = settingText(s.id, s.windows.map(\.setting)) { text(setting) }
             }
             card("here", "How did it do here?", "\(r.from.prefix(4)) to \(r.through.prefix(4))", "chart.xyaxis.line") {
                 VStack(alignment: .leading, spacing: 4) {
@@ -33,7 +33,7 @@ struct StrategyCards: Explains {
             }
             card("luck", "Could it be luck?", "Against random dates", "dice") { text(luckText(s.luck)) }
             if let guide {
-                card("from", "Where does it come from?", "Others tested rules like this", "books.vertical") {
+                card("from", "Where does it come from?", s.id == "buy_the_dip" ? "One test, and a guide to RSI" : "Others tested rules like this", "books.vertical") {
                     ForEach(guide.sources, id: \.url) { source in
                         VStack(alignment: .leading, spacing: 2) {
                             outward(source.title, source.url)
@@ -41,7 +41,7 @@ struct StrategyCards: Explains {
                             text(source.says).padding(.top, 2)
                         }
                     }
-                    quiet(s.id == "buy_the_dip" ? "Neither tested Argus's rule. No academic study found." : "Neither tested Argus's exact rule.")
+                    quiet(s.id == "buy_the_dip" ? "This is one analyst's test. No academic study turned up." : "Neither tested Argus's exact rule.")
                 }
             }
         }.transition(Motion.arrive(from: -6))
@@ -67,7 +67,8 @@ struct StrategyIntro: Explains {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(truth(r)).fontWeight(.semibold).whole()
-            if !r.strategies.isEmpty { Text("A strategy is a fixed rule for when to hold it, and how much. Choose one under the chart to see how it works, or open Strategies to compare them.").whole() }
+            if !r.strategies.isEmpty { Text("A strategy is a rule for when to hold it, and how much. Choose one under the chart to see how it works, or press \(Image(systemName: "sidebar.left")) above the chart to compare them.").whole()
+                .accessibilityLabel("A strategy is a rule for when to hold it, and how much. Choose one under the chart to see how it works, or open the strategy list to compare them.") }
         }.textSelection(.enabled).padding(Space.inside).frame(maxWidth: .infinity, alignment: .leading).card(14)
     }
 }

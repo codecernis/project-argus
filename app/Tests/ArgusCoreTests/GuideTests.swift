@@ -48,3 +48,20 @@ private let ours = ["breakout", "buy_the_dip", "momentum", "moving_average_cross
     #expect(listWidth(window: 1280) == 400 && listWidth(window: 566) == 400)
     #expect(listWidth(window: 400) == 400 - Space.edge * 2)
 }
+
+@Test func aSettingThatChangedSaysSo() {
+    let changed = ["20-day high, 10-day low", "100-day high, 50-day low"]
+    #expect(settingText("breakout", changed) == "Setting now: 100-day high, 50-day low. Re-chosen each quarter.")
+    #expect(settingText("mine", ["50 days", "50 days"]) == "Setting in use: 50 days.")
+    #expect(settingText("buy_the_dip", ["RSI 25", "RSI 30"])!.hasPrefix("Setting now: buys below RSI 30. "))
+    #expect(settingText("steady_risk", ["10% swings", "20% swings"])!.hasPrefix("Setting now: yearly swings near 20%. "))
+    #expect(settingText("mine", []) == nil && settingText("mine", ["", ""]) == nil)
+}
+
+@Test func choosingNeverHidesWhatYouAskedFor() {
+    #expect(picks("a", chosen: nil, listing: false, hidden: false) == "a")
+    #expect(picks("a", chosen: "b", listing: false, hidden: false) == "a")
+    #expect(picks("a", chosen: "a", listing: false, hidden: false) == nil)     // the name under the chart, again
+    #expect(picks("a", chosen: "a", listing: true, hidden: false) == "a")      // its row in the list
+    #expect(picks("a", chosen: "a", listing: false, hidden: true) == "a")      // its line was hidden
+}
