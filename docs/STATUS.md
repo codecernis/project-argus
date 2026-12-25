@@ -6,16 +6,13 @@ Read this first.
 
 **Argus 5.5 is on `main`, on GitHub and in `~/Applications`**, installed from `~/developer/project/argus`.
 
-**One fix is waiting on `feat/roomier`, not merged, pushed or installed:** in a window under about 824 wide, the Strategies tab covers its own chart. The fix stacks the page in one column.
-
 5.5 replaces the sidebar with one scrolling page: a short chart on top, the questions in two columns below it, and roomier spacing on every screen. **Full chart** brings the big one back. The engine is unchanged. [Design](superpowers/specs/2026-12-25-roomier-design.md).
 
 Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
 ## Next
 
-1. **Kyle:** say whether to merge, push and install the narrow-window fix.
-2. **5.6, designed but not planned:** four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends, and two more strategies. Its [design](superpowers/specs/2026-12-25-sidebar-design.md) assumed the sidebar, so rework where things go first. Start it in a new session.
+1. **5.6, designed but not planned:** four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends, and two more strategies. Its [design](superpowers/specs/2026-12-25-sidebar-design.md) assumed the sidebar, so rework where things go first. Start it in a new session.
 
 ## Open
 
@@ -76,4 +73,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-25 | On Kyle's word: `main` pushed, with 5.4 |
 | 2026-12-25 | Kyle asked for less tightness and a smaller chart, based on how other apps do it. Three live ticker pages compared, and he chose one scrolling page over keeping the sidebar. 5.5 built on `feat/roomier`. Not merged, installed or pushed |
 | 2026-12-26 | Kyle tried 5.5 and loves it. The price label no longer covers the lines. Merged into `main`, pushed and installed, as he asked |
-| 2026-12-26 | Opening the installed 5.5 showed it breaks in a narrow window. Fixed on `feat/roomier`, waiting for Kyle |
+| 2026-12-26 | Opening the installed 5.5 showed it breaks in a narrow window. Fixed, then merged, pushed and installed, as he asked |

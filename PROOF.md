@@ -13,7 +13,7 @@ Evidence for the [design](docs/superpowers/specs/2026-12-25-roomier-design.md), 
 | Earlier tests pass and the engine is untouched | `scripts/test`: 11 Python files and 57 Swift tests. No Python file differs from `main` |
 | The price label keeps off the lines | `theLabelKeepsOffTheLines`, and pictures of Apple with the pointer set at three places on four screens. Four were looked at in the final build, one for each screen. Not driven with a real mouse |
 | The label seen at the far left was the mouse | A scratch copy put its window under the real pointer, nine times. A label came only where the pointer was, and never with it on Full chart |
-| A narrow window works | `aNarrowWindowGetsOneColumn`, and four pictures of Rivian at 566 wide. The fault was seen in the installed 5.5. The fix is seen in pictures only |
+| A narrow window works | `aNarrowWindowGetsOneColumn`, and four pictures of Rivian at 566 wide. The fault was seen in the installed 5.5. The fix is seen in pictures only: the installed app was checked at 851 wide, and couldn't be made narrower by remote control |
 
 What this doesn't show:
 
