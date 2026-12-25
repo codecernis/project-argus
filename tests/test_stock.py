@@ -31,6 +31,15 @@ class Ride(unittest.TestCase):
 
 
 class Ranges(unittest.TestCase):
+    def test_a_jump_that_may_be_a_mistake_is_named_only_where_it_counts(self):
+        df = made_up.prices(2000, start="2019-01-01")
+        c = df.Close.copy()
+        c[:] = 100.0
+        c.iloc[500:] = 30.0
+        got = stock.ranges(df.assign(Close=c), 252, df.index[500])
+        self.assertEqual([r["ride"]["jump"] for r in got], [None, None, None, str(df.index[500].date())])
+        self.assertIsNone(stock.ranges(df.assign(Close=c), 252)[3]["ride"]["jump"])
+
     def test_where_each_starts(self):
         df = made_up.prices(2000, start="2019-01-01")
         got = {r["id"]: r for r in stock.ranges(df, 252)}
@@ -67,6 +76,19 @@ class Lately(unittest.TestCase):
         self.assertAlmostEqual(got["move_year"], c.pct_change().abs().iloc[-252:].mean())
         self.assertAlmostEqual(got["volume"], v.iloc[-5:].mean() / v.iloc[-65:-5].mean())
         self.assertEqual((got["low"], got["high"]), (c.iloc[-252:].min(), c.iloc[-252:].max()))
+
+    def test_levels_are_real_closes_and_moves_count_dividends(self):
+        df = made_up.prices(600)
+        real = df.Close * 2
+        got = stock.lately(df, 252, real)
+        self.assertAlmostEqual(got["average_50"], real.iloc[-50:].mean())
+        self.assertEqual((got["low"], got["high"]), (real.iloc[-252:].min(), real.iloc[-252:].max()))
+        self.assertAlmostEqual(got["month"], df.Close.iloc[-1] / df.Close.iloc[-22] - 1)
+
+    def test_a_bad_month(self):
+        df = made_up.prices(2000)
+        months = sorted(df.Close.iloc[i] / df.Close.iloc[i - 21] - 1 for i in range(2000 - 1260, 2000))
+        self.assertAlmostEqual(stock.lately(df, 252)["bad_month"], months[len(months) // 10], places=3)
 
     def test_no_volume_and_every_day_markets(self):
         df = made_up.prices(600, freq="D").assign(Volume=0.0)

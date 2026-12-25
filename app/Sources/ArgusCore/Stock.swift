@@ -41,11 +41,20 @@ public func questions(_ r: TickerResult, range: Int, horizon: Horizon, today: St
 }
 
 /// An index is in points, not money.
-public func priceText(_ v: Double, _ r: TickerResult) -> String { money(v, r.kind == "INDEX" ? "" : r.currency, cents: v < 10_000) }
+public func priceText(_ v: Double, _ r: TickerResult) -> String { money(v, r.kind == "INDEX" ? "" : r.currency, digits: r.kind == "CURRENCY" && v < 10 ? 4 : v < 10_000 ? 2 : 0) }
 
 /// A share without its sign or plus: "36%".
 private func plain(_ v: Double) -> String { percent(abs(v)).replacingOccurrences(of: "+", with: "") }
 private func fine(_ v: Double, _ digits: Int) -> String { String(format: "%.\(digits)f%%", v * 100) }
+
+private func feeText(_ v: Double) -> String { (v * 100).formatted(.number.precision(.fractionLength(2...4)).locale(Locale(identifier: "en_US"))) + "%" }
+
+/// Plain words for the commonest of Yahoo's labels.
+private let kinds = [
+    "Large Blend": "This one holds large companies, some growing fast and some steady.", "Large Growth": "This one holds large companies expected to grow fast.",
+    "Large Value": "This one holds large companies that look cheap for their profit.", "Mid-Cap Blend": "This one holds medium-sized companies.",
+    "Small Blend": "This one holds small companies.", "Technology": "This one holds technology companies.", "Commodities Focused": "This one follows the price of a raw material, such as gold.",
+]
 
 private struct Say {
     let r: TickerResult, range: Stretch, today: String
@@ -91,13 +100,14 @@ private struct Say {
         ]
         if let v = l.volume {
             m.append(Metric(name: "Trading volume", value: v > 1.15 ? "Busier than usual" : v < 0.85 ? "Quieter than usual" : "About usual",
-                            sentence: "The last 5 days traded \(plain(v)) of the normal amount for the 3 months before.",
-                            help: "Volume is how many were bought and sold. A big move on high volume means more people took part. Holidays make it quiet."))
+                            sentence: "The last 5 days traded \(plain(v)) of the normal amount for the 60 trading days before.",
+                            help: "Volume is how much was bought and sold. A big move on high volume means more people took part. Holidays make it quiet."))
         }
         if l.high > l.low {
-            m.append(Metric(name: "Place in its year", value: "\(plain((l.close - l.low) / (l.high - l.low))) of the way up",
+            let under = plain(1 - l.close / l.high)
+            m.append(Metric(name: "Place in its year", value: l.close >= l.high || under == "0%" ? "At its high" : "\(under) below its high",
                             sentence: "Its lowest close in the past year was \(price(l.low)) and its highest \(price(l.high)).",
-                            help: "Near the top isn't the same as expensive, and near the bottom isn't the same as cheap."))
+                            help: "Near its high isn't the same as expensive, and far below isn't the same as cheap."))
         }
         return ("\(percent(l.month)) in the last month", m)
     }
@@ -112,8 +122,15 @@ private struct Say {
         case "FUTURE": return one("A future", "A contract to trade something at a set date and price. It isn't a share in a business.")
         case "CURRENCY": return one("A currency pair", "What one currency costs in another.")
         case "ETF", "MUTUALFUND":
-            return (c?.category ?? "A fund", [Metric(name: "Kind of fund", value: c?.category ?? "A fund", sentence: "A fund: one purchase buys a slice of everything it holds.",
-                                                      help: c?.category == nil ? nil : "The kind is Yahoo's label for what it holds. The fund's own site lists exactly what's inside.")])
+            var m = [Metric(name: "Kind of fund", value: c?.category ?? "A fund", sentence: "A fund: one purchase buys a slice of everything it holds." + (c?.category.flatMap { kinds[$0] }.map { " " + $0 } ?? ""),
+                            help: (r.kind == "ETF" ? "An ETF is a fund you buy and sell like a share. " : "") + "The fund's own site lists exactly what's inside.")]
+            let top = c?.holdings ?? []
+            if top.count == 3 {
+                let each = top.map { "\($0.name) \(plain($0.share))" }
+                m.append(Metric(name: "Biggest holdings", value: "The top 3 are \(plain(top.map(\.share).reduce(0, +))) of it", sentence: "\(each[0]), \(each[1]) and \(each[2]).",
+                                help: "If you own these on their own too, you're relying on them twice."))
+            }
+            return (c?.category ?? "A fund", m)
         default: break
         }
         guard let c else { return ("", []) }
@@ -126,7 +143,7 @@ private struct Say {
             m.append(Metric(name: "Size (market value)", value: bigMoney(size, coin), sentence: "What it would cost to buy every share at today's price.",
                             help: "Bigger companies tend to swing less and grow slower. Size alone doesn't make one safe."))
         }
-        return (c.industry ?? c.sector ?? "", m)
+        return (c.sector ?? c.industry ?? "", m)
     }
 
     // MARK: Is the business healthy?
@@ -143,13 +160,17 @@ private struct Say {
         if let g = growth.first, let sales = year.sales, let before = c.years[1].sales {
             let past = growth.dropFirst().map(percent)
             short = percent(g) == "0%" ? "Sales about the same" : "Sales \(g > 0 ? "up" : "down") \(plain(g))"
-            m.append(Metric(name: "Sales growth", value: percent(g), sentence: "It sold \(bigMoney(sales, books)) in the year to \(day(year.end)), against \(bigMoney(before, books)) the year before.",
+            m.append(Metric(name: "Sales growth", value: percent(g), sentence: "It \(c.bank ? "took in" : "sold") \(bigMoney(sales, books)) in the year to \(day(year.end)), against \(bigMoney(before, books)) the year before.",
                             help: "Compare a few years, because one can be a fluke." + (past.isEmpty ? "" : past.count == 1 ? " The year before was \(past[0])." : " The two years before were \(past[0]) and \(past[1]).")))
+        }
+        if let q = c.quarter {
+            m.append(Metric(name: "Latest results", value: percent(q.sales / q.before - 1), sentence: "Its newest results, to \(day(q.end)), show sales of \(bigMoney(q.sales, books)), against \(bigMoney(q.before, books)) in the same months a year before.",
+                            help: "This is fresher than the yearly number. If the two differ a lot, something has changed."))
         }
         if let sales = year.sales, sales > 0, let profit = year.profit {
             let kept = money((abs(profit) / sales * 100).rounded(), books), hundred = money(100, books)
             m.append(Metric(name: "Profit margin", value: percent(profit / sales).replacingOccurrences(of: "+", with: ""),
-                            sentence: profit < 0 ? "It lost \(kept) for every \(hundred) it sold." : "It keeps about \(kept) of every \(hundred) it sells, after all costs.",
+                            sentence: profit < 0 ? "It lost \(kept) for every \(hundred) it sold." : "It keeps about \(kept) of every \(hundred) it \(c.bank ? "takes in" : "sells"), after all costs.",
                             help: "Margins differ a lot by business. Supermarkets keep very little. Compare similar companies."))
         }
         let profits = c.years.compactMap(\.profit)
@@ -163,16 +184,23 @@ private struct Say {
         }
         if c.bank {
             m.append(Metric(name: "Debt", value: "Not a useful number here", sentence: "Banks borrow to lend, so debt is their business. Look at profit each year instead.", help: nil))
-        } else if let debt = c.debt, debt > 0, let spare = c.spare {
-            if spare <= 0 {
-                m.append(Metric(name: "Debt", value: bigMoney(debt, books), sentence: "It spends more cash than it brings in, so nothing is left over to repay this.",
-                                help: "A company in this position has to borrow more, sell new shares or start making money. Check how much cash it has left."))
-            } else {
-                let months = max(1, Int((debt / spare * 12).rounded()))
-                m.append(Metric(name: "Debt", value: months > 24 ? "\(Int((Double(months) / 12).rounded())) years to repay" : "\(months) month\(months == 1 ? "" : "s") to repay",
-                                sentence: "It owes \(bigMoney(debt, books)) and has \(bigMoney(spare, books)) of spare cash coming in a year.",
-                                help: "Spare cash is what's left after running and investing in the business (free cash flow). This assumes all of it went to the debt."))
-            }
+        } else if let spare = c.spare, spare < 0 {
+            let losing = (year.profit ?? -1) < 0, years = (c.cash ?? 0) / -spare
+            let left = years < 1.5 ? "\(max(1, Int((years * 12).rounded()))) months" : "\(Int(years.rounded())) years"
+            m.append(Metric(name: "Cash", value: losing && c.cash != nil ? "About \(left) at this rate" : "Spends more than it brings in",
+                            sentence: "It \(c.cash.map { "has \(bigMoney($0, books)) in cash, and " } ?? "")spent \(bigMoney(-spare, books)) more than it brought in last year." + (c.debt.map { $0 > 0 ? " It owes \(bigMoney($0, books))." : "" } ?? ""),
+                            help: losing ? "Before the cash runs out, it has to borrow, sell new shares or start making money." : "Profitable companies often do this while building. They borrow or sell new shares to cover it."))
+        } else if let debt = c.debt, debt > 0, let spare = c.spare, spare > 0 {
+            let months = max(1, Int((debt / spare * 12).rounded()))
+            m.append(Metric(name: "Debt", value: months > 24 ? "\(Int((Double(months) / 12).rounded())) years to repay" : "\(months) month\(months == 1 ? "" : "s") to repay",
+                            sentence: "It owes \(bigMoney(debt, books)). Last year it had \(bigMoney(spare, books)) left after running and investing in the business.",
+                            help: "What's left is called free cash flow. This assumes all of it went to the debt." + (c.cash.map { " It also holds \(bigMoney($0, books)) in cash." } ?? "")))
+        }
+        if let s = c.shares {
+            let since = s.since.prefix(4), size = plain(s.change)
+            m.append(Metric(name: "Number of shares", value: size == "0%" ? "About the same" : "\(percent(s.change)) since \(since)",
+                            sentence: size == "0%" ? "There are about as many as in \(since), so each one owns the same slice." : "There are \(size) \(s.change > 0 ? "more" : "fewer") than in \(since), so each one owns a \(s.change > 0 ? "smaller" : "bigger") slice of the business.",
+                            help: "Companies sell new shares to raise money or pay staff, and buy shares back to have fewer."))
         }
         return (short, m)
     }
@@ -192,13 +220,13 @@ private struct Say {
             short = "\(paid) for each \(one) of yearly profit"
             m.append(Metric(name: "Price against profit (P/E)", value: pe < 10 ? String(format: "%.1f", pe) : "\(Int(pe.rounded()))",
                             sentence: share ? "You pay about \(paid) for each \(one) \(r.name) earns in a year." : "You pay about \(paid) for each \(one) the companies inside it earn in a year.",
-                            help: "High means buyers expect growth, with further to fall if it doesn't come. It misleads when profit is unusually high or low."))
+                            help: "A high number means buyers expect growth. Without it, the price may drop a lot. It misleads when profit is unusually high or low."))
         }
         let past = c.years.filter { $0.pe != nil || $0.loss }
         if past.contains(where: { $0.pe != nil }), let first = past.last, let last = past.first, past.count > 1 {
-            m.append(Metric(name: "Its own past (P/E)", value: past.reversed().map { $0.pe.map { "\(Int($0.rounded()))" } ?? "loss" }.joined(separator: ", "),
-                            sentence: "The same number at the end of its last \(past.count) financial years, \(first.end.prefix(4)) to \(last.end.prefix(4)).",
-                            help: "Higher than its past means people are paying more for the same profit. They may be right or wrong."))
+            m.append(Metric(name: "Its own past (P/E)", value: past.map { $0.pe.map { "\(Int($0.rounded()))" } ?? "loss" }.joined(separator: ", "),
+                            sentence: "The same number at the end of its last \(past.count) financial years, \(last.end.prefix(4)) back to \(first.end.prefix(4)).",
+                            help: "If today's is higher, people are paying more for the same profit. If it's lower, less. They may be right or wrong."))
         }
         return (short.isEmpty ? "Only its past is known" : short, m)
     }
@@ -209,25 +237,33 @@ private struct Say {
         switch range.id { case "YTD": "this year"; case "1Y": "in the last year"; case "5Y": "in the last 5 years"; default: "since \(r.price.dates[0].prefix(4))" }
     }
 
+    private var pays: Bool { ["EQUITY", "ETF", "MUTUALFUND"].contains(r.kind) }
+    /// Said beside a fall that rests on a price Yahoo may have got wrong.
+    private func doubt(_ x: Ride) -> String { x.jump.map { " It includes a one-day fall on \(day($0)) that could be a mistake at Yahoo." } ?? "" }
+
     var ride: (String, [Metric]) {
-        let x = range.ride
+        let x = range.ride, l = r.lately
         var m: [Metric] = []
         if let top = x.top, let bottom = x.bottom {
-            m.append(Metric(name: "Worst drop", value: percent(x.drop), sentence: "\(thousand(1)) put in at the high on \(day(top)) was down to \(thousand(1 + x.drop)) by \(day(bottom)).",
+            m.append(Metric(name: "Worst drop", value: percent(x.drop), sentence: "\(thousand(1)) put in at \(range.id != "Max" && top == r.price.dates[range.from] ? "the start of this range, \(day(top))," : "the high on \(day(top))") was down to \(thousand(1 + x.drop)) by \(day(bottom)).\(doubt(x))",
                             help: "Ask whether you'd have held on. The worst drop so far isn't a limit on the next one."))
             m.append(Metric(name: "Time to recover", value: x.back.map { span(top, $0) } ?? "Not yet",
-                            sentence: x.back.map { "From that high until it got back there, on \(day($0))." } ?? "It hasn't got back to that high yet.",
-                            help: "If you might need the money sooner than this, the drop matters more."))
+                            sentence: x.back.map { "From then until it was back at that level, on \(day($0))\(pays ? ", dividends included" : "")." } ?? "It hasn't got back to that level yet.",
+                            help: "Money you may need soon can get stuck in a fall like this."))
         } else {
             m.append(Metric(name: "Worst drop", value: "None", sentence: "It never closed below an earlier high in this time.", help: "That's rare and won't last. Look at a longer date range."))
         }
         if let swing = x.swing {
             m.append(Metric(name: "Yearly swing (volatility)", value: plain(swing), sentence: "How much its return tends to vary in a year, going by \(range.id == "Max" ? "its whole history" : "this date range").",
-                            help: "In about two years of three, expect to land within this much of its average. It counts rises and falls alike."))
+                            help: "Bigger means a wilder ride. A broad share fund is often 15–20%. It counts rises and falls alike, and a real year can land well outside it."))
+        }
+        if l.badMonth < -0.0005 {
+            m.append(Metric(name: "A bad month", value: percent(l.badMonth), sentence: "In 1 month in 10 over the last 5 years, \(thousand(1)) of it lost \(thousand(-l.badMonth)) or more.",
+                            help: "If losing that much in a month would make you sell, hold less of it or none."))
         }
         if range.id != "Max", let all = r.ranges.last?.ride, let top = all.top {
             m.append(Metric(name: "Worst ever", value: percent(all.drop) + (all.back.map { ", back after \(span(top, $0))" } ?? ", not back yet"),
-                            sentence: "The worst over its whole history, since \(r.price.dates[0].prefix(4)). It's the fall to picture before buying.", help: nil))
+                            sentence: "The worst over its whole history, since \(r.price.dates[0].prefix(4)).\(all.jump == nil ? " It can happen again." : doubt(all))", help: nil))
         }
         return (x.top == nil ? "Never below a high \(when)" : "Fell \(plain(x.drop)) at worst \(when)", m)
     }
@@ -247,14 +283,14 @@ private struct Say {
                                     help: "Close to or over 100% is hard to keep up, except for property trusts, which must pay out most of theirs. Low leaves room to grow."))
                 }
             } else {
-                short = "It doesn't pay one"
+                short = "No dividend"
                 m.append(Metric(name: "Dividend", value: "None", sentence: "It doesn't pay one. Any gain has to come from the price.", help: nil))
             }
         }
         if !share, let fee = c.fee {
-            m.append(Metric(name: "Yearly fee", value: fine(fee, 2), sentence: "\(thousand(1)) in it costs about \(money((100_000 * fee).rounded() / 100, coin)) a year, taken out for you.",
+            m.append(Metric(name: "Yearly fee", value: feeText(fee), sentence: "\(thousand(1)) in it costs about \(money((100_000 * fee).rounded() / 100, coin)) a year, taken out for you.",
                             help: "It comes out whether the fund rises or falls. Compare it with other funds that hold the same things."))
-            if c.yield ?? 0 == 0 { short = "It costs \(fine(fee, 2)) a year" }
+            if c.yield ?? 0 == 0 { short = "It costs \(feeText(fee)) a year" }
         }
         return (short, m)
     }
@@ -267,7 +303,7 @@ private struct Say {
             return ("No date yet", [Metric(name: "Next results (earnings)", value: "Not known", sentence: "Yahoo has no date for the next results.", help: "Companies report every three or six months. The company's own site has the date first.")])
         }
         return ("Results \(next.estimate ? "around" : "on") \(day(next.date))",
-                [Metric(name: "Next results (earnings)", value: day(next.date), sentence: "\(next.estimate ? "Yahoo's estimate, not confirmed." : "The date Yahoo gives.") Prices often jump on results, either way.",
-                        help: "If you plan to hold for days, this date matters more than most numbers here.")])
+                [Metric(name: "Next results (earnings)", value: day(next.date), sentence: "\(next.estimate ? "Yahoo's estimate, not confirmed." : "The date Yahoo gives.") It'll say what it sold and earned, and prices often jump, either way.",
+                        help: "Holding only for weeks? Check this date first. The longer you hold, the less one report matters.")])
     }
 }

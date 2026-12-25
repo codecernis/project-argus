@@ -73,7 +73,7 @@ def run(ticker: str, folder: Path = FOLDER, download=data.yahoo, now: datetime |
         "format": FORMAT, "ticker": ticker, "name": PLAIN.get(ticker, p.name), "kind": p.kind, "currency": p.currency,
         "days": market.days, "cost": market.cost, "years": p.years, "short": p.short, "notes": p.notes,
         "from": dates[0], "through": dates[-1], "ran": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
-        "price": price, "lately": stock.lately(df, market.days) | {"close": price["close"][-1]}, "ranges": stock.ranges(df, market.days), "company": about,
+        "price": price, "lately": stock.lately(df, market.days, p.frame.Close) | {"close": price["close"][-1]}, "ranges": stock.ranges(df, market.days, p.jump), "company": about,
         "dates": dates, "hold": {"balance": balance(hold.returns), "measures": held},
         "strategies": entries, "failed": failed,
     }

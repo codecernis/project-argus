@@ -25,10 +25,10 @@ struct Detail: View {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
                         chart
-                        Text("Past prices, not advice. Older prices are lowered for splits and dividends, and equal steps up the chart are equal gains in %.")
+                        Text("Past prices, not advice. Old prices are adjusted for splits and dividends. The same height up the chart is always the same % gain.")
                             .font(.system(size: 11)).foregroundStyle(Theme.subtext).whole()
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Sidebar(m: m, r: r).frame(width: sidebarWidth(content: space.size.width, wide: m.wide)).frame(maxHeight: .infinity)
+                    Sidebar(m: m, r: r, widens: sidebarWidth(content: space.size.width, wide: true) > 400).frame(width: sidebarWidth(content: space.size.width, wide: m.wide)).frame(maxHeight: .infinity)
                 }
             }
         }
@@ -37,7 +37,8 @@ struct Detail: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Button { m.back() } label: { Label("Search", systemImage: "chevron.left") }.keyboardShortcut(.cancelAction).accessibilityLabel("Back to search")
+                Button { m.back() } label: { Label("Search", systemImage: "chevron.left") }.accessibilityLabel("Back to search")
+                    .background(Button("") { m.escape() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true))
                 Text(r.ticker).font(.system(size: 22, weight: .bold))
                 Text(r.name).font(.system(size: 15)).lineLimit(1).help(r.name)
                 Text(priceText(r.lately.close, r)).font(.system(size: 17, weight: .semibold)).monospacedDigit().fixedSize()
@@ -47,7 +48,7 @@ struct Detail: View {
                     Button("Test again") { m.test(Found(ticker: r.ticker, name: r.name)) }.accessibilityLabel("Test \(r.ticker) again with the newest prices")
                 }
             }
-            ForEach(r.notes, id: \.self) { warning($0).font(.system(size: 12)) }
+            ForEach(placed(r.notes).top, id: \.self) { warning($0).font(.system(size: 12)) }
         }
     }
 
@@ -63,7 +64,7 @@ struct Detail: View {
             }.controlSize(.small)
             Text(changeText(range, since: r.price.dates[from], kind: r.kind)).font(.system(size: 12)).foregroundStyle(Theme.subtext).whole()
             LineChart(lines: [Line(name: r.ticker, color: Theme.text, values: price, width: 2)] + shown.map { Line(name: $0.name, color: color($0, in: r), values: worth($0)) },
-                      dates: Array(r.price.dates[from...]), fit: [price] + (!strategies ? [] : r.strategies.map(worth)))
+                      dates: Array(r.price.dates[from...]), fit: [price] + (!strategies ? [] : r.strategies.map(worth)), say: { priceText($0, r) })
                 .accessibilityElement().accessibilityLabel("Price chart, \(changeText(range, since: r.price.dates[from], kind: r.kind)). Ends at \(priceText(close.last!, r)). "
                     + shown.map { "\($0.name) ends at \(priceText(worth($0).last ?? 0, r))." }.joined(separator: " "))
         }.padding(12).frame(maxHeight: .infinity).card()
