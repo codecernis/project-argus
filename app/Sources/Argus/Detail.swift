@@ -42,15 +42,26 @@ struct Detail: View {
                 Questions(m: m, r: r)
             }
         case .strategies:
-            // Side by side, because choosing one changes the lines.
-            HStack(alignment: .top, spacing: Space.cards) {
-                VStack(alignment: .leading, spacing: Space.cards) {
-                    VStack(alignment: .leading, spacing: 8) { chart.frame(height: chartHeight(window: window.height, beside: true)).zIndex(1); caption }.zIndex(1)     // its label can hang below it
-                    if let picked { StrategyAbout(m: m, r: r, s: picked) } else if !r.strategies.isEmpty { quiet("Choose a strategy to see what it does.") }
-                }.frame(width: columnWidth(content))
-                StrategyList(m: m, r: r, width: columnWidth(content)).frame(width: columnWidth(content))
+            let list = StrategyList(m: m, r: r, width: columnWidth(content)).frame(width: columnWidth(content))
+            if twoColumns(content) {
+                // Side by side, because choosing one changes the lines.
+                HStack(alignment: .top, spacing: Space.cards) {
+                    VStack(alignment: .leading, spacing: Space.cards) { lines; about }.frame(width: columnWidth(content))
+                    list
+                }
+            } else {
+                // The explanation comes last, so choosing one doesn't push the list away.
+                VStack(alignment: .leading, spacing: Space.cards) { lines; list; about }
             }
         }
+    }
+
+    private var lines: some View {
+        VStack(alignment: .leading, spacing: 8) { chart.frame(height: chartHeight(window: window.height, beside: twoColumns(content))).zIndex(1); caption }.zIndex(1)     // its label can hang below it
+    }
+
+    @ViewBuilder private var about: some View {
+        if let picked { StrategyAbout(m: m, r: r, s: picked) } else if !r.strategies.isEmpty { quiet("Choose a strategy to see what it does.") }
     }
 
     private var caption: some View {

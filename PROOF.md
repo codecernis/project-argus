@@ -10,9 +10,10 @@ Evidence for the [design](docs/superpowers/specs/2026-12-25-roomier-design.md), 
 | Cards stand further apart than what's in them | `roomierOutsideThanIn`, `twoColumnsFit` |
 | Every kind of screen looked at | 162 pictures taken at 900 by 640, 1280 by 860 and 851 wide. Every kind of screen was looked at, and each of the seven tickers, but not all 162. Twelve kinds were only looked at after this page first said so, on Apple, in a later set from the final build |
 | The window works | Driven at 851 by 1067, on Rivian: opening by click, scrolling, Full chart on both tabs, choosing a strategy, and Escape stepping back through chart, strategy and page |
-| Earlier tests pass and the engine is untouched | `scripts/test`: 11 Python files and 56 Swift tests. No Python file differs from `main` |
+| Earlier tests pass and the engine is untouched | `scripts/test`: 11 Python files and 57 Swift tests. No Python file differs from `main` |
 | The price label keeps off the lines | `theLabelKeepsOffTheLines`, and pictures of Apple with the pointer set at three places on four screens. Four were looked at in the final build, one for each screen. Not driven with a real mouse |
 | The label seen at the far left was the mouse | A scratch copy put its window under the real pointer, nine times. A label came only where the pointer was, and never with it on Full chart |
+| A narrow window works | `aNarrowWindowGetsOneColumn`, and four pictures of Rivian at 566 wide. The fault was seen in the installed 5.5. The fix is seen in pictures only |
 
 What this doesn't show:
 

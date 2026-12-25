@@ -30,8 +30,10 @@ public enum Space {
 /// The chart's panel, a third of the window at most. Beside the strategies it's half as wide, so it can be taller.
 public func chartHeight(window: Double, beside: Bool) -> Double { min(360, (window * (beside ? 0.42 : 0.33)).rounded(.down)) }
 
-/// One of two columns.
-public func columnWidth(_ content: Double) -> Double { ((content - Space.cards) / 2).rounded(.down) }
+/// Whether there's room for two columns. A strategy's name and its two bars need about 360 points.
+public func twoColumns(_ content: Double) -> Bool { content >= 760 }
+/// One of two columns, or the whole width where there's room for only one.
+public func columnWidth(_ content: Double) -> Double { twoColumns(content) ? ((content - Space.cards) / 2).rounded(.down) : content }
 
 /// Where the label by the pointer goes: the corner beside it that hides least of the lines. Top right if they tie, then below, then the left.
 public func labelSpot(at x: Double, label: CGSize, in size: CGSize, over points: [CGPoint]) -> CGPoint {

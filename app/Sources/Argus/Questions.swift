@@ -64,13 +64,14 @@ struct Questions: Explains {
     }
 }
 
-/// Two columns, filled left, right, left, right. Each packs upwards on its own, so opening one card leaves no hole beside it.
+/// One column where it's narrow. Otherwise two, filled left, right, left, right. Each packs upwards on its own, so opening one card leaves no hole beside it.
 private struct Columns: Layout {
     private func place(_ all: Subviews, _ width: Double) -> (at: [CGPoint], height: Double) {
-        var next = [0.0, 0.0], at: [CGPoint] = []
+        var next = twoColumns(width) ? [0.0, 0.0] : [0.0], at: [CGPoint] = []
         for (i, one) in all.enumerated() {
-            at.append(.init(x: i % 2 == 0 ? 0 : width - columnWidth(width), y: next[i % 2]))
-            next[i % 2] += one.sizeThatFits(.init(width: columnWidth(width), height: nil)).height + Space.cards
+            let column = i % next.count
+            at.append(.init(x: column == 0 ? 0 : width - columnWidth(width), y: next[column]))
+            next[column] += one.sizeThatFits(.init(width: columnWidth(width), height: nil)).height + Space.cards
         }
         return (at, max(0, next.max()! - Space.cards))
     }
