@@ -8,6 +8,13 @@ From building Argus 5:
 - Interest on cash, so strategies that sit out aren't marked down for it.
 - Your own costs, per ticker.
 
+From planning the sidebar:
+
+- The number filter on the tickers you've tested, such as `drop<40`. More useful there than on six strategies.
+- A watchlist, and a note when a strategy changes its mind. Two role-played traders wanted it.
+- Prices within the day.
+- Measures made for banks, which the debt and spare cash figures don't suit.
+
 From the earlier versions (trading games, a portfolio picker and an advisor, on `brainstorm/next`):
 
 - Other trading hubs, each with its own currency and local shares. Unlock more hubs during a run.

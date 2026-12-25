@@ -8,6 +8,10 @@ Read this first.
 
 **Works:** everything in both designs. Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
+## Next
+
+**A sidebar is designed and waits for Kyle's approval. Nothing is built.** It explains the stock and the strategies beside the chart, in two versions, 5.3 and 5.4: [design](superpowers/specs/2026-12-25-sidebar-design.md), [research](research/2026-12-25-sidebar/README.md). Both are on the unmerged, unpushed branch `feat/sidebar`. The mockup Kyle used is `spike/sidebar.html` in `~/developer/project/argus-brainstorm`, not in git.
+
 ## Open
 
 1. **Kyle:** the three window checks in [PROOF.md](../PROOF.md).
@@ -54,3 +58,6 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-25 | 5.2 built on `feat/dry-opening`: 91 greetings and 45 waiting lines. The result page and engine are unchanged. Waiting on Kyle to try it |
 | 2026-12-25 | Kyle tried 5.2. On his word: merged into `main` and installed. Not pushed |
 | 2026-12-25 | On Kyle's word: `main` pushed, with everything from 5.0 to 5.2 |
+| 2026-12-25 | Traders Kyle knows liked Argus and asked for a sidebar with every strategy, sliders, and the best and worst on top. Kyle added: the metrics to judge if a stock is worth buying, plain explanations, profiles by holding time, and date ranges |
+| 2026-12-25 | Researched with subagents: three role-played traders, explanations and strategy lists elsewhere, and investor profiles. Tuning a slider on the past mostly didn't last: 28 of 35 beat holding, and 9 of those 28 still did in the next five years |
+| 2026-12-25 | Clickable mockup, changed on Kyle's word: a filter that takes `>20`, a plain list with the explanation at the top of the sidebar, and clickable lines with tags. He then asked for the design to be written, with no building yet |
