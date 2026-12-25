@@ -1,5 +1,36 @@
 # Proof
 
+## 5.7: sliders, four more strategies, and colour
+
+Evidence for the 5.7 half of the [design](docs/superpowers/specs/2026-12-26-sliders-and-options-design.md), gathered on 26 December 2026.
+
+| Done means | Evidence |
+|---|---|
+| Old results don't move | All 13 saved tickers retested on a copy: the five older strategies match exactly on every one |
+| The new strategies can't see the future | `argus check` on AAPL, 1155.KL, ^GSPC and BZ=F: no peeking found, and the planted cheat was caught |
+| A slider answers at once | Timed inside the app on ^GSPC, the longest history: 19 to 31 ms a drag. The first drag, which starts the engine, took up to 0.28 s |
+| Your setting is the same sum as the tests use | Monthly trend through `argus try` matched its saved line on all 13 tickers (the reviewer's check) |
+| The window works | Driven on a copy of the data at 851 wide, on ^GSPC, NVDA and MP: dragging both of Breakout's sliders, one pushing the other, putting them back, the monthly plan and its years, clicking a line on the chart, Escape. The engine was frozen and killed mid-drag: the old answer cleared, it said so, and the next drag restarted it. Quitting leaves no engine behind |
+| Looked at in every size | Apple, 1155.KL, ^GSPC, Brent and SPY drawn at 1900, 1280, 900, 851, 566 and 418 wide. Not every picture was opened |
+| Tags never overlap | `tagsNeverTouchAndStayInside`, on 200 made-up sets |
+| Tests pass | `scripts/test`: 12 Python files and 78 Swift tests |
+| Someone else checked | A fresh Opus agent found seven faults and no look-ahead or money errors. All seven are fixed ([CHECKS.md](CHECKS.md)) |
+
+What this doesn't show:
+
+- **That any strategy will make money.** 7 of 117 results beat 99% of random timings, where luck alone would give about 1. Strategies and tickers that move together win together.
+- **That a setting you pick will last.** You choose it knowing how things turned out, and the app says so.
+- **The tags in a real window.** They need a chart 600 wide, and were only seen in pictures. Clicking a tag wasn't tried; clicking a line was.
+- **VoiceOver, Reduce Motion, and clicking a source link.**
+- **Two sources for the older rules** were read for 5.6 and not opened again.
+
+Only Kyle can tick these:
+
+- [ ] Drag a slider slowly, then fast. Does it feel live?
+- [ ] Is it colourful enough now, or too much?
+- [ ] In a wide window, are the names at the ends of the lines easy to match?
+- [ ] After reading a new strategy's cards once, can you say what it does?
+
 ## 5.6, second layout: one page with a strategies panel
 
 Evidence for the [design](docs/superpowers/specs/2026-12-26-strategies-panel-design.md), gathered on 26 December 2026. It replaces the tabs and sliding list proved in the next section. What that section says about the explanations, keywords and sources still holds.

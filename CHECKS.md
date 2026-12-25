@@ -2,6 +2,24 @@
 
 Every fault found becomes a check, so it can't come back. Rows from before the rewrite are kept where the part survived; the full old list is in git, on `main` before Argus 5.
 
+## Argus 5.7
+
+Found on 2026-12-26 by a review agent, by looking at pictures and by driving the window.
+
+| Fault | Check |
+|---|---|
+| A quiet year at its low said "Near its high" | `stockPills` |
+| One odd year bent "P/E below its past" | `stockPills`. It's now against every known year |
+| "Loses money" could sit beside a P/E | It says "Lost money last year". `stockPills` |
+| Average of five "never beats its own best member". On TSLA it did | Reworded to "rarely" |
+| If the engine died mid-drag, the last answer stayed as "Yours" | Driven, by freezing and killing it. No automatic test |
+| A slider could silence the monthly plan's question | `test_a_line_in_and_a_line_out` |
+| That test passed with no answers at all | It now waits for both kinds |
+| Turn of month's reason was wages being invested, which its own source rules out | Reworded |
+| Three strategies were nearly the same green | Measured, and looked at |
+| Clicking a line depended on where the pointer last hovered | Driven |
+| Tags had small ticks at their sides | Looked at. No automatic test |
+
 ## Argus 5.6
 
 Found on 2026-12-26 by looking at pictures and by driving the window.

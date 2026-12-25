@@ -76,13 +76,19 @@ private func one(_ id: String, position: Double = 1, verdict: Verdict = .no) -> 
     let r = try stock()
     #expect(say(r, .what) == ["A share"] && say(r, .healthy) == ["Latest sales +12%"] && say(r, .pay) == ["Pays 0.3%"] && say(r, .coming) == ["Results in 5 weeks"])
     #expect(say(r, .expensive) == ["P/E above its past"] && say(r, .ride) == ["Swings 30% a year"])
-    #expect(try say(loss(), .healthy)[0] == "Loses money" && say(loss(), .expensive) == ["No profit"] && say(bank(), .what) == ["A share", "A bank"])
+    #expect(try say(loss(), .healthy)[0] == "Lost money last year" && say(loss(), .expensive) == ["No profit"] && say(bank(), .what) == ["A share", "A bank"])
     for (close, text) in [(9.5, "Near its high"), (9.49, nil), (4.2, "Near its low"), (4.21, nil)] as [(Double, String?)] {
         #expect(try say(stock { $0.lately.close = close; $0.lately.high = 10; $0.lately.low = 4; $0.lately.move20 = 0.012 }, .lately) == [text].compactMap(\.self))
+    }
+    // A year this quiet is within 5% of both ends wherever it is.
+    for (close, text) in [(1.05, "Near its low"), (1.075, nil), (1.10, "Near its high")] as [(Double, String?)] {
+        #expect(try say(stock { $0.lately.close = close; $0.lately.high = 1.10; $0.lately.low = 1.05; $0.lately.move20 = 0.012 }, .lately) == [text].compactMap(\.self))
     }
     #expect(try say(stock { $0.lately.move20 = 0.0101 }, .lately).last == "Calmer than usual" && say(stock { $0.lately.move20 = 0.0139 }, .lately).last == "Wilder than usual")
     #expect(try say(stock { $0.company!.next!.date = "2026-12-24" }, .coming) == [] && say(stock { $0.company = nil }, .healthy) == [])
     #expect([0, 1, 13, 14, 59, 60].map(away) == ["today", "tomorrow", "in 13 days", "in 2 weeks", "in 8 weeks", "in 2 months"])
+    // One odd year doesn't move it: twice the last two years isn't "below its past".
+    #expect(try say(stock { $0.company!.pe = 30; for (i, pe) in [12.9, 15.7, 137.5].enumerated() where i < $0.company!.years.count { $0.company!.years[i].pe = pe } }, .expensive) == ["P/E like its past"])
     // Each stays short, and only amber or its topic's colour.
     for kind in ["EQUITY", "ETF", "INDEX", "CRYPTOCURRENCY"] { for t in Topic.allCases { #expect(try pills(stock(kind), t, range: 0, today: "2026-12-25").allSatisfy { $0.text.count <= 20 }) } }
 }

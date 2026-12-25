@@ -57,7 +57,7 @@ public let guides: [String: Guide] = [
     "average_of_five": Guide(
         rule: "Each rule keeps its middle setting. The [average](argus:blend) means it's often part in, part out.",
         works: "The rules fail at different times, so one covers for another.",
-        struggles: "They're all wrong together, as in a sudden crash. It also never beats its own best member.",
+        struggles: "They're all wrong together, as in a sudden crash. It also rarely beats its best member.",
         sources: [pooled, zakamulin]),
     "winter_only": Guide(
         rule: "This is the [sell in May](argus:halloween) idea. The exact months are picked from three choices.",

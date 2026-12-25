@@ -27,7 +27,6 @@ From the earlier versions (trading games, a portfolio picker and an advisor, on 
 - What-if crises: Kyle writes the assumptions.
 - Simple adjustments to a strategy, such as "get out after a 10% fall", compared with the original.
 - A ten-ticker portfolio from 2010, and a locked portfolio followed from today.
-- Changing a strategy's settings.
 - The advisor's end game: up to four tickers at once, a finder on each, and one last model to compare them.
 - Four AI models each start with RM10,000 in the same simulated market, and you see who ends up richest. From Kyle's chats on 2026-12-21, where it was one episode idea for a video series.
 

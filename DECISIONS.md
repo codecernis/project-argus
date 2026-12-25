@@ -28,6 +28,23 @@ Calls made while building Argus 5, and why. Kyle's own decisions are in [STATUS.
 | No guard against two runs of the same ticker at once | The app runs one at a time. Files are swapped in whole, so the last one wins |
 | Built by three agents on separate files, then checked by two that hadn't seen the work | Kyle asked for several agents |
 
+## 5.7: sliders, four more strategies, and colour
+
+| Call | Why |
+|---|---|
+| "Unlikely to be luck" now means beating 99% of random timings, not 95% | Nine strategies a ticker would otherwise throw up a lucky one every other ticker |
+| Only the best two and worst two are in colour. The rest are grey until pointed at | Nine colours at once can't be told apart |
+| Every strategy keeps one colour on every ticker | It used to depend on its place in the file list |
+| The last two line colours are yellow and indigo | The first choice made three greens. These were picked by measured distance, colour-blind eyes included |
+| Names at line ends only on charts 600 or wider | Below that they'd take a quarter of the chart. The list has the names |
+| Amber means careful. No pill about a stock is green or red | Green and red read as buy and sell |
+| Your settings are never ranked, and the count of tries is shown | Picking a setting by looking back is how backtests lie |
+| A setting counts as tried after 0.4 s | Sliding past isn't trying |
+| Sliders go back when the holding time, the ticker or the prices change | Their starting places depend on it |
+| "Buy a bit every month" is a card, not a tenth strategy | It adds money, so its return can't be compared. It's hidden for indexes, currencies and futures |
+| It comes before the ranking for "Over 5 years", and after it otherwise | It suits someone in for years |
+| The strategy search can't filter by kind or by the last five years | It would add new things to type, for little |
+
 ## 5.6: one page with a strategies panel
 
 Kyle tried the first layout, below, and chose one page, a panel on the right, four cards, a search and a list, all by this year's profit. These are the calls made inside that.

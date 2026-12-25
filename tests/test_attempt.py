@@ -1,4 +1,5 @@
 import json
+import threading
 import unittest
 
 import numpy as np
@@ -89,10 +90,21 @@ class Answers(Home):
         self.assertIn("Test it again", attempt.answer(self.ask, saved, self.folder)["trouble"])
 
     def test_a_line_in_and_a_line_out(self):
-        said = []
-        attempt.serve(iter([json.dumps(self.ask) + "\n"]), said.append, self.folder)
-        # The end can arrive with the question, and then nobody is left to answer.
-        self.assertTrue(len(said) == 0 or json.loads(said[0])["id"] == 7)
+        said, both = [], threading.Event()
+
+        def lines():
+            """Every question at once, and the app stays open until both kinds are answered."""
+            for id, change in ((1, {"years": 3}), (2, {}), (3, {"years": 2}), (4, {}), (5, {})):
+                yield json.dumps(self.ask | change | {"id": id}) + "\n"
+            both.wait(20)
+
+        def say(line):
+            said.append(json.loads(line)["id"])
+            if {3, 5} <= set(said):
+                both.set()
+        attempt.serve(lines(), say, self.folder)
+        self.assertLessEqual({3, 5}, set(said))
+        self.assertEqual(said, sorted(said))
 
 
 if __name__ == "__main__":

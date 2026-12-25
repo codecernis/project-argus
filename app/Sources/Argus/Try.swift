@@ -60,7 +60,7 @@ struct MonthlyPlan: View {
 
     var body: some View {
         let coin = coin(r), key = "plan", on = m.open[key] ?? (m.horizon == .longer)
-        Fold("Buy a bit every month", "\(money(Double(m.monthly), coin)) a month for \(m.years) year\(m.years == 1 ? "" : "s")", symbol: "calendar.badge.plus", tint: Tint.teal, on: on, toggle: { m.open[key] = !on }) {
+        Fold("Buy a bit every month", "\(money(Double(m.monthly), coin)) a month for \(m.years) year\(m.years == 1 ? "" : "s")", symbol: "calendar.badge.plus", tint: Tint.teal, on: on, toggle: { m.open[key] = !on; if !on, m.plan == nil { m.planAgain() } }) {
             Drag(name: "Each month", value: money(Double(m.monthly), coin), now: Double(m.monthly), low: 50, high: 1000, step: 50, tint: Tint.teal) { m.monthly = Int(($0 / 50).rounded()) * 50 }
             if let p = m.plan {
                 if p.most > 1 { Drag(name: "For how long", value: "\(m.years) year\(m.years == 1 ? "" : "s")", now: Double(m.years), low: 1, high: Double(p.most), step: 1, tint: Tint.teal) { m.plan(years: Int($0.rounded())) } }

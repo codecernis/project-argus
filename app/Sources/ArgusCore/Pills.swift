@@ -43,7 +43,9 @@ public func pills(_ r: TickerResult, _ topic: Topic, range: Int, today: String) 
     switch topic {
     case .lately:
         if l.high > l.low {
-            if l.close >= l.high * 0.95 { out.append(Badge("Near its high")) } else if l.close <= l.low * 1.05 { out.append(Badge("Near its low")) }
+            // Close in price, and at that end of its year. A quiet currency is within 5% of both.
+            let place = (l.close - l.low) / (l.high - l.low)
+            if place >= 0.8, l.close >= l.high * 0.95 { out.append(Badge("Near its high")) } else if place <= 0.2, l.close <= l.low * 1.05 { out.append(Badge("Near its low")) }
         }
         if l.moveYear > 0 {
             let calm = l.move20 / l.moveYear
@@ -54,13 +56,13 @@ public func pills(_ r: TickerResult, _ topic: Topic, range: Int, today: String) 
         if let kind = kinds[r.kind] { out.append(Badge(kind)) }
         if c?.bank == true { out.append(Badge("A bank")) }
     case .healthy:
-        if let profit = c?.years.first?.profit, profit < 0 { out.append(Badge("Loses money", .careful)) }
+        if let profit = c?.years.first?.profit, profit < 0 { out.append(Badge("Lost money last year", .careful)) }
         if let q = c?.quarter, q.before > 0 { let g = percent(q.sales / q.before - 1); out.append(Badge(g == "0%" ? "Latest sales level" : "Latest sales \(g)")) }
     case .expensive:
         if c?.loss == true { out.append(Badge("No profit", .careful)) }
         else if let pe = c?.pe, let past = c?.years.compactMap(\.pe), past.count > 1 {
-            let usual = past.reduce(0, +) / Double(past.count)
-            out.append(Badge(pe > usual * 1.1 ? "P/E above its past" : pe < usual * 0.9 ? "P/E below its past" : "P/E like its past"))
+            // Against every year, not their average, which one odd year can throw.
+            out.append(Badge(pe > past.max()! ? "P/E above its past" : pe < past.min()! ? "P/E below its past" : "P/E like its past"))
         }
     case .ride:
         let x = r.ranges[range].ride
