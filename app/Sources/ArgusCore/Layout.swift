@@ -29,8 +29,6 @@ public enum Space {
 
 /// The chart's panel, a third of the window at most.
 public func chartHeight(window: Double) -> Double { min(360, (window * 0.33).rounded(.down)) }
-/// Only until the strategies tab moves to the line above.
-public func chartHeight(window: Double, beside: Bool) -> Double { chartHeight(window: window) }
 
 /// The strategy list's panel: 400 points, or the window less its margins.
 public func listWidth(window: Double) -> Double { min(400, window - Space.edge * 2) }
