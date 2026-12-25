@@ -1,5 +1,7 @@
 # Argus 5.6: the Strategies page matches the stock page
 
+> **Changed the same day by [one page with a panel](2026-12-26-strategies-panel-design.md):** the tabs and the sliding list are gone. The explanations, sources and keywords below still hold.
+
 Kyle, 2026-12-26: "it needs to match what we have on the general information. We should modernise it, keep the stock chart the same, hide the sidebar with a button on the left that will expand and hover over the main window, upon selecting a strategy the bottom will populate with simple explanations and hyperlinks to sources of the strategy and keywords." Shown the design below, he said: "So one cohesive page? I like it".
 
 **For:** learning what a strategy does and whether it helped this stock, not picking a winner. (Claude's reading. Kyle was asked to correct it and didn't.)
