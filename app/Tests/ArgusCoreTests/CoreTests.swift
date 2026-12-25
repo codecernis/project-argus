@@ -84,15 +84,6 @@ func home(_ files: [String: String]) throws -> Home {
     #expect(tallyText(Tally(tested: 0, lucky: 0, expected: 0)) == nil)
 }
 
-@Test func bestReturnForRiskFirst() throws {
-    var r = try home(["tickers/SPY/result.json": sample()]).result("SPY")
-    var b = r.strategies[0]
-    b.id = "b"
-    b.measures.risk = 2
-    r.strategies.append(b)
-    #expect(ranked(r.strategies).map(\.id) == ["b", "a"])
-}
-
 @Test func thinningKeepsEndsPeaksAndFalls() {
     var v = (0..<16_000).map { 100 + sin(Double($0) / 500) }
     (v[7_001], v[9_003]) = (900, 2)
@@ -253,16 +244,6 @@ func home(_ files: [String: String]) throws -> Home {
     #expect(say("YTD", 0.04, "2025-12-31") == "+4% so far in 2026, dividends included")
     #expect(say("Max", 343.7, "1980-12-12") == "345 times its price in 1980, dividends included")
     #expect(say("Max", -0.8, "2006-04-10") == "−80% since 2006, dividends included")
-}
-
-@Test func theLineOfTruth() throws {
-    var r = try home(["tickers/SPY/result.json": sample()]).result("SPY")
-    #expect(truth(r) == "None made more than just holding. 1 of 1 was less bumpy for what it made.")      // both show 7%
-    r.strategies += [r.strategies[0]]
-    r.strategies[1].measures.annual = 0.09
-    #expect(truth(r) == "1 of 2 made more than just holding. All 2 were less bumpy for what they made.")
-    r.strategies = []
-    #expect(truth(r) == "No strategy could be tested here.")
 }
 
 @Test func smootherIsNotRicher() throws {

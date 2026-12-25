@@ -38,15 +38,20 @@ private let ours = ["breakout", "buy_the_dip", "momentum", "moving_average_cross
 }
 
 @Test func escapeClosesOneThingAtATime() {
-    #expect(closes(listing: true, full: true, chosen: true) == .list)
-    #expect(closes(listing: false, full: true, chosen: true) == .chart)
-    #expect(closes(listing: false, full: false, chosen: true) == .strategy)
-    #expect(closes(listing: false, full: false, chosen: false) == .page)
+    #expect(closes(chosen: true, panel: true, full: true) == .strategy)
+    #expect(closes(chosen: false, panel: true, full: true) == .panel)
+    #expect(closes(chosen: false, panel: false, full: true) == .chart)
+    #expect(closes(chosen: false, panel: false, full: false) == .page)
 }
 
-@Test func theListFits() {
-    #expect(listWidth(window: 1280) == 400 && listWidth(window: 566) == 400)
-    #expect(listWidth(window: 400) == 400 - Space.edge * 2)
+/// The page and the panel fill the window, or the panel goes over the page. Neither is ever cut off.
+@Test func thePanelFits() {
+    for w in [851.0, 900, 1280, 1600] {
+        let inside = w - Space.edge * 2
+        #expect(panelBeside(inside) && pageWidth(inside, panel: true) + Space.cards + panelWidth(inside) == inside && pageWidth(inside, panel: true) >= 380)
+    }
+    for w in [300.0, 418, 566, 780] { let inside = w - Space.edge * 2; #expect(!panelBeside(inside) && panelWidth(inside) <= inside && pageWidth(inside, panel: true) == inside) }
+    #expect(pageWidth(3000, panel: false) == Space.widest && pageWidth(3000, panel: true) == Space.widest)
 }
 
 @Test func aSettingThatChangedSaysSo() {
@@ -56,12 +61,4 @@ private let ours = ["breakout", "buy_the_dip", "momentum", "moving_average_cross
     #expect(settingText("buy_the_dip", ["RSI 25", "RSI 30"])!.hasPrefix("Setting now: buys below RSI 30. "))
     #expect(settingText("steady_risk", ["10% swings", "20% swings"])!.hasPrefix("Setting now: yearly swings near 20%. "))
     #expect(settingText("mine", []) == nil && settingText("mine", ["", ""]) == nil)
-}
-
-@Test func choosingNeverHidesWhatYouAskedFor() {
-    #expect(picks("a", chosen: nil, listing: false, hidden: false) == "a")
-    #expect(picks("a", chosen: "b", listing: false, hidden: false) == "a")
-    #expect(picks("a", chosen: "a", listing: false, hidden: false) == nil)     // the name under the chart, again
-    #expect(picks("a", chosen: "a", listing: true, hidden: false) == "a")      // its row in the list
-    #expect(picks("a", chosen: "a", listing: false, hidden: true) == "a")      // its line was hidden
 }

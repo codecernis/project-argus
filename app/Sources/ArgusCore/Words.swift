@@ -50,16 +50,7 @@ public func against(_ s: Strategy, _ hold: Hold) -> String {
     return "\(money) " + (lost ? "When both lose, being less bumpy says little." : "\(s.verdict.word).")
 }
 
-private func count(_ n: Int, of all: Int) -> String { n == 0 ? "None" : n == all && all > 1 ? "All \(all)" : "\(n) of \(all)" }
-
-/// What the strategies came to, in returns as they're shown.
-public func truth(_ r: TickerResult) -> String {
-    let all = r.strategies.count
-    guard all > 0 else { return "No strategy could be tested here." }
-    let shown = { (m: Measures) in (m.annual * 100).rounded() }
-    let more = r.strategies.count { shown($0.measures) > shown(r.hold.measures) }, smoother = r.strategies.count { $0.verdict != .no }
-    return "\(count(more, of: all)) made more than just holding. \(count(smoother, of: all)) \(smoother == 1 ? "was" : "were") less bumpy for what \(smoother == 1 ? "it" : "they") made."
-}
+func count(_ n: Int, of all: Int) -> String { n == 0 ? "None" : n == all && all > 1 ? "All \(all)" : "\(n) of \(all)" }
 
 /// 2026-12-02 becomes 2 Dec 2026.
 public func day(_ iso: String) -> String {
@@ -79,10 +70,6 @@ public func tallyText(_ t: Tally) -> String? {
     guard t.tested > 0 else { return nil }
     let expected = t.expected < 0.5 ? "less than 1" : "about \(Int(t.expected.rounded()))"
     return "You've tested \(t.tested) combination\(t.tested == 1 ? "" : "s"). \(t.lucky) beat 95% of random timings. Luck alone would give \(expected)."
-}
-
-public func ranked(_ all: [Strategy]) -> [Strategy] {
-    all.sorted { $0.measures.risk == $1.measures.risk ? $0.name < $1.name : $0.measures.risk > $1.measures.risk }
 }
 
 /// Which points to draw: about `most` of them, always with the first, the last, and each part's lowest and highest, so no peak or fall is lost.

@@ -59,21 +59,7 @@ struct StrategyCards: Explains {
     }
 }
 
-/// When none is chosen: what they came to, and what one is.
-struct StrategyIntro: Explains {
-    @ObservedObject var m: Model
-    let r: TickerResult
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(truth(r)).fontWeight(.semibold).whole()
-            if !r.strategies.isEmpty { Text("A strategy is a rule for when to hold it, and how much. Choose one under the chart to see how it works, or press \(Image(systemName: "sidebar.left")) above the chart to compare them.").whole()
-                .accessibilityLabel("A strategy is a rule for when to hold it, and how much. Choose one under the chart to see how it works, or open the strategy list to compare them.") }
-        }.textSelection(.enabled).padding(Space.inside).frame(maxWidth: .infinity, alignment: .leading).card(14)
-    }
-}
-
-/// What went wrong with the strategies, always on the page.
+/// What went wrong with the strategies, under the list.
 struct Cautions: Explains {
     @ObservedObject var m: Model
     let r: TickerResult

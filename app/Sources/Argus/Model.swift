@@ -2,7 +2,6 @@ import ArgusCore
 import SwiftUI
 
 enum Page { case search, testing, result }
-enum Tab: String, CaseIterable { case stock = "The stock", strategies = "Strategies" }
 
 final class Model: ObservableObject {
     @Published var page = Page.search
@@ -34,15 +33,16 @@ final class Model: ObservableObject {
     /// What the recent tickers' tiles show.
     @Published private(set) var glances: [String: Glance] = [:]
     @Published private(set) var result: TickerResult?
-    /// Nil shows every strategy.
+    /// The strategies are beside the page, and drawn on its chart.
+    @Published private(set) var panel = false
+    /// The strategy the panel explains. Nil lists them all.
     @Published var selected: String?
-    @Published var hidden = false
-    /// Going to a tab is to read it, so the chart makes room.
-    @Published var tab = Tab.stock { didSet { if tab != oldValue { (full, listing) = (false, false) } } }
+    /// What's typed over the list.
+    @Published var find = ""
+    /// The range the chart had before the panel turned it to this year.
+    private var rangeBefore: Int?
     /// The chart takes the whole page.
     @Published var full = false
-    /// The strategy list is over the page.
-    @Published var listing = false
     /// For screenshots: how far across the chart the pointer is.
     var pointed: Double?
     /// Which of YTD, 1Y, 5Y and Max.
@@ -154,36 +154,50 @@ final class Model: ObservableObject {
     }
 
     private func show(_ found: TickerResult) {
-        if found.ticker != result?.ticker { (selected, hidden, tab, full, open) = (nil, false, .stock, false, [:]) }
+        if found.ticker != result?.ticker { close(); (full, find, open) = (false, "", [:]) }
         if let selected, !found.strategies.contains(where: { $0.id == selected }) { self.selected = nil }
-        (result, page, listing) = (found, .result, false)
+        (result, page) = (found, .result)
     }
 
-    /// Choosing one shows it, even if they were hidden.
-    func pick(_ id: String) {
-        selected = picks(id, chosen: selected, listing: listing, hidden: hidden)
-        (listing, hidden) = (false, false)
+    var picked: Placed? { result?.thisYear.first { $0.id == selected } }
+    var filter: Filter { Filter(find) }
+    /// The strategies on the chart: the chosen one, or those the search finds.
+    var drawn: [Strategy] {
+        guard panel, let r = result else { return [] }
+        let held = r.heldYear, filter = filter
+        return picked.map { [$0.strategy] } ?? r.strategies.filter { s in r.thisYear.contains { $0.id == s.id && filter.finds($0, held: held) } }
+    }
+
+    /// The list is about this year, so the chart is too while it's open.
+    func showStrategies() {
+        guard !panel else { return close() }
+        (rangeBefore, range, panel) = (range, 0, true)
+    }
+
+    private func close() {
+        if panel, range == 0, let rangeBefore { range = rangeBefore }
+        (rangeBefore, panel, selected) = (nil, false, nil)
     }
 
     /// Escape closes one thing at a time.
     func escape() {
-        switch closes(listing: listing, full: full, chosen: tab == .strategies && selected != nil) {
-        case .list: listing = false
-        case .chart: full = false
+        switch closes(chosen: selected != nil, panel: panel, full: full) {
         case .strategy: selected = nil
+        case .panel: close()
+        case .chart: full = false
         case .page: back()
         }
     }
 
     func back() {
-        (page, trouble, listing) = (.search, nil, false)
+        (page, trouble) = (.search, nil)
         greet()
     }
 
     func test(_ wanted: Found) {
         guard !busy else { return }
         let from = page
-        (testing, page, listing) = (wanted, .testing, false)
+        (testing, page) = (wanted, .testing)
         start(wanted.ticker) { [self] problem in
             reload()
             if let problem { (page, trouble) = (from, problem) }

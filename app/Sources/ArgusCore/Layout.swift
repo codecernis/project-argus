@@ -30,15 +30,16 @@ public enum Space {
 /// The chart's panel, a third of the window at most.
 public func chartHeight(window: Double) -> Double { min(360, (window * 0.33).rounded(.down)) }
 
-/// The strategy list's panel: 400 points, or the window less its margins.
-public func listWidth(window: Double) -> Double { min(400, window - Space.edge * 2) }
+/// The strategies' panel, given what's inside the window's edges.
+public func panelWidth(_ inside: Double) -> Double { min(inside, max(340, min(380, inside * 0.32))) }
+/// Whether the page can move over for it. If not, it goes over the page.
+public func panelBeside(_ inside: Double) -> Bool { inside - panelWidth(inside) - Space.cards >= 380 }
+/// How wide the page is.
+public func pageWidth(_ inside: Double, panel: Bool) -> Double { min(Space.widest, panel && panelBeside(inside) ? inside - panelWidth(inside) - Space.cards : inside) }
 
-/// What Escape can close, the top layer first.
-public enum Layer: Sendable { case list, chart, strategy, page }
-public func closes(listing: Bool, full: Bool, chosen: Bool) -> Layer { listing ? .list : full ? .chart : chosen ? .strategy : .page }
-
-/// What's chosen after clicking `id`. Clicking the chosen one's name again lets go of it, unless its line is hidden or the list is what was clicked.
-public func picks(_ id: String, chosen: String?, listing: Bool, hidden: Bool) -> String? { id == chosen && !listing && !hidden ? nil : id }
+/// What Escape can close, the latest first.
+public enum Layer: Sendable { case strategy, panel, chart, page }
+public func closes(chosen: Bool, panel: Bool, full: Bool) -> Layer { chosen ? .strategy : panel ? .panel : full ? .chart : .page }
 
 /// Whether there's room for two columns. A strategy's name and its two bars need about 360 points.
 public func twoColumns(_ content: Double) -> Bool { content >= 760 }
