@@ -27,12 +27,13 @@ def yahoo(ticker: str) -> dict:
     if info.get("quoteType") != "EQUITY":
         return {"info": info, "years": [], "holdings": extra(lambda: [
             {"name": row["Name"], "share": row["Holding Percent"]} for _, row in found.funds_data.top_holdings.iterrows()], [])}
-    table, spare, shares, latest = found.income_stmt, *(extra(lambda n=n: getattr(found, n), pd.DataFrame()) for n in ("cashflow", "balance_sheet", "quarterly_income_stmt"))
+    table, spare, shares, latest, flows = found.income_stmt, *(extra(lambda n=n: getattr(found, n), pd.DataFrame()) for n in ("cashflow", "balance_sheet", "quarterly_income_stmt", "quarterly_cashflow"))
     return {
         "info": info,
         "years": [{"end": str(end.date()), "spare": cell(spare, "Free Cash Flow", end), "shares": cell(shares, "Ordinary Shares Number", end)}
                   | {key: cell(table, row, end) for key, row in ROWS.items()} for end in table.columns],
         "quarters": [{"end": str(end.date()), "sales": cell(latest, ROWS["sales"], end)} for end in latest.columns],
+        "flows": [{"end": str(end.date()), "spare": cell(flows, "Free Cash Flow", end)} for end in flows.columns],
     }
 
 
@@ -105,13 +106,24 @@ def share_count(years: list[dict]) -> dict | None:
 def latest(quarters: list[dict]) -> dict | None:
     """The newest results' sales, and the same months' a year before."""
     known = sorted((q["end"], n) for q in quarters if (n := number(q["sales"])) is not None)
-    if not known:
+    if not known or known[-1][0] != max(q["end"] for q in quarters):       # the newest are out, but not their sales
         return None
     end, sales = known[-1]
     before = [n for when, n in known if 350 <= (pd.Timestamp(end) - pd.Timestamp(when)).days <= 380 and n > 0]
     ends = sorted(q["end"] for q in quarters)
     gap = round((pd.Timestamp(end) - pd.Timestamp(ends[ends.index(end) - 1])).days / 30.4)
     return {"end": end, "sales": sales, "before": before[-1], "months": gap if gap in (3, 6) else None} if before else None
+
+
+def spare_cash(info: dict, years: list[dict], flows: list[dict]) -> tuple[float | None, str | None]:
+    """A year's free cash flow and the day that year ended: the last four quarters, or the last financial year. Yahoo's own quick figure can be far off, so it comes last."""
+    last = sorted(((f["end"], n) for f in flows if (n := number(f["spare"])) is not None), reverse=True)[:4]
+    gaps = [(pd.Timestamp(a[0]) - pd.Timestamp(b[0])).days for a, b in zip(last, last[1:])]
+    if len(last) == 4 and all(80 <= g <= 100 for g in gaps) and years and last[0][0] >= years[0]["end"]:
+        return sum(n for _, n in last), last[0][0]
+    if years and (year := number(years[0].get("spare"))) is not None:
+        return year, years[0]["end"]
+    return number(info.get("freeCashflow")), None
 
 
 def tidy(raw: dict, prices: pd.DataFrame, now: datetime) -> dict:
@@ -123,14 +135,14 @@ def tidy(raw: dict, prices: pd.DataFrame, now: datetime) -> dict:
         paid = 0.0
     told = sorted(raw["years"], key=lambda y: y["end"], reverse=True)
     years = [one_year(y, prices.Close, priced == reports) for y in told]
-    spare = number(told[0].get("spare")) if told else None      # Yahoo's own quick figure can be far off
+    spare, spare_to = spare_cash(info, told, raw.get("flows", []))
     return {
         "date": str(now.date()), "currency": SMALL.get(priced, priced), "reports_in": reports,
         "sector": text(info.get("sector")), "industry": text(info.get("industry")), "category": text(info.get("category")),
         "about": first_sentence(info.get("longBusinessSummary")) if raw["years"] else None,
         "size": number(info.get("marketCap")), "pe": None if loss else number(info.get("trailingPE")), "loss": loss,
         "bank": (text(info.get("industry")) or "").startswith("Banks"), "debt": number(info.get("totalDebt")), 
-        "spare": number(info.get("freeCashflow")) if spare is None else spare, "cash": number(info.get("totalCash")),
+        "spare": spare, "spare_to": spare_to, "cash": number(info.get("totalCash")),
         "shares": share_count(told[:4]), "quarter": latest(raw.get("quarters", [])),
         "holdings": [{"name": h["name"], "share": number(h["share"])} for h in raw.get("holdings", []) if text(h["name"]) and number(h["share"])][:3],
         "yield": paid, "payout": payout if payout and payout > 0 else None, "fee": share(info.get("netExpenseRatio")),

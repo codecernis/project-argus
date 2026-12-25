@@ -10,7 +10,10 @@ Found on 2026-12-25 by six agents and by driving the window.
 |---|---|
 | A price Yahoo got wrong was shown as Shell's worst fall ever | `test_a_jump_that_may_be_a_mistake_is_named_only_where_it_counts`. It's said beside the number, not removed, because Apple's -52% day looks the same and may well be real |
 | "Highest close" and the averages used prices lowered for dividends, so they matched nothing a broker shows | `test_levels_are_real_closes_and_moves_count_dividends` |
-| Yahoo's quick figure for free cash was far off: Google's was -$1 billion against $73 billion in its yearly statement | `test_spare_cash_is_the_yearly_statement_when_there_is_one` |
+| Yahoo's quick figure for free cash was far off, and the yearly statement is up to two years old. Google: -$1 billion, $73 billion, and $20 billion over its last four quarters | `test_spare_cash_is_the_last_four_quarters_when_they_follow_on`, `test_spare_cash_is_the_yearly_statement_when_there_is_one` |
+| "Years to repay" was nonsense for utilities, property trusts, finance firms and Toyota | `debtThatRepayingSaysLittleAbout` |
+| A false one-day spike wasn't named as a possible mistake | `test_a_false_spike_is_named_too` |
+| "Latest results" could be a quarter behind when Yahoo had the newest but not its sales | `test_newest_results_without_sales_are_not_passed_over` |
 | Profitable companies that spend heavily were told to "start making money" | `aLoss` |
 | "Two years in three land within this of its average" wasn't true: 30% of the time for Bitcoin | Reworded. No automatic test |
 | "No better. It made more" contradicted itself, and the ranking means little when everything loses | `smootherIsNotRicher` |

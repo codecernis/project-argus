@@ -154,6 +154,10 @@ private struct Say {
         return Array(zip(sales, sales.dropFirst()).prefix { now, before in now != nil && (before ?? 0) > 0 }.map { $0! / $1! - 1 })
     }
 
+    /// Businesses whose lending, building or buying Yahoo doesn't count as spending, or that borrow as part of the job.
+    private var unclear: Bool { ["Financial Services", "Utilities"].contains(c?.sector) || c?.industry?.hasPrefix("REIT") == true }
+    private var over: String { c?.spareTo.map { "the year to \(day($0))" } ?? "a year" }
+
     var healthy: (String, [Metric]) {
         guard share, let c, let year = last else { return ("", []) }
         var m: [Metric] = [], short = ""
@@ -165,7 +169,7 @@ private struct Say {
         }
         if let q = c.quarter {
             m.append(Metric(name: "Latest results", value: percent(q.sales / q.before - 1), sentence: "In \(q.months.map { "the \($0) months" } ?? "its newest results,") to \(day(q.end)) it \(c.bank ? "took in" : "sold") \(bigMoney(q.sales, books)), against \(bigMoney(q.before, books)) in the same months a year before.",
-                            help: "This is fresher than the yearly number. If the two differ a lot, something has changed."))
+                            help: (q.end > year.end ? "This is fresher than the yearly number. " : "") + "If the two differ a lot, something has changed."))
         }
         if let sales = year.sales, sales > 0, let profit = year.profit {
             let kept = money((abs(profit) / sales * 100).rounded(), books), hundred = money(100, books)
@@ -184,16 +188,19 @@ private struct Say {
         }
         if c.bank {
             m.append(Metric(name: "Debt", value: "Not a useful number here", sentence: "Banks borrow to lend, so debt is their business. Look at profit each year instead.", help: nil))
-        } else if let spare = c.spare, spare < 0 {
-            let losing = (year.profit ?? -1) < 0, years = (c.cash ?? 0) / -spare
-            let left = years < 1.5 ? "\(max(1, Int((years * 12).rounded()))) months" : "\(Int(years.rounded())) years"
-            m.append(Metric(name: "Cash", value: losing && c.cash != nil ? "About \(left) at this rate" : "Spends more than it brings in",
-                            sentence: "It \(c.cash.map { "has \(bigMoney($0, books)) in cash, and " } ?? "")spent \(bigMoney(-spare, books)) more than it brought in last year." + (c.debt.map { $0 > 0 ? " It owes \(bigMoney($0, books))." : "" } ?? ""),
+        } else if let debt = c.debt, debt > 0, unclear || (c.spare ?? 0) > 0 && debt / c.spare! > 30 {
+            m.append(Metric(name: "Debt", value: "\(bigMoney(debt, books)) owed", sentence: "It owes \(bigMoney(debt, books))" + (c.cash.map { " and holds \(bigMoney($0, books)) in cash." } ?? "."),
+                            help: "How long this would take to repay isn't clear from Yahoo's figures. Compare it with similar companies."))
+        } else if !unclear, let spare = c.spare, spare < 0 {
+            let losing = (year.profit ?? 0) < 0, months = min(600, (c.cash ?? 0) / -spare * 12)
+            let left = months < 1 ? "Less than a month" : months < 1.5 ? "About 1 month" : months < 18 ? "About \(Int(months.rounded())) months" : months > 120 ? "Over 10 years" : "About \(Int((months / 12).rounded())) years"
+            m.append(Metric(name: "Cash", value: losing && c.cash != nil ? "\(left) at this rate" : "Spends more than it brings in",
+                            sentence: "It \(c.cash.map { "has \(bigMoney($0, books)) in cash, and " } ?? "")spent \(bigMoney(-spare, books)) more than it brought in over \(over)." + (c.debt.map { $0 > 0 ? " It owes \(bigMoney($0, books))." : "" } ?? ""),
                             help: losing ? "Before the cash runs out, it has to borrow, sell new shares or start making money." : "Profitable companies often do this while building. They borrow or sell new shares to cover it."))
         } else if let debt = c.debt, debt > 0, let spare = c.spare, spare > 0 {
             let months = max(1, Int((debt / spare * 12).rounded()))
             m.append(Metric(name: "Debt", value: months > 24 ? "\(Int((Double(months) / 12).rounded())) years to repay" : "\(months) month\(months == 1 ? "" : "s") to repay",
-                            sentence: "It owes \(bigMoney(debt, books)). Last year it had \(bigMoney(spare, books)) left after running and investing in the business.",
+                            sentence: "It owes \(bigMoney(debt, books)). Over \(over) it had \(bigMoney(spare, books)) left after running and investing in the business.",
                             help: "What's left is called free cash flow. This assumes all of it went to the debt." + (c.cash.map { " It also holds \(bigMoney($0, books)) in cash." } ?? "")))
         }
         if let s = c.shares {
@@ -239,7 +246,7 @@ private struct Say {
 
     private var pays: Bool { ["EQUITY", "ETF", "MUTUALFUND"].contains(r.kind) }
     /// Said beside a fall that rests on a price Yahoo may have got wrong.
-    private func doubt(_ x: Ride) -> String { x.jump.map { " It includes a one-day fall on \(day($0)) that could be a mistake at Yahoo." } ?? "" }
+    private func doubt(_ x: Ride) -> String { x.jump.map { " It includes a one-day move on \(day($0)) that could be a mistake at Yahoo." } ?? "" }
 
     var ride: (String, [Metric]) {
         let x = range.ride, l = r.lately

@@ -40,6 +40,13 @@ class Ranges(unittest.TestCase):
         self.assertEqual([r["ride"]["jump"] for r in got], [None, None, None, str(df.index[500].date())])
         self.assertIsNone(stock.ranges(df.assign(Close=c), 252)[3]["ride"]["jump"])
 
+    def test_a_false_spike_is_named_too(self):
+        df = made_up.prices(2000, start="2019-01-01")
+        c = df.Close.copy()
+        c[:] = 100.0
+        c.iloc[500] = 250.0
+        self.assertEqual(stock.ranges(df.assign(Close=c), 252, df.index[500])[3]["ride"]["jump"], str(df.index[500].date()))
+
     def test_where_each_starts(self):
         df = made_up.prices(2000, start="2019-01-01")
         got = {r["id"]: r for r in stock.ranges(df, 252)}
