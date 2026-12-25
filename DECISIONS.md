@@ -53,3 +53,19 @@ Calls made while building Argus 5, and why. Kyle's own decisions are in [STATUS.
 | Jokes already told are remembered between launches | Otherwise a few would keep coming back |
 | "Last tested" goes by when the result file was saved | The engine's list is alphabetical, and this needs no change to it |
 | The count of lucky results is under "See all" | It's a caution about many tests, so it sits with the list of them |
+
+## 5.3: the stock, in plain questions
+
+| Call | Why |
+|---|---|
+| Built, checked and installed without a plan review | Kyle: "Loop and install, run some agents at the end" |
+| Five figures added after the agents looked: newest results, cash left, number of shares, a bad month, and a fund's biggest holdings | He asked for everything a researcher or trader may need. Results-day moves and dividend history are in [IDEAS.md](IDEAS.md) |
+| No score and no "buy" | Same as the design. Two lines that read as advice were reworded |
+| Strategy lines show only on the Strategies tab | Nothing names them on the other tab until 5.4's tags |
+| "Less bumpy for what it made" replaces "better" | "Better" was read as "made more". The money is now said first |
+| Averages, highs and lows use real closes. Moves, falls and returns count dividends | The first are looked up elsewhere. The second are what you'd have earned |
+| A suspicious price is mentioned beside the fall, not removed | Removing it could hide a real crash |
+| Changes in the number of shares of over four times are left out | More likely a split Yahoo missed |
+| The tab is called Overview for anything that isn't a share | "The stock" is wrong for gold |
+| Trades a year and the last five years of each strategy wait for 5.4 | They belong with its cards |
+| Results from 5.2 are tested again when opened | They lack the new figures. The saved prices are reused |

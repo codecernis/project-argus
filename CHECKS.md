@@ -2,6 +2,25 @@
 
 Every fault found becomes a check, so it can't come back. Rows from before the rewrite are kept where the part survived; the full old list is in git, on `main` before Argus 5.
 
+## Argus 5.3
+
+Found on 2026-12-25 by six agents and by driving the window.
+
+| Fault | Check |
+|---|---|
+| A price Yahoo got wrong was shown as Shell's worst fall ever | `test_a_jump_that_may_be_a_mistake_is_named_only_where_it_counts`. It's said beside the number, not removed, because Apple's -52% day looks the same and may well be real |
+| "Highest close" and the averages used prices lowered for dividends, so they matched nothing a broker shows | `test_levels_are_real_closes_and_moves_count_dividends` |
+| Yahoo's quick figure for free cash was far off: Google's was -$1 billion against $73 billion in its yearly statement | `test_spare_cash_is_the_yearly_statement_when_there_is_one` |
+| Profitable companies that spend heavily were told to "start making money" | `aLoss` |
+| "Two years in three land within this of its average" wasn't true: 30% of the time for Bitcoin | Reworded. No automatic test |
+| "No better. It made more" contradicted itself, and the ranking means little when everything loses | `smootherIsNotRicher` |
+| The chart dropped peaks and falls when it thinned long histories | `thinningKeepsEndsPeaksAndFalls` |
+| "The high on 27 Dec 2021" was only where the date range began | `theRideFollowsTheRange` |
+| Yearly figures hid a change since: Rivian's sales were up 8%, but 38% in its newest results | `test_the_latest_results_against_a_year_before` |
+| Currency prices were cut to two decimals, and pence could pass for pounds | `smallCurrencyPrices`, `inPence` |
+| Choosing a strategy while they were hidden showed nothing. Escape left the page instead of closing the strategy | Driven |
+| After going back, the search box didn't take typing | Driven |
+
 ## Argus 5.1
 
 Found on 2026-12-23, by driving the real window and by three agents: speed, ease of use, and bugs. "Driven" means repeated in the real window with real key presses, because the app's own screens have no automatic tests.

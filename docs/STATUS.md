@@ -4,17 +4,20 @@ Read this first.
 
 ## Now
 
-**Argus 5.2 is on `main`, pushed to GitHub, and installed in `~/Applications`.** It opens on a dry joke and one large search bar, and jokes while it tests ([design](superpowers/specs/2026-12-25-dry-opening-design.md)). Underneath is 5.1: a walk-forward engine for any ticker, with a Mac app that opens on search and shows a ticker's price since its first day, five strategies over it, and one small chart for each. Designs: [engine](superpowers/specs/2026-12-23-walk-forward-design.md), [window](superpowers/specs/2026-12-23-search-and-price-design.md).
+**Argus 5.3 is built on `feat/sidebar` and installed in `~/Applications`. It isn't merged or pushed.** `main` and GitHub are still at 5.2. Because of that, the installed app runs its engine from `~/developer/project/argus-brainstorm`, so keep that folder until the branch is merged and the app installed again from `~/developer/project/argus`.
 
-**Works:** everything in both designs. Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
+A sidebar beside the chart explains the stock in seven plain questions, ordered by how long you might hold it, and lists the strategies on a second tab. The chart has date ranges: YTD, 1Y, 5Y and Max. [Design](superpowers/specs/2026-12-25-sidebar-design.md), [plan](superpowers/plans/2026-12-25-sidebar-5.3-the-stock.md), [research](research/2026-12-25-sidebar/README.md). Underneath are 5.2's jokes and 5.1's walk-forward engine, whose strategy results are unchanged.
+
+**Works:** the 5.3 half of the design. Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
 ## Next
 
-**A sidebar is designed and waits for Kyle's approval. Nothing is built.** It explains the stock and the strategies beside the chart, in two versions, 5.3 and 5.4: [design](superpowers/specs/2026-12-25-sidebar-design.md), [research](research/2026-12-25-sidebar/README.md). Both are on the unmerged, unpushed branch `feat/sidebar`. The mockup Kyle used is `spike/sidebar.html` in `~/developer/project/argus-brainstorm`, not in git.
+1. **Kyle:** try 5.3, then say whether to merge it into `main`, and whether to push.
+2. **5.4, designed but not planned:** four best and worst cards, a number filter, sliders for each strategy's settings, tags at the line ends that open the sidebar, and two more strategies. Start it in a new session from the design.
 
 ## Open
 
-1. **Kyle:** the three window checks in [PROOF.md](../PROOF.md).
+1. **Kyle:** the unticked checks in [PROOF.md](../PROOF.md).
 2. Left alone, for Kyle to keep or delete: the old version's `prices/`, `results/` and `engine.log` in `~/Library/Application Support/Argus`, the throwaway pages in `spike/` in `~/developer/project/argus-brainstorm`, and the branches `feat/dry-opening`, `rewrite/walk-forward` and `brainstorm/next`, which `main` now contains.
 
 ## Timeline
@@ -61,3 +64,5 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-25 | Traders Kyle knows liked Argus and asked for a sidebar with every strategy, sliders, and the best and worst on top. Kyle added: the metrics to judge if a stock is worth buying, plain explanations, profiles by holding time, and date ranges |
 | 2026-12-25 | Researched with subagents: three role-played traders, explanations and strategy lists elsewhere, and investor profiles. Tuning a slider on the past mostly didn't last: 28 of 35 beat holding, and 9 of those 28 still did in the next five years |
 | 2026-12-25 | Clickable mockup, changed on Kyle's word: a filter that takes `>20`, a plain list with the explanation at the top of the sidebar, and clickable lines with tags. He then asked for the design to be written, with no building yet |
+| 2026-12-25 | Traders Kyle knows liked Argus and asked for a sidebar. Researched with agents, mocked up, changed on his word, and the design approved |
+| 2026-12-25 | On his word ("Loop and install, run some agents at the end"), 5.3 built on `feat/sidebar`, checked by six agents over two rounds, fixed and installed. Not merged or pushed |
