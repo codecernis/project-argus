@@ -6,6 +6,8 @@ enum Theme {
     static func hex(_ h: UInt32) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
     static let base = hex(0x1E1E2E), mantle = hex(0x181825), surface = hex(0x313244)
     static let subtext = hex(0xA6ADC8), text = hex(0xCDD6F4), yellow = hex(0xF9E2AF), accent = hex(0x338CED)
+    /// What a figure is compared with, and a button under the pointer.
+    static let grey = hex(0x7F849C), raised = hex(0x45475A)
     static let lines = [0x0F8CB0, 0xD23F45, 0x4AB57C, 0xD28E05, 0x9887EF, 0xE76624, 0xE24D8B, 0x0AAC23].map { hex(UInt32($0)) }
     static let holdDash: [CGFloat] = [4, 3]
 }
@@ -17,7 +19,6 @@ final class Box<Value>: ObservableObject {
 }
 
 extension View {
-    func card() -> some View { background(Theme.mantle, in: .rect(cornerRadius: 10)) }
     /// Wraps instead of being cut off.
     func whole() -> some View { fixedSize(horizontal: false, vertical: true) }
 }
@@ -29,12 +30,14 @@ struct Root: View {
         VStack(spacing: 12) {
             if let trouble = m.trouble { warning(trouble).padding(10).frame(maxWidth: .infinity, alignment: .leading).card() }
             switch m.page {
-            case .search: SearchPage(m: m)
-            case .testing: Testing(m: m)
-            case .result: if let r = m.result { Detail(m: m, r: r) }
+            case .search: SearchPage(m: m).modifier(Arrive())
+            case .testing: Testing(m: m).modifier(Arrive())
+            case .result: if let r = m.result { Detail(m: m, r: r).modifier(Arrive()) }
             }
         }
-        .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16).frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The window has no title of its own, so the name sits in the bar, level with the traffic lights.
+        .overlay(alignment: .top) { Text("Argus").serif(13).foregroundStyle(Theme.subtext).frame(height: 28).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
         .background(Theme.base).foregroundStyle(Theme.text).font(.system(size: 13))
     }
 }
@@ -47,8 +50,8 @@ struct SearchPage: View {
     var body: some View {
         GeometryReader { space in
             VStack(spacing: 14) {
-                Text(m.greeting).font(.system(size: 27, weight: .medium)).multilineTextAlignment(.center).minimumScaleFactor(0.7)
-                    .frame(height: max(100, space.size.height * 0.27), alignment: .bottom).padding(.bottom, 12)
+                Text(m.greeting).serif(32).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+                    .frame(height: max(96, space.size.height * 0.25), alignment: .bottom).padding(.bottom, 12)
                     .accessibilityAddTraits(.isHeader)
                 bar
                 if m.atRest { few } else { list }
@@ -71,30 +74,30 @@ struct SearchPage: View {
                 .onKeyPress(.downArrow) { m.move(1); return .handled }
                 .onKeyPress(.upArrow) { m.move(-1); return .handled }
                 .accessibilityLabel("Search a name or ticker")
-            HStack(spacing: 14) {
-                menu("Exchange", m.menus.exchanges, m.exchange) { m.choose(exchange: $0) }
-                menu("Type", m.menus.kinds, m.kind) { m.choose(kind: $0) }
+            HStack(spacing: 8) {
+                menu("Exchange", "building.columns", m.menus.exchanges, m.exchange) { m.choose(exchange: $0) }
+                menu("Type", "square.grid.2x2", m.menus.kinds, m.kind) { m.choose(kind: $0) }
                 Spacer()
                 if m.searching, !m.atRest { ProgressView().controlSize(.small).accessibilityLabel("Searching") }
                 Button { m.enter(); typing = true } label: {
                     Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(m.words.isEmpty ? Theme.subtext : Theme.mantle)
                         .frame(width: 30, height: 30).background(m.words.isEmpty ? Theme.surface : Theme.accent, in: .circle).contentShape(.circle)
-                }.buttonStyle(.plain).help("Open the top match").accessibilityLabel("Open the marked match")
+                }.buttonStyle(PressStyle()).help("Open the top match").accessibilityLabel("Open the marked match")
             }
         }
         .padding(14).background(Theme.mantle, in: .rect(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(typing ? Theme.accent : Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(typing ? Theme.accent : Theme.surface, lineWidth: 1.5)).animation(Motion.fade, value: typing)
     }
 
     /// The last few tested, or a few to start with.
     private var few: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 8) {
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
                 ForEach(m.recent.isEmpty ? Array(m.found.prefix(4)) : m.recent.map { Found(ticker: $0.ticker, name: $0.name) }) { f in
-                    Button { m.open(f) } label: { Text(f.ticker).lineLimit(1) }.buttonStyle(Chip()).help(f.name).accessibilityLabel("\(f.ticker), \(f.name)")
+                    Tile(ticker: f.ticker, name: f.name, glance: m.glances[f.ticker]) { m.open(f) }
                 }
-                if !m.recent.isEmpty { Button("See all") { m.all = true }.buttonStyle(.plain).foregroundStyle(Theme.subtext).padding(.leading, 4).accessibilityLabel("See all tested tickers") }
-            }
+            }.padding(.top, 10)
+            if !m.recent.isEmpty { Button { m.all = true } label: { Label("See all", systemImage: "list.bullet") }.buttonStyle(Pill()).accessibilityLabel("See all tested tickers") }
             if let trouble = m.searchTrouble { warning(trouble) }
         }
     }
@@ -108,7 +111,7 @@ struct SearchPage: View {
                             title("Already tested")
                             ForEach(m.shownTested, id: \.ticker) { t in
                                 HStack(spacing: 4) {
-                                    row(Found(ticker: t.ticker, name: t.name), beatsText(t.beats), marked: false)
+                                    row(Found(ticker: t.ticker, name: t.name), beatsText(t.beats), "clock", marked: false)
                                     Button { m.remove(t.ticker) } label: { Image(systemName: "xmark").foregroundStyle(Theme.subtext).padding(7).contentShape(.rect) }
                                         .buttonStyle(.plain).help("Remove \(t.ticker)").accessibilityLabel("Remove \(t.ticker)")
                                 }.id("tested " + t.ticker)      // or a removed row turns up again below, looking tested
@@ -120,7 +123,7 @@ struct SearchPage: View {
                         else if !m.listed.isEmpty {
                             title(m.words.isEmpty ? heading : "Matches")
                             ForEach(Array(m.listed.enumerated()), id: \.element.id) { i, f in
-                                row(f, [m.isTested(f.ticker) ? "Tested" : "", f.kind, f.exchange].filter { !$0.isEmpty }.joined(separator: " · "), marked: i == m.marked && !m.words.isEmpty)
+                                row(f, [m.isTested(f.ticker) ? "Tested" : "", f.kind, f.exchange].filter { !$0.isEmpty }.joined(separator: " · "), symbol(kind: f.kind), marked: i == m.marked && !m.words.isEmpty)
                             }
                         }
                     }.padding(8)
@@ -132,7 +135,7 @@ struct SearchPage: View {
                 HStack(alignment: .firstTextBaseline) {
                     if let tally = m.index.flatMap({ tallyText($0.tally) }) { Text(tally).font(.system(size: 11)).foregroundStyle(Theme.subtext).whole() }
                     Spacer()
-                    Button("Close") { m.all = false }.keyboardShortcut(.cancelAction).accessibilityLabel("Close the list")
+                    Button { m.all = false } label: { Label("Close", systemImage: "xmark") }.buttonStyle(Pill()).keyboardShortcut(.cancelAction).accessibilityLabel("Close the list")
                 }
             }
         }
@@ -152,14 +155,18 @@ struct SearchPage: View {
         Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.subtext).padding(.horizontal, 10).padding(.top, 8).accessibilityAddTraits(.isHeader)
     }
 
-    private func menu(_ name: String, _ all: [String], _ now: String, _ pick: @escaping @MainActor @Sendable (String) -> Void) -> some View {
-        Picker(name, selection: Binding(get: { now }, set: pick)) { ForEach(all, id: \.self) { Text($0) } }
-            .labelsHidden().pickerStyle(.menu).buttonStyle(.borderless).fixedSize().accessibilityLabel(name)
+    private func menu(_ name: String, _ symbol: String, _ all: [String], _ now: String, _ pick: @escaping @MainActor @Sendable (String) -> Void) -> some View {
+        Menu {
+            Picker(name, selection: Binding(get: { now }, set: pick)) { ForEach(all, id: \.self) { Text($0) } }.pickerStyle(.inline).labelsHidden()
+        } label: {
+            HStack(spacing: 6) { Image(systemName: symbol); Text(now); Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)) }
+        }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(Pill()).fixedSize().accessibilityLabel(name).accessibilityValue(now)
     }
 
-    private func row(_ f: Found, _ right: String, marked: Bool) -> some View {
+    private func row(_ f: Found, _ right: String, _ symbol: String, marked: Bool) -> some View {
         Button { m.open(f) } label: {
             HStack(spacing: 12) {
+                Image(systemName: symbol).foregroundStyle(Theme.subtext).frame(width: 20).accessibilityHidden(true)
                 Text(f.ticker).fontWeight(.semibold).lineLimit(1).frame(width: 100, alignment: .leading)
                 Text(f.name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 Text(right).font(.system(size: 12)).foregroundStyle(Theme.subtext).lineLimit(1)
@@ -176,17 +183,53 @@ struct Row: ButtonStyle {
     @StateObject private var over = Box(false)
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(marked || over.value || configuration.isPressed ? Theme.surface : .clear, in: .rect(cornerRadius: 7))
+            .background(marked || configuration.isPressed ? Theme.surface : over.value ? Theme.surface.opacity(0.5) : .clear, in: .rect(cornerRadius: 8))
+            .animation(Motion.fade, value: over.value)
             .onHover { over.value = $0 }
     }
 }
 
-struct Chip: ButtonStyle {
+/// A tested ticker as a cover: its last year as a line, and what it closed at.
+struct Tile: View {
+    let ticker, name: String
+    let glance: Glance?
+    let open: () -> Void
     @StateObject private var over = Box(false)
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.padding(.horizontal, 14).padding(.vertical, 7)
-            .background(over.value || configuration.isPressed ? Theme.surface : .clear, in: .capsule)
-            .overlay(Capsule().stroke(Theme.surface)).contentShape(.capsule).onHover { over.value = $0 }
+
+    private var change: String? { glance.map { "\(percent($0.change)) in 1Y" } }
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(ticker).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if let glance { Image(systemName: symbol(kind: glance.kind)).font(.system(size: 12)).foregroundStyle(Theme.subtext) }
+                }
+                Text(name).font(.system(size: 11)).foregroundStyle(Theme.subtext).lineLimit(1)
+                if let glance { Spark(values: glance.close) } else { Color.clear }
+                HStack(spacing: 6) {
+                    Text(glance.map { priceText($0.close.last ?? 0, kind: $0.kind, currency: $0.currency) } ?? " ").font(.system(size: 12, weight: .semibold))
+                    Spacer(minLength: 0)
+                    Text(change ?? "").font(.system(size: 11)).foregroundStyle(Theme.subtext)
+                }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .padding(12).frame(maxWidth: 220).frame(height: 132).card(14).contentShape(.rect(cornerRadius: 14))
+        }
+        .buttonStyle(PressStyle())
+        .scaleEffect(over.value && !Motion.reduced ? 1.03 : 1)
+        .shadow(color: .black.opacity(over.value ? 0.35 : 0), radius: 10, y: 5)
+        .animation(Motion.snap, value: over.value).onHover { over.value = $0 }
+        .help(name).accessibilityLabel(["\(ticker), \(name)", glance.map { "\(percent($0.change)) in a year" }].compactMap(\.self).joined(separator: ", "))
+    }
+}
+
+/// A page comes in softly. The one before it is gone at once, so its keys can't still be listening.
+private struct Arrive: ViewModifier {
+    @StateObject private var here = Box(false)
+    func body(content: Content) -> some View {
+        content.opacity(here.value ? 1 : 0).offset(y: here.value || Motion.reduced ? 0 : 10)
+            .onAppear { withAnimation(Motion.settle) { here.value = true } }
     }
 }
 
@@ -194,14 +237,23 @@ struct Testing: View {
     @ObservedObject var m: Model
     var body: some View {
         VStack(spacing: 12) {
-            ProgressView()
             // Read aloud, it would talk over the progress.
-            Text(m.quip).font(.system(size: 24, weight: .medium)).multilineTextAlignment(.center).whole().accessibilityHidden(true)
+            ZStack { Text(m.quip).serif(28).multilineTextAlignment(.center).whole().accessibilityHidden(true).id(m.quip).transition(.opacity) }.animation(Motion.glide, value: m.quip)
             Text(m.testing.name == m.testing.ticker ? m.testing.ticker : "\(m.testing.ticker), \(m.testing.name)")
+            bar.padding(.top, 8)
             Text(m.line).foregroundStyle(Theme.subtext).multilineTextAlignment(.center).whole()
-            Button("Stop") { m.stop() }.keyboardShortcut(.cancelAction).accessibilityLabel("Stop the test")
+            Button { m.stop() } label: { Label("Stop", systemImage: "stop.fill") }.buttonStyle(Pill()).padding(.top, 8).keyboardShortcut(.cancelAction).accessibilityLabel("Stop the test")
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { while !Task.isCancelled { m.joke(); try? await Task.sleep(for: .milliseconds(1800)) } }
+    }
+
+    /// What the engine has finished, once it says.
+    @ViewBuilder private var bar: some View {
+        if let (done, all) = progress(m.line) {
+            Capsule().fill(Theme.surface).frame(width: 240, height: 4)
+                .overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: 240 * CGFloat(done) / CGFloat(all)) }
+                .animation(Motion.glide, value: done).frame(height: 16).accessibilityElement().accessibilityLabel("Progress").accessibilityValue("\(done) of \(all) done")
+        } else { ProgressView().controlSize(.small).frame(height: 16) }
     }
 }
 

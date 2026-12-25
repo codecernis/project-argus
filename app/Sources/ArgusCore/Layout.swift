@@ -44,3 +44,40 @@ public func span(_ from: String, _ to: String) -> String {
     let (n, unit) = days >= 700 ? (Int((Double(days) / 365.25).rounded()), "year") : days >= 60 ? (Int((Double(days) / 30.4).rounded()), "month") : (days, "day")
     return "\(n) \(unit)\(n == 1 ? "" : "s")"
 }
+
+/// How far a test has got, from the engine's "Testing Breakout (1 of 5)": what's finished, and how many there are.
+public func progress(_ line: String) -> (done: Int, all: Int)? {
+    guard let found = line.firstMatch(of: /\((\d+) of (\d+)\)$/), let now = Int(found.1), let all = Int(found.2), all > 0, (1...all).contains(now) else { return nil }
+    return (now - 1, all)
+}
+
+/// A symbol for a kind of ticker, from Yahoo's name for it or the menu's.
+public func symbol(kind: String) -> String {
+    switch kind {
+    case "ETF", "MUTUALFUND", "Funds": "square.stack.3d.up"
+    case "CRYPTOCURRENCY", "Crypto": "circle.hexagongrid"
+    case "CURRENCY", "Currencies": "arrow.left.arrow.right.circle"
+    case "FUTURE", "Commodities": "shippingbox"
+    case "INDEX", "Indexes": "square.grid.3x3"
+    default: "building.2"
+    }
+}
+
+/// A strategy's symbol. One you wrote yourself gets a plain one.
+public func symbol(strategy id: String) -> String {
+    ["breakout": "arrow.up.and.line.horizontal.and.arrow.down", "buy_the_dip": "hourglass", "momentum": "forward", "moving_average_cross": "alternatingcurrent", "steady_risk": "dial.medium"][id] ?? "function"
+}
+
+extension Topic {
+    public var symbol: String {
+        switch self {
+        case .lately: "clock"
+        case .what: "doc.text.magnifyingglass"
+        case .healthy: "stethoscope"
+        case .expensive: "tag"
+        case .ride: "water.waves"
+        case .pay: "banknote"
+        case .coming: "calendar"
+        }
+    }
+}
