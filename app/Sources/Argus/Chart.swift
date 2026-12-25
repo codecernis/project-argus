@@ -26,7 +26,7 @@ struct LineChart: View {
     var say: (Double) -> String = short
     /// Held but not watched, so pointing redraws only what's under the pointer.
     @StateObject private var pointer = Pointer()
-    private let left: CGFloat = 46, bottom: CGFloat = 20
+    private let left: CGFloat = 50, bottom: CGFloat = 20
 
     var body: some View {
         GeometryReader { space in
@@ -62,14 +62,14 @@ struct LineChart: View {
         let n = dates.count
         guard n > 1 else { return }
         if !bare {
-            let label = { (s: String) in Text(s).font(.system(size: 11)).foregroundStyle(Theme.subtext) }
+            let label = { (s: String) in Text(s).font(.system(size: 12)).foregroundStyle(Theme.subtext) }
             for v in ticks(plot.low, plot.high) {
                 g.stroke(Path { $0.move(to: .init(x: left, y: plot.y(v))); $0.addLine(to: .init(x: size.width, y: plot.y(v))) }, with: .color(Theme.surface), lineWidth: 1)
                 g.draw(label(short(v)), at: .init(x: left - 6, y: plot.y(v)), anchor: .trailing)
             }
             // Each year's or month's name where it starts, leaving room between them.
             var end = -CGFloat.infinity
-            for (i, text) in dateLabels(dates, most: max(1, Int(plot.width / 52))) where plot.x(i) - end > 52 && plot.x(i) > left + 14 && plot.x(i) < size.width - 18 {
+            for (i, text) in dateLabels(dates, most: max(1, Int(plot.width / 56))) where plot.x(i) - end > 56 && plot.x(i) > left + 14 && plot.x(i) < size.width - 18 {
                 g.draw(label(text), at: .init(x: plot.x(i), y: size.height - 7))
                 end = plot.x(i)
             }
@@ -93,7 +93,7 @@ struct LineChart: View {
 
     /// The date and values under the pointer.
     private func reading(_ i: Int, _ plot: Plot, _ size: CGSize) -> some View {
-        let x = plot.x(i), wide: CGFloat = 236
+        let x = plot.x(i), wide: CGFloat = 252
         return ZStack(alignment: .topLeading) {
             Rectangle().fill(Theme.subtext.opacity(0.6)).frame(width: 1, height: plot.height).offset(x: x, y: 4)
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
@@ -114,7 +114,7 @@ struct LineChart: View {
                     }
                 }
             }
-            .font(.system(size: 11)).padding(8).frame(width: wide)
+            .font(.system(size: 12)).padding(8).frame(width: wide)
             .background(Theme.base.opacity(0.95), in: .rect(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.surface)).shadow(color: .black.opacity(0.3), radius: 8, y: 3)
             .offset(x: x + 12 + wide > size.width ? x - wide - 12 : x + 12, y: 6)

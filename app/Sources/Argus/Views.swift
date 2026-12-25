@@ -29,15 +29,15 @@ struct Root: View {
     @ObservedObject var m: Model
 
     var body: some View {
-        VStack(spacing: 12) {
-            if let trouble = m.trouble { warning(trouble).padding(10).frame(maxWidth: .infinity, alignment: .leading).card() }
+        GeometryReader { space in VStack(spacing: Space.figures) {
+            if let trouble = m.trouble { warning(trouble).padding(12).frame(maxWidth: .infinity, alignment: .leading).card() }
             switch m.page {
             case .search: SearchPage(m: m).modifier(Arrive())
             case .testing: Testing(m: m).modifier(Arrive())
-            case .result: if let r = m.result { Detail(m: m, r: r).modifier(Arrive()) }
+            case .result: if let r = m.result { Detail(m: m, r: r, window: .init(width: space.size.width, height: space.size.height + space.safeAreaInsets.top)).modifier(Arrive()) }
             }
         }
-        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, Space.edge).padding(.top, 12).padding(.bottom, Space.cards).frame(maxWidth: .infinity, maxHeight: .infinity) }
         // The window has no title of its own, so the name sits in the bar, level with the traffic lights.
         .overlay(alignment: .top) { Text("Argus").serif(13).foregroundStyle(Theme.subtext).frame(height: 28).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
         .background(Theme.base).foregroundStyle(Theme.text).font(.system(size: 13))
@@ -51,14 +51,14 @@ struct SearchPage: View {
 
     var body: some View {
         GeometryReader { space in
-            VStack(spacing: 14) {
+            VStack(spacing: Space.figures) {
                 Text(m.greeting).serif(32).multilineTextAlignment(.center).minimumScaleFactor(0.7)
-                    .frame(height: max(96, space.size.height * 0.25), alignment: .bottom).padding(.bottom, 12)
+                    .frame(height: max(96, space.size.height * 0.25), alignment: .bottom).padding(.bottom, 16)
                     .accessibilityAddTraits(.isHeader)
                 bar
                 if m.atRest { few } else { list }
                 Spacer(minLength: 0)
-            }.frame(maxWidth: 680).frame(maxWidth: .infinity)
+            }.frame(maxWidth: 760).frame(maxWidth: .infinity)
         }.task {
             typing = true
             try? await Task.sleep(for: .milliseconds(80))      // coming back from a result, the first ask is too early to take
@@ -67,7 +67,7 @@ struct SearchPage: View {
     }
 
     private var bar: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 14) {
             TextField("", text: $m.words).textFieldStyle(.plain)
                 // macOS's own hint is too faint to read here.
                 .background(alignment: .leading) { if m.words.isEmpty { Text("Name a ticker").foregroundStyle(Theme.subtext).accessibilityHidden(true) } }
@@ -87,25 +87,25 @@ struct SearchPage: View {
                 }.buttonStyle(PressStyle()).help("Open the top match").accessibilityLabel("Open the marked match")
             }
         }
-        .padding(14).background(Theme.mantle, in: .rect(cornerRadius: 20))
+        .padding(Space.figures).background(Theme.mantle, in: .rect(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(typing ? Theme.accent : Theme.surface, lineWidth: 1.5)).animation(Motion.fade, value: typing)
     }
 
     /// The last few tested, or a few to start with.
     private var few: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 12) {
+        VStack(spacing: Space.cards) {
+            HStack(spacing: Space.inside) {
                 ForEach(m.recent.isEmpty ? Array(m.found.prefix(4)) : m.recent.map { Found(ticker: $0.ticker, name: $0.name) }) { f in
                     Tile(ticker: f.ticker, name: f.name, glance: m.glances[f.ticker]) { m.open(f) }
                 }
-            }.padding(.top, 10)
+            }.padding(.top, 12)
             if !m.recent.isEmpty { Button { m.all = true } label: { Label("See all", systemImage: "list.bullet") }.buttonStyle(Pill()).accessibilityLabel("See all tested tickers") }
             if let trouble = m.searchTrouble { warning(trouble) }
         }
     }
 
     private var list: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Space.figures) {
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
@@ -128,14 +128,14 @@ struct SearchPage: View {
                                 row(f, [m.isTested(f.ticker) ? "Tested" : "", f.kind, f.exchange].filter { !$0.isEmpty }.joined(separator: " · "), symbol(kind: f.kind), marked: i == m.marked && !m.words.isEmpty)
                             }
                         }
-                    }.padding(8)
+                    }.padding(12)
                 }
                 .card()
                 .onChange(of: m.marked) { if m.listed.indices.contains(m.marked) { scroll.scrollTo(m.listed[m.marked].id) } }
             }
             if m.words.isEmpty, m.all {
                 HStack(alignment: .firstTextBaseline) {
-                    if let tally = m.index.flatMap({ tallyText($0.tally) }) { Text(tally).font(.system(size: 11)).foregroundStyle(Theme.subtext).whole() }
+                    if let tally = m.index.flatMap({ tallyText($0.tally) }) { Text(tally).font(.system(size: 12)).foregroundStyle(Theme.subtext).whole() }
                     Spacer()
                     Button { m.all = false } label: { Label("Close", systemImage: "xmark") }.buttonStyle(Pill()).keyboardShortcut(.cancelAction).accessibilityLabel("Close the list")
                 }
@@ -154,7 +154,7 @@ struct SearchPage: View {
     }
 
     private func title(_ text: String) -> some View {
-        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.subtext).padding(.horizontal, 10).padding(.top, 8).accessibilityAddTraits(.isHeader)
+        Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.subtext).padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
     }
 
     private func menu(_ name: String, _ symbol: String, _ all: [String], _ now: String, _ pick: @escaping @MainActor @Sendable (String) -> Void) -> some View {
@@ -172,7 +172,7 @@ struct SearchPage: View {
                 Text(f.ticker).fontWeight(.semibold).lineLimit(1).frame(width: 100, alignment: .leading)
                 Text(f.name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 Text(right).font(.system(size: 12)).foregroundStyle(Theme.subtext).lineLimit(1)
-            }.padding(.horizontal, 10).padding(.vertical, 7).contentShape(.rect)
+            }.padding(.horizontal, 12).padding(.vertical, 10).contentShape(.rect)
         }
         .buttonStyle(Row(marked: marked))
         .accessibilityLabel("\(f.ticker), \(f.name), \(right)")
@@ -207,24 +207,24 @@ struct Tile: View {
         HStack(spacing: 6) {
             Text(price ?? " ").font(.system(size: size, weight: .semibold)).fixedSize()
             Spacer(minLength: 0)
-            if let change { Text(change).font(.system(size: min(size, 11))).foregroundStyle(Theme.subtext).fixedSize() }
+            if let change { Text(change).font(.system(size: min(size, 12))).foregroundStyle(Theme.subtext).fixedSize() }
         }.monospacedDigit().lineLimit(1)
     }
 
     var body: some View {
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     Text(ticker).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 0)
                     if let glance { Image(systemName: symbol(kind: glance.kind)).font(.system(size: 12)).foregroundStyle(Theme.subtext) }
                 }
-                Text(name).font(.system(size: 11)).foregroundStyle(Theme.subtext).lineLimit(1)
+                Text(name).font(.system(size: 12)).foregroundStyle(Theme.subtext).lineLimit(1)
                 if let glance { Spark(values: glance.close) } else { Color.clear }
                 // A price is never cut short. A long one is set smaller, and at worst stands alone.
                 ViewThatFits(in: .horizontal) { foot(12, change); foot(10, change); foot(12, nil) }
             }
-            .padding(12).frame(maxWidth: 220).frame(height: 132).card(14).contentShape(.rect(cornerRadius: 14))
+            .padding(Space.figures).frame(maxWidth: 220).frame(height: 156).card(14).contentShape(.rect(cornerRadius: 14))
         }
         .buttonStyle(PressStyle())
         .scaleEffect(over.value && !Motion.reduced ? 1.03 : 1)
@@ -246,7 +246,7 @@ private struct Arrive: ViewModifier {
 struct Testing: View {
     @ObservedObject var m: Model
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Space.figures) {
             // Read aloud, it would talk over the progress.
             ZStack { Text(m.quip).serif(28).multilineTextAlignment(.center).whole().accessibilityHidden(true).id(m.quip).transition(.opacity) }.animation(Motion.glide, value: m.quip)
             Text(m.testing.name == m.testing.ticker ? m.testing.ticker : "\(m.testing.ticker), \(m.testing.name)")

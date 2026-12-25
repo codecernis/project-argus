@@ -4,34 +4,60 @@ import SwiftUI
 /// A strategy keeps its colour wherever it's ranked.
 func color(_ s: Strategy, in r: TickerResult) -> Color { Theme.lines[(r.strategies.firstIndex { $0.id == s.id } ?? 0) % Theme.lines.count] }
 
-/// One ticker: its price on the left, and what it all means on the right.
+/// One ticker. Its name, price and tabs stay put, and the page scrolls under them.
 struct Detail: View {
     @ObservedObject var m: Model
-    let r: TickerResult
+    let r: TickerResult, window: CGSize
 
     private var range: Stretch { r.ranges[m.range] }
     private var picked: Strategy? { r.strategies.first { $0.id == m.selected } }
-    /// Only beside their list, which says which line is which.
+    /// Only on their own tab, whose list says which line is which.
     private var strategies: Bool { m.tab == .strategies && !m.hidden }
+    private var content: Double { min(Space.widest, window.width - Space.edge * 2) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.figures) {
             header
-            GeometryReader { space in
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        chart
-                        Text("Past prices, not advice.\(["EQUITY", "ETF", "MUTUALFUND"].contains(r.kind) ? " Adjusted for splits and dividends." : "") Equal height is equal % gain.")
-                            .font(.system(size: 11)).foregroundStyle(Theme.subtext).whole()
-                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Sidebar(m: m, r: r, widens: sidebarWidth(content: space.size.width, wide: true) > 400).frame(width: sidebarWidth(content: space.size.width, wide: m.wide)).frame(maxHeight: .infinity)
+            if m.full {
+                VStack(alignment: .leading, spacing: 8) { chart; caption }
+            } else {
+                ScrollView {
+                    page.frame(width: content).frame(maxWidth: .infinity).padding(.top, 4).padding(.bottom, Space.edge)
                 }
+                // Out to the window's edges, so the scroll bar isn't on top of a card.
+                .padding(.horizontal, -Space.edge).padding(.bottom, -Space.cards)
+                .id(m.tab)      // each tab starts at its top
             }
         }
     }
 
+    @ViewBuilder private var page: some View {
+        switch m.tab {
+        case .stock:
+            VStack(alignment: .leading, spacing: Space.cards) {
+                VStack(alignment: .leading, spacing: 8) { chart.frame(height: chartHeight(window: window.height, beside: false)); caption }
+                Questions(m: m, r: r)
+            }
+        case .strategies:
+            // Side by side, because choosing one changes the lines.
+            HStack(alignment: .top, spacing: Space.cards) {
+                VStack(alignment: .leading, spacing: Space.cards) {
+                    VStack(alignment: .leading, spacing: 8) { chart.frame(height: chartHeight(window: window.height, beside: true)); caption }
+                    if let picked { StrategyAbout(m: m, r: r, s: picked) } else if !r.strategies.isEmpty { quiet("Choose a strategy to see what it does.") }
+                }.frame(width: columnWidth(content))
+                StrategyList(m: m, r: r, width: columnWidth(content)).frame(width: columnWidth(content))
+            }
+        }
+    }
+
+    private var caption: some View {
+        Text("Past prices, not advice.\(["EQUITY", "ETF", "MUTUALFUND"].contains(r.kind) ? " Adjusted for splits and dividends." : "") Equal height is equal % gain.")
+            .font(.system(size: 12)).foregroundStyle(Theme.subtext).whole()
+    }
+
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let age = age(through: r.through, today: today)
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Button { m.back() } label: { Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 30, height: 30).background(Theme.surface, in: .circle).contentShape(.circle) }
                     .buttonStyle(PressStyle()).help("Back to search").accessibilityLabel("Back to search")
@@ -46,19 +72,29 @@ struct Detail: View {
                     Button { m.test(Found(ticker: r.ticker, name: r.name)) } label: { Label("Test again", systemImage: "arrow.clockwise") }.buttonStyle(Pill()).accessibilityLabel("Test \(r.ticker) again with the newest prices")
                 }
             }
-            ForEach(placed(r.notes).top, id: \.self) { warning($0).font(.system(size: 12)) }
-        }
+            HStack(spacing: 12) {
+                Choices(all: Tab.allCases.map { ($0, $0 == .stock && r.kind != "EQUITY" ? "Overview" : $0.rawValue) }, now: m.tab, symbol: { $0 == .stock ? symbol(kind: r.kind) : "list.bullet" }) { m.tab = $0 }
+                Spacer(minLength: 0)
+                if !age.old { quiet(age.text) }
+            }
+            let notes = (age.old ? [age.text] : []) + placed(r.notes).top
+            if !notes.isEmpty { VStack(alignment: .leading, spacing: 4) { ForEach(notes, id: \.self) { warning($0).font(.system(size: 12)) } } }
+        }.frame(maxWidth: m.full ? .infinity : content).frame(maxWidth: .infinity)
     }
 
-    private var controls: some View {
-        HStack(spacing: 10) {
+    /// With the change over the range beside the dates, or on its own line where there's no room.
+    private func controls(_ change: Text?) -> some View {
+        HStack(spacing: 6) {
             Choices(all: Array(r.ranges.enumerated()).map { ($0.offset, $0.element.id) }, now: m.range, label: { ["YTD": "This year so far", "1Y": "One year", "5Y": "Five years"][$0] ?? "Its whole history" }) { m.range = $0 }
+            change?.lineLimit(1).fixedSize().padding(.leading, 4)
             Spacer(minLength: 0)
             if picked != nil, strategies { Button { m.selected = nil } label: { Label("Show all", systemImage: "chart.xyaxis.line") }.buttonStyle(Pill()).help("Show all strategies").accessibilityLabel("Show all strategies") }
             if m.tab == .strategies {
                 let name = m.hidden ? "Show strategies" : "Hide strategies"
                 Button { m.hidden.toggle() } label: { Label(name, systemImage: m.hidden ? "eye" : "eye.slash") }.buttonStyle(Pill()).help(name).accessibilityLabel(name)
             }
+            let name = m.full ? "Smaller chart" : "Full chart"
+            Button { m.full.toggle() } label: { Label(name, systemImage: m.full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }.buttonStyle(Pill()).help(name).accessibilityLabel(name)
         }
     }
 
@@ -66,9 +102,13 @@ struct Detail: View {
         let from = range.from, close = r.price.close, worth = { (s: Strategy) in line(s.balance, over: close, from: from) }
         let shown = !strategies ? [] : picked.map { [$0] } ?? r.strategies, price = Array(close[from...])
         return VStack(alignment: .leading, spacing: 8) {
-            // In a narrow window the buttons keep only their symbols, or they'd push the sidebar off the edge.
-            ViewThatFits(in: .horizontal) { controls; controls.labelStyle(.iconOnly) }
-            Text(changeText(range, since: r.price.dates[from], kind: r.kind)).font(.system(size: 12)).foregroundStyle(Theme.subtext).whole()
+            let change = Text(changeText(range, since: r.price.dates[from], kind: r.kind)).font(.system(size: 12)).foregroundStyle(Theme.subtext)
+            // Where it's narrow the buttons keep only their symbols, or they'd push the list off the edge.
+            ViewThatFits(in: .horizontal) {
+                controls(change)
+                VStack(alignment: .leading, spacing: 8) { controls(nil); change.whole() }
+                VStack(alignment: .leading, spacing: 8) { controls(nil).labelStyle(.iconOnly); change.whole() }
+            }
             ZStack {
             LineChart(lines: [Line(name: r.ticker, color: Theme.text, values: price, width: 1.75, filled: shown.isEmpty)] + shown.map { Line(name: $0.name, color: color($0, in: r), values: worth($0)) },
                       dates: Array(r.price.dates[from...]), fit: [price] + (!strategies ? [] : r.strategies.map(worth)), say: { priceText($0, r) })
@@ -77,6 +117,6 @@ struct Detail: View {
                 // A new range fades in. Its lines have other days on another scale, so there's nothing true to slide between.
                 .id(m.range).transition(.opacity)
             }.animation(Motion.fade, value: m.range)
-        }.padding(14).frame(maxHeight: .infinity).card()
+        }.padding(Space.inside).frame(maxHeight: .infinity).card(14)
     }
 }

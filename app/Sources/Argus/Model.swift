@@ -37,9 +37,10 @@ final class Model: ObservableObject {
     /// Nil shows every strategy.
     @Published var selected: String?
     @Published var hidden = false
-    @Published var tab = Tab.stock
-    /// The sidebar takes half the window.
-    @Published var wide = false { didSet { if live { UserDefaults.standard.set(wide, forKey: "wide") } } }
+    /// Going to a tab is to read it, so the chart makes room.
+    @Published var tab = Tab.stock { didSet { if tab != oldValue { full = false } } }
+    /// The chart takes the whole page.
+    @Published var full = false
     /// Which of YTD, 1Y, 5Y and Max.
     @Published var range = 2
     @Published var horizon = Horizon.months { didSet { if live { UserDefaults.standard.set(horizon.rawValue, forKey: "horizon") } } }
@@ -66,7 +67,6 @@ final class Model: ObservableObject {
         live = true
         let told = UserDefaults.standard
         horizon = told.string(forKey: "horizon").flatMap(Horizon.init) ?? .months
-        wide = told.bool(forKey: "wide")
         greetings = Deck(Jokes.greetings, seen: told.stringArray(forKey: "greetings") ?? [])
         quips = Deck(Jokes.waits, seen: told.stringArray(forKey: "quips") ?? [])
         greet()
@@ -150,7 +150,7 @@ final class Model: ObservableObject {
     }
 
     private func show(_ found: TickerResult) {
-        if found.ticker != result?.ticker { (selected, hidden, tab, open) = (nil, false, .stock, [:]) }
+        if found.ticker != result?.ticker { (selected, hidden, tab, full, open) = (nil, false, .stock, false, [:]) }
         if let selected, !found.strategies.contains(where: { $0.id == selected }) { self.selected = nil }
         (result, page) = (found, .result)
     }
@@ -161,8 +161,8 @@ final class Model: ObservableObject {
         if selected != nil { hidden = false }
     }
 
-    /// Escape closes the chosen strategy first, then the page.
-    func escape() { if tab == .strategies, selected != nil { selected = nil } else { back() } }
+    /// Escape shrinks the chart first, then closes the chosen strategy, then the page.
+    func escape() { if full { full = false } else if tab == .strategies, selected != nil { selected = nil } else { back() } }
 
     func back() {
         (page, trouble) = (.search, nil)

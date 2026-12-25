@@ -27,7 +27,8 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?) {
     for t in tickers {
         let open = { (m: Model) in m.open(Found(ticker: t, name: t)) }
         add("\(t)-stock", 1280, 860, open)
-        add("\(t)-stock-wide") { open($0); ($0.wide, $0.horizon) = (true, .longer) }
+        add("\(t)-longer") { open($0); $0.horizon = .longer }
+        add("\(t)-full") { open($0); $0.full = true }
         add("\(t)-weeks") { open($0); $0.horizon = .weeks }
         add("\(t)-ytd") { open($0); $0.range = 0 }
         add("\(t)-1y") { open($0); $0.range = 1 }
@@ -35,16 +36,19 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?) {
         add("\(t)-strategies") { open($0); $0.tab = .strategies }
         add("\(t)-one") { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
         add("\(t)-hidden") { open($0); ($0.tab, $0.hidden) = (.strategies, true) }
-        add("\(t)-strategies-wide") { open($0); ($0.tab, $0.wide) = (.strategies, true) }
+        add("\(t)-strategies-full") { open($0); $0.tab = .strategies; $0.full = true }
         add("\(t)-small", 900, 640, open)
-        add("\(t)-small-wide", 900, 640) { open($0); $0.wide = true }
+        add("\(t)-small-full", 900, 640) { open($0); $0.full = true }
+        // The whole page, as if the window were as tall as it.
+        add("\(t)-tall", 1280, 2000, open)
+        add("\(t)-small-tall", 900, 2000, open)
         add("\(t)-small-strategies", 900, 640) { open($0); $0.tab = .strategies }
-        // The narrowest: both buttons are over the chart, and the window can be this small when restored.
+        // The narrowest: every button is over the chart, and the window can be this small when restored.
         add("\(t)-small-one", 851, 1067) { open($0); ($0.tab, $0.selected) = (.strategies, $0.result?.strategies.last?.id) }
         // Every question and explanation, on one tall page.
         add("\(t)-open", 1280, 3000) { m in
             open(m)
-            (m.wide, m.horizon) = (true, .longer)
+            m.horizon = .longer
             guard let r = m.result else { return }
             for q in questions(r, range: m.range, horizon: m.horizon, today: r.through) {
                 m.open["longer/\(q.id.rawValue)"] = true
