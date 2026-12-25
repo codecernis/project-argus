@@ -69,7 +69,7 @@ public func failedLine(_ id: String, _ why: String) -> String {
 public func tallyText(_ t: Tally) -> String? {
     guard t.tested > 0 else { return nil }
     let expected = t.expected < 0.5 ? "less than 1" : "about \(Int(t.expected.rounded()))"
-    return "You've tested \(t.tested) combination\(t.tested == 1 ? "" : "s"). \(t.lucky) beat 95% of random timings. Luck alone would give \(expected)."
+    return "You've tested \(t.tested) combination\(t.tested == 1 ? "" : "s"). \(t.lucky) beat \(Int(((t.bar ?? 0.95) * 100).rounded()))% of random timings. Luck alone would give \(expected)."
 }
 
 /// Which points to draw: about `most` of them, always with the first, the last, and each part's lowest and highest, so no peak or fall is lost.

@@ -20,9 +20,14 @@ public struct Strategy: Decodable, Sendable, Identifiable {
     public let verdict: Verdict
     public let now: Decision
     public let windows: [Window]
+    /// Its yearly return over the last five years. Nil if the test is shorter.
+    public var recent: Double? = nil
+    /// What can be dragged. None for one with nothing to choose.
+    public var sliders: [Slider] = []
+    public var order: String = ""
 }
 
-public struct Hold: Decodable, Sendable { public var balance: [Double]; public var measures: Measures }
+public struct Hold: Decodable, Sendable { public var balance: [Double]; public var measures: Measures; public var recent: Double? }
 
 /// The whole price history.
 public struct Price: Decodable, Sendable { public let dates: [String]; public let close: [Double] }
@@ -87,7 +92,10 @@ public struct TickerResult: Decodable, Sendable {
 }
 
 public struct Listed: Decodable, Sendable { public let ticker, name: String; public let beats: Int }
-public struct Tally: Decodable, Sendable { public let tested, lucky: Int; public let expected: Double }
+public struct Tally: Decodable, Sendable { public let tested, lucky: Int; public let expected: Double
+    /// The share of random timings a win had to beat. Older lists don't say, and used 95%.
+    public var bar: Double? = nil
+}
 public struct Index: Decodable, Sendable { public let tickers: [Listed]; public let tally: Tally }
 
 /// Where the engine keeps things.
@@ -119,7 +127,7 @@ public struct Home: Sendable {
     public func result(_ ticker: String) throws -> TickerResult {
         guard !ticker.contains("/"), !ticker.hasPrefix(".") else { throw Refused() }
         let found: TickerResult = try read("tickers/\(ticker)/result.json")
-        guard found.format == 3, found.whole else { throw Refused() }
+        guard found.format == 4, found.whole else { throw Refused() }
         return found
     }
 }

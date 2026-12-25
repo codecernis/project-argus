@@ -100,7 +100,8 @@ public func symbol(kind: String) -> String {
 
 /// A strategy's symbol. One you wrote yourself gets a plain one.
 public func symbol(strategy id: String) -> String {
-    ["breakout": "arrow.up.and.line.horizontal.and.arrow.down", "buy_the_dip": "hourglass", "momentum": "forward", "moving_average_cross": "alternatingcurrent", "steady_risk": "dial.medium"][id] ?? "function"
+    ["breakout": "arrow.up.and.line.horizontal.and.arrow.down", "buy_the_dip": "hourglass", "momentum": "forward", "moving_average_cross": "alternatingcurrent", "steady_risk": "dial.medium",
+     "monthly_trend": "calendar", "average_of_five": "person.3", "winter_only": "snowflake", "turn_of_month": "moonphase.waxing.crescent"][id] ?? "function"
 }
 
 extension Topic {
@@ -115,4 +116,15 @@ extension Topic {
         case .coming: "calendar"
         }
     }
+}
+
+/// Where tags of a height go down the side, as near as they can to where they'd like, without touching. In the order they were given.
+public func tagSpots(_ wanted: [Double], height: Double, in room: ClosedRange<Double>) -> [Double] {
+    let order = wanted.indices.sorted { wanted[$0] == wanted[$1] ? $0 < $1 : wanted[$0] < wanted[$1] }
+    var spots = wanted, next = room.lowerBound
+    for i in order { spots[i] = max(next, wanted[i]); next = spots[i] + height }
+    // Whatever ran off the bottom pushes the ones above it back up.
+    var last = room.upperBound - height
+    for i in order.reversed() { spots[i] = min(spots[i], last); last = spots[i] - height }
+    return spots
 }
