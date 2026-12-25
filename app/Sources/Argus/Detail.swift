@@ -59,7 +59,9 @@ struct Detail: View {
             VStack(alignment: .leading, spacing: 8) { chart.frame(height: chartHeight(window: window.height)).zIndex(1); under }.zIndex(1)     // its label can hang below it
             switch m.tab {
             case .stock: Questions(m: m, r: r)
-            case .strategies: StrategyList(m: m, r: r); about
+            case .strategies:
+                Cautions(m: m, r: r)
+                if let picked { StrategyCards(m: m, r: r, s: picked) } else { StrategyIntro(m: m, r: r) }
             }
         }
     }
@@ -68,10 +70,6 @@ struct Detail: View {
     @ViewBuilder private var under: some View {
         if m.tab == .strategies, !r.strategies.isEmpty { Key(m: m, r: r).padding(.vertical, 4) }
         caption
-    }
-
-    @ViewBuilder private var about: some View {
-        if let picked { StrategyAbout(m: m, r: r, s: picked) } else if !r.strategies.isEmpty { quiet("Choose a strategy to see what it does.") }
     }
 
     private var caption: some View {

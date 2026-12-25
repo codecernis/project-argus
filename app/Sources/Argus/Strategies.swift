@@ -48,37 +48,6 @@ struct StrategyList: Explains {
     }
 }
 
-/// What the chosen one does, and how it did.
-struct StrategyAbout: Explains {
-    @ObservedObject var m: Model
-    let r: TickerResult, s: Strategy
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 11) {
-                Image(systemName: symbol(strategy: s.id)).font(.system(size: 14, weight: .semibold)).foregroundStyle(color(s, in: r)).frame(width: 32, height: 32).background(Theme.surface, in: .rect(cornerRadius: 9)).accessibilityHidden(true)
-                Text(s.name).serif(17, .semibold)
-                Spacer(minLength: 0)
-                ask("help/strategy", s.name)
-            }
-            if m.open["help/strategy"] ?? false {
-                answer(["Its worst drop was \(percent(s.measures.drop)), against \(percent(r.hold.measures.drop)) for just holding."] + (s.windows.last.map { $0.setting.isEmpty ? [] : ["Setting in use: \($0.setting)"] } ?? []))
-            }
-            Text(s.description).whole()
-            LineChart(lines: [Line(name: "Just holding", color: Theme.subtext, values: r.hold.balance, width: 1, dash: Theme.holdDash), Line(name: s.name, color: color(s, in: r), values: s.balance, width: 1.5)],
-                      dates: r.dates, fit: [r.hold.balance] + r.strategies.map(\.balance), bare: true).frame(height: 90).accessibilityHidden(true)
-            quiet("The whole test. The dashed line is just holding.")
-            fact("Against just holding", against(s, r.hold))
-            fact("Could it be luck?", luckText(s.luck))
-            fact("What the test did last, \(day(s.now.decided))", s.now.reason)
-        }.textSelection(.enabled).padding(Space.inside).frame(maxWidth: .infinity, alignment: .leading).card(14).transition(Motion.arrive(from: -6))
-    }
-
-    private func fact(_ title: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) { quiet(title); Text(text).whole() }
-    }
-}
-
 /// A number over a bar from zero, with a dashed mark where just holding came to.
 private struct Gauge: View {
     let text: String, value, holding, low, high: Double, color: Color

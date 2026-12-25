@@ -74,6 +74,10 @@ func home(_ files: [String: String]) throws -> Home {
     #expect(beatsText(0) == "None stood out" && beatsText(2) == "2 stood out")
 }
 
+@Test func aOrAn() {
+    for (luck, words) in [(0.08, "an 8%"), (0.11, "an 11%"), (0.18, "an 18%"), (0.81, "an 81%"), (0.80, "an 80%"), (0.91, "a 91%"), (0.12, "a 12%"), (0.0, "a 0%")] { #expect(luckText(luck).contains("isn't \(words) chance")) }
+}
+
 @Test func theTally() {
     #expect(tallyText(Tally(tested: 66, lucky: 3, expected: 3.3)) == "You've tested 66 combinations. 3 beat 95% of random timings. Luck alone would give about 3.")
     #expect(tallyText(Tally(tested: 1, lucky: 0, expected: 0.05)) == "You've tested 1 combination. 0 beat 95% of random timings. Luck alone would give less than 1.")
