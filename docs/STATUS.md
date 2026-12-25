@@ -4,16 +4,13 @@ Read this first.
 
 ## Now
 
-**Argus 5.6 is on `main`, on GitHub and in `~/Applications`**, installed from `~/developer/project/argus`. It's one page now: a **Strategies** pill at the top right opens a panel, and the page moves left for it. The panel has the best two strategies this year in green, the worst two in red, a search by name or numbers, and a list. Choosing one explains it, with links to where it comes from. The engine is unchanged. [Design](superpowers/specs/2026-12-26-strategies-panel-design.md).
+**Argus 5.7 is on `main` and in `~/Applications`**, installed from `~/developer/project/argus`. Not pushed: GitHub still has 5.6. A ticker is one page of plain questions, and a **Strategies** pill opens a panel that ranks nine strategies this year. Each has sliders with a live dashed line. There are line names on the chart, coloured pills, and a "Buy a bit every month" card. A win has to beat 99% of random timings. Results from 5.6 are tested again when opened, on the saved prices. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md).
 
 Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
-**Argus 5.7 is built and not merged, installed or pushed.** It's on `feat/sliders-options`, in `~/developer/project/argus-brainstorm`. Each strategy has sliders with a live dashed line, there are nine strategies, line names on the chart, coloured pills, and a "Buy a bit every month" card. A win now has to beat 99% of random timings. Results from 5.6 are tested again when opened, on the saved prices.
-
 ## Next
 
-1. **Kyle:** try 5.7, then say whether to merge and install.
-2. **5.8, options:** delta, theta and the rest, for US tickers only. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). Not started. Waits for his word.
+1. **5.8, options:** delta, theta and the rest, for US tickers only. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). Not started. Waits for his word.
 
 ## Open
 
@@ -81,3 +78,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | Kyle: "Looking good", but choosing a strategy "feels flat". Motion added, then merged into `main`, installed and pushed, as he asked |
 | 2026-12-26 | Kyle asked for the sliders, more strategies, colour with pills, and metrics for option traders. Two agents researched and trialled them. Design written, waiting for his yes |
 | 2026-12-26 | On Kyle's word ("Build 5.7"), sliders, four more strategies, pills and the monthly plan built, reviewed by an Opus agent, seven faults fixed, and driven in the window. Not merged, installed or pushed |
+| 2026-12-26 | On Kyle's word: 5.7 merged into `main` and installed from there. Not pushed |
