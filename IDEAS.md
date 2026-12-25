@@ -13,6 +13,10 @@ From planning the sidebar:
 - The number filter on the tickers you've tested, such as `drop<40`. More useful there than on six strategies.
 - A watchlist, and a note when a strategy changes its mind. Two role-played traders wanted it.
 - Prices within the day.
+- How far the price moved on its last eight results days.
+- A share's dividends year by year, and return on equity for banks.
+- A currency's, future's or coin's own questions. They only have three today.
+- Command-1 to Command-4 for the date ranges.
 - Measures made for banks, which the debt and spare cash figures don't suit.
 
 From the earlier versions (trading games, a portfolio picker and an advisor, on `brainstorm/next`):

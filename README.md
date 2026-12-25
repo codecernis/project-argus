@@ -2,7 +2,7 @@
 
 Search for anything with a price. Argus tests five simple trading strategies on its history, without letting any of them peek at the future, and tells you whether you'd have been better off doing nothing. Usually, yes.
 
-![Bitcoin's price since its first day, with five strategies drawn over it](docs/bitcoin.png)
+![Bitcoin's last five years, with five strategies drawn over it and the sidebar beside it](docs/bitcoin.png)
 
 No live trading. No advice. Mostly humility.
 
@@ -24,7 +24,9 @@ This is the fifth Argus. The first was a Bitcoin bot with a Random Forest and bi
 
 1. **Search** by name or ticker, once Argus has finished being dry about 1929. The menus in the bar pick an exchange and a type: shares, funds, commodities, crypto, currencies or indexes. The last few you tested are underneath.
 2. **Click one.** The first time takes a few seconds. After that it opens at once.
-3. **Read from the top:** how it did overall, its price since the first day with all five strategies over it, then one small chart per strategy. Click a small chart to see only that one, and again to see them all. **Hide strategies** leaves just the price.
+3. **Read the sidebar.** *The stock* answers plain questions: what is it, is the business healthy, is it expensive, how rough is the ride, does it pay you, what's coming, and what's it doing lately. Say how long you might hold it, and the questions that matter most move to the top. Every number has a "How to read this".
+4. **Then the *Strategies* tab:** all five over the price, ranked against just holding. Choose one to see it alone, and what it does.
+5. **Pick a date range** above the chart: this year, 1 year, 5 years or everything. The worst drop and the swing follow it.
 
 Each strategy starts two years after the price does, because it needs those to learn from. It starts with exactly one share's worth, so if its line ends above the price, it made more than holding.
 
@@ -54,7 +56,7 @@ What it can't do:
 
 - **Know your real costs.** They're guesses: 0.03% a trade for funds, 0.05% for shares, 0.15% for crypto.
 - **Earn interest on cash.** Strategies that sit in cash look a bit worse than they should.
-- **Check Yahoo against anyone else.**
+- **Check Yahoo against anyone else.** That goes for sales, profit, debt and dividends too.
 - **Handle futures properly.** `GC=F` jumps whenever one contract hands over to the next. For commodities, use a fund such as `GLD`.
 - **Forgive hindsight.** You picked NVDA knowing how it turned out.
 

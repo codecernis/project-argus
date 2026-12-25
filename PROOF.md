@@ -1,5 +1,31 @@
 # Proof
 
+## 5.3: the stock, in plain questions
+
+Evidence for the [design](docs/superpowers/specs/2026-12-25-sidebar-design.md)'s 5.3 half, gathered on 25 December 2026 on 13 live tickers: AAPL, NVDA, TSM, RIVN, 1155.KL, U11.SI, SHEL.L, SPY, GLD, BTC-USD, GC=F, EURUSD=X and ^GSPC.
+
+| Done means | Evidence |
+|---|---|
+| The numbers are right | An agent wrote its own calculation before opening the code. Every "lately" and date-range figure matched on all 13, the largest gap being rounding. After the fixes it was run again, and "a bad month" was recalculated separately |
+| Company figures are Yahoo's | Compared with raw Yahoo answers for nine tickers |
+| Missing figures never stop a test | `test_a_failure_uses_the_saved_copy`, `test_a_failure_with_nothing_saved`, `test_a_fetch_that_hangs` |
+| The strategies' results didn't change | 72 parts of the results on nine tickers compared with 5.2. The only difference is a proper minus sign in one note |
+| It reads well at every size | 191 pictures taken, and a share, a loss-maker, a bank, a fund, a currency and a future looked at, at 900 by 640 and 1280 by 860 |
+| The window works | Driven: opening by click and by typing, both tabs, hiding, choosing a hidden strategy, Escape twice, typing straight after going back, an outdated result testing itself again, and the holding time surviving a restart |
+| A beginner can learn from it, and a trader isn't missing much | Four agents, then two more on the fixed version. What they found is in [CHECKS.md](CHECKS.md) |
+| Tests pass | `scripts/test`: 11 Python files and 38 Swift tests |
+
+What this doesn't show:
+
+- **The readers were agents playing people.** No real beginner or trader has used it.
+- **Yahoo's company figures weren't checked against any company's own report.**
+- **VoiceOver was never switched on,** and Expand was only looked at in pictures.
+
+Only Kyle can tick these:
+
+- [ ] Open a share you know. Is anything it says wrong?
+- [ ] Show it to the traders who asked. Could they decide whether to look further?
+
 ## 5.2: a dry opening
 
 Evidence for each "Done means" item in the [design](docs/superpowers/specs/2026-12-25-dry-opening-design.md), gathered on 25 December 2026. "Driven" means the same as under 5.1, on a copy of the saved results.
