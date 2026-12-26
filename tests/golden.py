@@ -164,6 +164,7 @@ def answers() -> dict:
     sys.modules.update(modules)
     with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ, {"ARGUS_HOME": temp}), fixed_clock(), \
             mock.patch("secrets.token_hex", return_value="0" * 8):      # a watchlist's id is random
+        os.environ.pop("ARGUS_STORE", None)         # it would win, and may be the real file
         got = run() | {"list": argus("list")}
         got["index"] = saved("tickers/index.json")
         got["try"] = tries(got["results"])

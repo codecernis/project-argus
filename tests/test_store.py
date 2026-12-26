@@ -1,7 +1,9 @@
+import gzip
 import multiprocessing
 import os
 import signal
 import sqlite3
+import threading
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from functools import partial
@@ -14,6 +16,7 @@ from pandas.testing import assert_frame_equal
 
 from argus import data, store
 from argus.files import home, truth
+from tests import test_report
 from tests.test_data import LATER, NOW, PRICES, Home, facts, made, put
 
 FIXED = {"source": "terms", "fetch": "ticker", "price": "close", "reply": "form"}
@@ -124,6 +127,16 @@ class Prices(Store):
             self.same(store.prices("SPY"), frame)
         self.assertEqual(self.count("price"), 1402)
 
+    def test_volumes_dividends_and_splits_are_kept_to_the_digit(self):
+        frame = made(60)
+        frame["Volume"], frame["Dividends"], frame["Splits"] = 1e9, 0.5, 2.0
+        self.save(frame)
+        for rows, (column, value) in enumerate({"Volume": 1e9 + 1, "Dividends": 0.5 + 1e-9, "Splits": 2 + 1e-9}.items(), 61):
+            put(frame, 10, column, value)
+            self.save(frame)
+            self.assertEqual(self.count("price"), rows)
+            self.same(store.prices("SPY"), frame)
+
     def test_rounding_noise_is_not_a_change(self):
         frame = made()
         self.save(frame)
@@ -168,8 +181,38 @@ class Fetches(Store):
         second = self.save(made(60), NOW.replace(hour=23, minute=59, second=59, microsecond=999999))
         third = self.save(made(60), LATER.replace(hour=0))
         self.assertLess(first, second)
+        store.save_prices("QQQ", made(60), facts(), LATER)         # another ticker's fetches don't count
         self.assertEqual([store.as_of("SPY", date(*day)) for day in ((2029, 12, 31), (2030, 1, 1), (2030, 1, 2), (2031, 1, 1))],
                          [None, second, third, third])
+
+    def test_an_older_download_is_refused(self):
+        frame = made(60)
+        first = self.save(frame, LATER)
+        reply = store.save_reply("SPY", {"a": 1}, LATER)
+        for late in (lambda: self.save(frame.iloc[:-1]), lambda: self.save(frame.iloc[:30], drop=False),
+                     lambda: self.save(frame, LATER - timedelta(microseconds=1)), lambda: store.save_reply("SPY", {}, NOW)):
+            with self.assertRaisesRegex(store.Late, "SPY.*2 January 2030"):
+                late()
+        self.assertEqual((self.count("fetch"), self.count("price")), (2, 60))
+        self.assertEqual((store.latest("SPY").id, store.reply("SPY")[0].id), (first, reply))
+        self.assertIsNone(store.as_of("SPY", NOW.date()))
+        self.same(store.prices("SPY"), frame)
+        self.save(frame, LATER)             # the same moment is fine, and so is another ticker's past
+        store.save_prices("QQQ", frame, facts(), NOW)
+
+    def test_replies_and_prices_keep_their_own_time(self):
+        self.save(made(60), LATER)
+        store.save_reply("SPY", {}, NOW)
+        self.assertEqual(store.latest("SPY", "reply").at, NOW)
+
+    def test_a_damaged_reply_is_said(self):
+        store.save_reply("SPY", {"info": {"name": "Made Up Inc"}}, NOW)
+        body = self.sql("select body from reply")[0][0]
+        self.sql("drop trigger reply_no_update")
+        for bad in (b"", b"rubbish", body[:-12], body[:12] + b"\xff\xff" + body[14:], gzip.compress(b"{"), gzip.compress(b"\xff")):
+            self.sql("update reply set body = ?", bad)
+            with self.subTest(bad), self.assertRaisesRegex(store.Damaged, "SPY.*damaged.*argus backup --restore"):
+                store.reply("SPY")
 
     def test_replies_are_kept_whole(self):
         old, new = {"info": {"name": "Čez", "pe": 12.5, "none": None}, "years": []}, {"info": {}}
@@ -291,13 +334,62 @@ class Safe(Store):
             self.refuses("couldn't be used", lambda: store.latest("SPY"), lambda: self.save(made(60)))
 
     def test_a_save_that_fails_leaves_nothing(self):
-        twice = made(60)
-        with self.assertRaisesRegex(store.Damaged, "couldn't be used"):
-            self.save(pd.concat([twice, twice.iloc[-1:]]))
+        with limited("max_page_count=20"):      # room for the tables, but not for the prices
+            self.refuses("full", lambda: self.save(made()))
         self.assertIsNone(store.latest("SPY"))
         self.assertEqual(store.held(), [])
-        self.save(twice)
+        self.save(made(60))
         self.assertEqual(self.count("fetch"), 1)
+
+    def test_untidy_days_and_facts_are_refused(self):
+        good = made(60)
+        def days(index):
+            return good.set_axis(pd.DatetimeIndex(index), axis=0)
+        for name, bad in {"twice": pd.concat([good, good.iloc[-1:]]), "missing": days([*good.index[:-1], pd.NaT]),
+                          "zone": days(good.index.tz_localize("UTC")), "noon": days(good.index + pd.Timedelta(hours=12)),
+                          "text": good.set_axis(good.index.strftime("%Y-%m-%d"), axis=0)}.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                self.save(bad)
+        for wrong in (facts() | {"name": None}, facts() | {"kind": 3}, {"name": "Made Up Inc"}):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                store.save_prices("SPY", good, wrong, NOW)
+        self.assertFalse(truth().exists())
+
+    def test_what_is_held_is_read_under_the_lock(self):
+        old, waiting = made(60), threading.Event()
+        self.save(old)
+        other = sqlite3.connect(truth(), autocommit=True, check_same_thread=False)
+        self.addCleanup(other.close)
+        other.execute("begin immediate")
+        columns = "source, what, ticker, at, name, kind, currency, timezone, said, argus, yfinance"
+        other.execute(f"insert into fetch({columns}) select {columns} from fetch")
+        other.execute("insert into price select ticker, day, 2, 0, open, high, low, 123.0, volume, dividends, splits from price"
+                      " where day = ?", (f"{old.index[10]:%Y-%m-%d}",))
+
+        class Waits(sqlite3.Connection):
+            def execute(self, sql, *values):
+                if sql == "begin immediate":
+                    waiting.set()
+                return super().execute(sql, *values)
+        with mock.patch.object(store.sqlite3, "connect", partial(sqlite3.connect, factory=Waits)):
+            second = threading.Thread(target=self.save, args=(old, LATER))
+            second.start()
+            self.assertTrue(waiting.wait(30))
+            other.execute("commit")
+            second.join()
+        self.assertEqual(store.prices("SPY", upto=2).Close.iloc[10], 123.0)
+        self.same(store.prices("SPY"), old)
+
+    def test_the_settings_are_in_force(self):
+        for setting, wanted in (("foreign_keys", 1), ("synchronous", 2)):
+            with limited(f"{setting}=off"), store.saving() as con:
+                self.assertEqual(con.execute(f"pragma {setting}").fetchone(), (wanted,))
+        self.refuses("couldn't be used", lambda: self.save(made(60), source="nobody"))
+        self.refuses("permission", lambda: store.ask("insert into about values('a', 'b')"))
+        self.assertEqual((self.count("fetch"), self.count("about")), (0, 0))
+        self.sql("pragma journal_mode=wal")
+        self.save(made(60))
+        self.assertEqual(self.sql("pragma journal_mode"), [("delete",)])
 
     def test_four_programs_at_once_lose_nothing(self):
         start = NEW.Barrier(4)
@@ -321,10 +413,13 @@ class Safe(Store):
             self.assertEqual(truth().read_bytes(), bad)
 
     def test_a_file_that_is_not_ours_is_refused(self):
+        self.sql("pragma journal_mode=wal")
         self.sql("create table other(x)")
+        whole = truth().read_bytes()
         for use in (lambda: store.latest("SPY"), lambda: self.save(made(60))):
             with self.assertRaises(store.Damaged):
                 use()
+            self.assertEqual(truth().read_bytes(), whole)
 
     def test_a_newer_file_is_refused(self):
         self.save(made(60))
@@ -334,17 +429,34 @@ class Safe(Store):
                 use()
 
     def test_a_synced_folder_is_refused(self):
-        for name in ("Mobile Documents", "Dropbox", "OneDrive"):
+        for name, said in {"Mobile Documents": "iCloud", "Dropbox": "Dropbox", "Dropbox (Work)": "Dropbox",
+                           "OneDrive-Personal": "OneDrive", "CloudStorage": "a synced folder"}.items():
             place = home() / name / "argus.db"
-            link = home() / f"link to {name[:3]}"
+            link = home() / f"link {len(name)}"
             place.parent.mkdir()
             link.symlink_to(place.parent)
             for path in (place, link / "argus.db"):
                 with self.subTest(path), mock.patch.dict(os.environ, ARGUS_STORE=str(path)):
                     for use in (lambda: store.latest("SPY"), lambda: self.save(made(60))):
-                        with self.assertRaisesRegex(store.Damaged, "iCloud" if "Mobile" in name else name):
+                        with self.assertRaisesRegex(store.Damaged, said):
                             use()
             self.assertEqual(list(place.parent.iterdir()), [])
+
+    def test_a_folder_that_only_sounds_synced_is_fine(self):
+        for name in ("MyDropboxNotes", "CloudStorage notes"):
+            with self.subTest(name), mock.patch.dict(os.environ, ARGUS_STORE=str(home() / name / "Dropbox.db")):
+                self.save(made(60))
+                self.same(store.prices("SPY"), made(60))
+
+    def test_the_tests_leave_the_real_file_alone(self):
+        with mock.patch.dict(os.environ, ARGUS_STORE="/real/argus.db"):
+            for case in (Home(), test_report.Home()):
+                try:
+                    case.setUp()
+                    self.assertEqual(truth(), home() / "argus.db")
+                finally:
+                    case.doCleanups()
+                self.assertEqual(str(truth()), "/real/argus.db")
 
     def test_a_copy_reads_but_never_saves(self):
         self.save(made(60))
