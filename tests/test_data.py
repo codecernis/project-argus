@@ -543,6 +543,20 @@ class Yahoo(Home):
                 self.yahoo(error)
             self.assertEqual(isinstance(caught.exception, data.Busy), isinstance(error, YFRateLimitError))
 
+    def test_only_a_lost_connection_is_no_network(self):
+        from curl_cffi.requests import exceptions as curl
+        from requests import exceptions as plain
+        from yfinance.exceptions import YFException
+        answered = mock.Mock(status_code=503)
+        for error in [ConnectionError("x"), TimeoutError("x"), curl.DNSError("x", 6), curl.Timeout("x", 28), curl.ProxyError("x", 5), curl.SSLError("x", 35),
+                      curl.HTTPError("stream closed", 92), curl.IncompleteRead("x", 18), plain.ConnectionError("x"), plain.ReadTimeout("x"), plain.ChunkedEncodingError("x")]:
+            with self.subTest(error=error):
+                self.assertIs(type(data.trouble(error)), data.Offline)
+        for error in [curl.HTTPError("HTTP Error 503: ", 0, answered), plain.HTTPError("503 Server Error", response=answered), curl.JSONDecodeError("x", "", 0),
+                      plain.JSONDecodeError("x", "", 0), YFException("Empty fundamentals-timeseries result"), KeyError("x"), PermissionError("x")]:
+            with self.subTest(error=error):
+                self.assertIs(type(data.trouble(error)), data.Garbled)
+
 
 if __name__ == "__main__":
     unittest.main()

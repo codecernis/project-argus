@@ -1,6 +1,7 @@
 """One ticker's prices: download, check, save, and read as of a version."""
 import logging
 import re
+import socket
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -28,11 +29,16 @@ class NoData(Exception):
 
 
 class Offline(Exception):
-    """Yahoo couldn't be reached, which says nothing about the ticker."""
+    """Yahoo couldn't be reached, which says nothing about the ticker. `came` is what arrived before that, if anything."""
+    came = None
 
 
 class Busy(Offline):
     """Yahoo asked for fewer downloads, so the next one has to wait."""
+
+
+class Garbled(Offline):
+    """Yahoo answered, but not with anything usable. To the app that's no better than no answer."""
 
 
 class Young(NoData):
@@ -92,19 +98,31 @@ def quiet_yahoo():
     return yfinance
 
 
+def trouble(error: Exception) -> Offline:
+    """What went wrong at yfinance: told to slow down, the connection failed, or the answer was no use."""
+    from curl_cffi.requests import exceptions as curl       # what yfinance downloads with, or requests if it can't
+    from requests import exceptions as plain
+    from yfinance.exceptions import YFRateLimitError
+    if isinstance(error, YFRateLimitError):
+        return Busy(str(error))
+    lost = (ConnectionError, TimeoutError, socket.gaierror, curl.ConnectionError, curl.Timeout, curl.ProxyError,
+            plain.ConnectionError, plain.Timeout, plain.ChunkedEncodingError)
+    if isinstance(error, lost) or isinstance(error, curl.HTTPError) and error.code:     # curl's own code, for a stream that broke. A 404 has none
+        return Offline(str(error))
+    return Garbled(f"{type(error).__name__}: {error}")
+
+
 def yahoo(ticker: str) -> tuple[pd.DataFrame, dict]:
     yfinance = quiet_yahoo()
-    from yfinance.exceptions import YFRateLimitError, YFTickerMissingError
+    from yfinance.exceptions import YFTickerMissingError
     try:
         found = yfinance.Ticker(ticker)
         frame = found.history(period="max", interval="1d", auto_adjust=False, actions=True)
         meta = found.history_metadata
     except YFTickerMissingError as error:
         raise unknown(ticker) from error
-    except YFRateLimitError as error:
-        raise Busy(str(error)) from error
     except Exception as error:
-        raise Offline(str(error)) from error
+        raise trouble(error) from error
     frame = frame.rename(columns={"Stock Splits": "Splits"}).reindex(columns=COLUMNS)
     frame = frame.fillna({"Volume": 0, "Dividends": 0, "Splits": 0})
     frame.index = frame.index.tz_localize(None).normalize()
@@ -150,7 +168,7 @@ def day(date) -> str:
 
 
 def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None, bool]:
-    """Everything after the last unusable day, the note saying why it starts there, and whether that's a wrong price and not a gap."""
+    """Everything after the last unusable day, the note saying why it starts there, and whether any price is wrong, not only missing."""
     prices = frame[PRICES]
     close = frame.Close.where(frame.Close > 0)
     paid = frame.Dividends
@@ -165,11 +183,11 @@ def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None, bool]:
          "on {} the price moved more than 10 times in a day with no split"),
         (gap > 15, 0, "there were no prices for over 15 days before it"),
     ]
-    start, why, wrong = 0, None, False
+    start, why, wrong = 0, None, any(bad.any() for bad, _, _ in faults[:-1])        # the last is a gap
     for bad, after, words in faults:
         found = np.flatnonzero(bad.to_numpy())
         if len(found) and found[-1] + after > start:
-            start, why, wrong = found[-1] + after, words.format(day(frame.index[found[-1]])), bad is not faults[-1][0]
+            start, why = found[-1] + after, words.format(day(frame.index[found[-1]]))
     if start >= len(frame):
         return frame.iloc[:0], None, wrong
     return frame.iloc[start:], why and f"Uses prices from {day(frame.index[start])}: {why}.", wrong
