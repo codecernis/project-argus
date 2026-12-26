@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Asks the real engine for the answers `Argus --shots FOLDER compare` draws, since pictures run no engine. Saves them in ARGUS_HOME/compare-shots, so point that at a copy.
+
+    ARGUS_HOME=<a copy of the data> scripts/compare-shots"""
+import json
+import os
+import subprocess
+from pathlib import Path
+
+HOME, ROOT = Path(os.environ["ARGUS_HOME"]), Path(__file__).resolve().parents[1]
+SETS = {
+    "2": {"tickers": ["NVDA", "1155.KL"]},
+    "3": {"tickers": ["NVDA", "1155.KL", "SPY"]},
+    "4": {"tickers": ["MP", "HOGS.L", "U11.SI", "ZS=F"], "range": "Max"},
+}
+(HOME / "compare-shots").mkdir(exist_ok=True)
+engine = subprocess.Popen([ROOT / ".venv/bin/argus", "compare"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+for name, question in SETS.items():
+    print(json.dumps({"id": 1, "currency": "MYR", "range": "5Y"} | question), file=engine.stdin, flush=True)
+    line = engine.stdout.readline()
+    got = json.loads(line)
+    if got["trouble"] or got["untested"]:
+        raise SystemExit(f"{name}: {got}")
+    (HOME / f"compare-shots/{name}.json").write_text(line)
+    print(name, len(line) // 1024, "kB", got["from"], got["to"], got["notes"])
+engine.stdin.close()
