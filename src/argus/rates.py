@@ -123,40 +123,30 @@ def pair(currency: str) -> str:
 
 @data.plainly()
 def load(currency: str) -> tuple[datetime | None, pd.Series]:
-    """The rates held: when fetched, and tidied. Days dropped since still count, so a short answer from Yahoo loses no history."""
-    fetch = store.latest(pair(currency))
-    if fetch is None:
-        return None, pd.Series(dtype=float, index=pd.DatetimeIndex([]))
-    close = store.prices(fetch.ticker, fetch.id, gone=True).Close
-    return fetch.at, tidy(close[close > 0])
-
-
-def history(ticker: str, sent: pd.DataFrame, facts: dict, saved, now: datetime) -> dict | None:
-    """What to save a download with if it can be the ticker's full history, by the check a test makes. None if it can't."""
-    if not saved:
-        return None if sent.empty else {"drop": False}
-    try:
-        frame, info = data.choose(ticker, sent, facts, saved, now)
-    except data.NoData:
-        return None
-    return {"said": info["said"]} if frame is sent else None
+    """The rates held: when fetched, and tidied. Each day has the newest one sent, so a short answer from Yahoo loses no history."""
+    ticker = pair(currency)
+    fetches = [store.latest(ticker, what) for what in ("prices", "closes")]
+    return max((fetch.at for fetch in fetches if fetch), default=None), tidy(store.closes(ticker))
 
 
 @data.plainly()
 def save(currency: str, close: pd.Series, frame: pd.DataFrame, facts: dict, now: datetime) -> None:
-    """Keep a download whole if it can be the full history. Rates that aren't held after that are kept as closes, which leave the history alone."""
+    """Keep a download as the ticker's history if a test would, and as closes if not. Closes leave the history alone."""
     ticker, sent = pair(currency), data.finished(frame, facts["timezone"], now)
     for _ in range(data.TRIES):
         seen, saved = data.newest(ticker), data.load(ticker)
-        how = history(ticker, sent, facts, saved, now)
         try:
-            if how:
-                seen = store.save_prices(ticker, sent, facts, now, seen=seen, **how)
-            held = store.prices(ticker, gone=True).Close.reindex(close.index)
-            new = close[~np.isclose(close, held, rtol=1e-7, atol=0)]
-            if len(new) or not how:         # with nothing new, one day still shows that Yahoo answered
-                rest = (new if len(new) else close[-1:]).to_frame().reindex(columns=data.COLUMNS)
-                store.save_prices(ticker, rest, facts, now, [data.CLOSES], drop=False, seen=seen)
+            chosen, info = data.choose(ticker, sent, facts, saved, now)
+        except data.NoData:
+            chosen = None
+        try:
+            if chosen is sent:
+                data.save(ticker, sent, info, seen)
+                close = close[~close.index.isin(sent.index)]        # a newest day still without its open
+            elif saved and saved[1]["checked"] > now:
+                return          # a test has newer ones
+            if len(close):
+                store.save_closes(ticker, close, facts, now)
             return
         except store.Moved:
             continue

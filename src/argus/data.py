@@ -22,7 +22,6 @@ COSTS = {"ETF": 3.0, "MUTUALFUND": 3.0, "EQUITY": 5.0, "CRYPTOCURRENCY": 15.0,
 STOPPED = pd.Timedelta(days=15)     # longer than any holiday
 SETTLING = 5              # the newest days, which Yahoo may still correct
 TRIES = 5                 # at saving, when another program keeps saving first
-CLOSES = "Only the closing prices were kept, for the exchange rates."      # said by a fetch that isn't a history
 
 
 class NoData(Exception):
@@ -284,21 +283,14 @@ def newest(ticker: str) -> int | None:
 
 @plainly()
 def load(ticker: str) -> tuple[pd.DataFrame, dict] | None:
-    """The newest full history held. Exchange rates may be saved from closes alone, which can't stand in for one."""
+    """The newest prices held."""
     fetch = store.latest(ticker)
-    while fetch:
-        if CLOSES not in fetch.said:
-            saved = held(fetch)
-            whole = saved[0][PRICES].notna().all(axis=1)
-            if not ticker.endswith("=X") or whole.iloc[-1] and whole.mean() > 0.5:       # every tested history ends on a whole day
-                return saved
-        fetch = store.newest(ticker, "prices", fetch.id - 1)
-    return None
+    return held(fetch) if fetch else None
 
 
 @plainly()
-def save(ticker: str, frame: pd.DataFrame, info: dict, seen: int | None) -> int:
-    """Keep a download that was compared with fetch `seen`, and give its version."""
+def save(ticker: str, frame: pd.DataFrame | None, info: dict, seen: int | None) -> int:
+    """Keep a download that was compared with fetch `seen`, or only its note, and give its version."""
     return store.save_prices(ticker, frame, info, info["checked"], info["said"], seen=seen)
 
 
@@ -306,11 +298,10 @@ def save(ticker: str, frame: pd.DataFrame, info: dict, seen: int | None) -> int:
 def at(ticker: str, version: int | None = None) -> Prices:
     """The prices exactly as one fetch left them, or the newest ones. Never downloads."""
     ticker = clean(ticker)
-    fetch = None if version is None else store.newest(ticker, "prices", version)
-    saved = load(ticker) if version is None else held(fetch) if fetch and fetch.id == version else None
-    if not saved:
+    fetch = store.newest(ticker, "prices", version)
+    if fetch is None or version not in (None, fetch.id):
         raise NoData(f"Argus doesn't have the prices this needs for {ticker}. Test it again.")
-    return build(ticker, *saved, saved[1]["checked"])
+    return build(ticker, *held(fetch), fetch.at)
 
 
 def _old_files(ticker: str) -> tuple[pd.DataFrame, dict] | None:       # move.py will take this
@@ -373,7 +364,7 @@ def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
     for _ in range(TRIES):
         frame, info = choose(ticker, sent, facts, saved, now)      # a refused ticker raises here, before anything is written
         try:
-            version = save(ticker, frame, info, seen)
+            version = save(ticker, frame if frame is sent else None, info, seen)       # Yahoo didn't send the old prices again
         except store.Moved:
             seen, saved = newest(ticker), load(ticker)
         except (store.Late, store.Copy) as error:

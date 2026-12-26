@@ -383,6 +383,7 @@ class Saved(Home):
         self.assertIn(fetch.said[0], got.notes)
         self.assertIn("fewer days", fetch.said[0])
         self.assertEqual(len(store.prices("SPY")), 1400)
+        self.assertEqual(store.ask("select count(*) from price where fetch = ?", fetch.id), [(0,)])       # Yahoo didn't send the old ones again
 
     def test_no_network_uses_the_saved_copy(self):
         first = self.get(made())

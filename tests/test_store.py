@@ -106,13 +106,10 @@ class Prices(Store):
         self.same(store.prices("SPY"), new)
         self.same(store.prices("SPY", upto=first), old)
 
-    def test_a_lost_day_can_be_kept(self):
+    def test_a_lost_day_can_still_be_read(self):
         old = made()
         new = old.drop(old.index[50])
         self.save(old)
-        self.save(new, LATER, drop=False)
-        self.assertEqual(self.count("price"), 1400)
-        self.same(store.prices("SPY"), old)
         self.save(new, LATER)
         self.same(store.prices("SPY"), new)
         self.same(store.prices("SPY", gone=True), old)
@@ -158,6 +155,81 @@ class Prices(Store):
         self.same(got, made(60).iloc[:0])
 
 
+class Closes(Store):
+    """Closing prices by themselves, for exchange rates."""
+    def close(self, close, at=NOW):
+        return store.save_closes("SPY", close, facts(), at)
+
+    def test_a_history_never_sees_them(self):
+        old = made(60)
+        first = self.save(old)
+        found = store.held()
+        mine = self.close(made(70).Close * 1.01, LATER)
+        self.same(store.prices("SPY"), old)
+        self.same(store.prices("SPY", upto=mine), old)
+        self.assertEqual((store.latest("SPY").id, store.latest("SPY", "closes").id), (first, mine))
+        self.assertEqual((store.held(), store.as_of("SPY", LATER.date())), (found, first))
+        self.save(old, LATER, seen=first)           # and they move nothing
+        self.assertEqual(self.sql("select count(*) from price where gone")[0][0], 0)
+
+    def test_a_ticker_with_only_closes_has_no_history(self):
+        self.close(made(60).Close)
+        self.assertTrue(store.prices("SPY").empty)
+        self.assertEqual((store.latest("SPY"), store.held(), store.as_of("SPY", LATER.date())), (None, [], None))
+        self.save(made(50), seen=None)
+        self.same(store.prices("SPY"), made(50))
+
+    def test_the_newest_close_sent_is_read(self):
+        old = made(60)
+        self.save(old)
+        close = old.Close.iloc[-3:] * [1, 1.01, 1]
+        self.close(close, LATER)
+        self.assertEqual(self.count("price"), 61)
+        want = old.Close.copy()
+        want.iloc[-2] = close.iloc[-2]
+        self.assertEqual(store.closes("SPY").to_dict(), want.to_dict())
+        short = old.drop(old.index[[5, 58]])        # days that are gone keep their last close
+        self.save(short, LATER)
+        self.assertEqual(store.closes("SPY").to_dict(), want.to_dict())
+        self.save(old, LATER)           # the same as the history held before, but newer than the close
+        self.assertEqual(store.closes("SPY").to_dict(), old.Close.to_dict())
+        self.save(old, LATER)
+        self.assertEqual(self.count("price"), 65)
+        self.assertTrue(store.closes("QQQ").empty)
+
+    def test_a_whole_download_wins_over_a_newer_close(self):
+        old = made(60)
+        first = self.save(old)
+        self.close(old.Close.iloc[-3:] * 1.01, LATER)
+        self.save(old, LATER)
+        self.assertEqual(store.closes("SPY").to_dict(), old.Close.to_dict())
+        self.assertEqual(self.count("price"), 66)
+        self.same(store.prices("SPY"), old)
+        self.same(store.prices("SPY", upto=first), old)
+
+    def test_a_close_that_is_not_a_price_is_passed_over(self):
+        old = made(60)
+        self.save(old)
+        for bad in (np.nan, 0.0, -1.0):
+            new = old.copy()
+            put(new, 10, "Close", bad)
+            self.save(new, LATER)
+            self.assertEqual(store.closes("SPY").to_dict(), old.Close.to_dict())
+
+    def test_older_closes_are_refused(self):
+        self.save(made(60), LATER)
+        self.close(made(60).Close, LATER)
+        with self.assertRaises(store.Late):
+            self.close(made(60).Close)
+
+    def test_a_download_that_was_not_kept_leaves_its_note(self):
+        old = made(60)
+        self.save(old)
+        found = self.save(None, LATER, said=["Yahoo hiccuped."])
+        self.assertEqual((store.latest("SPY").id, store.latest("SPY").said, self.count("price")), (found, ["Yahoo hiccuped."], 60))
+        self.same(store.prices("SPY", upto=found), old)
+
+
 class Fetches(Store):
     def test_a_fetch_says_what_and_when(self):
         there = NOW.astimezone(timezone(timedelta(hours=8)))
@@ -186,7 +258,7 @@ class Fetches(Store):
         frame = made(60)
         first = self.save(frame, LATER)
         reply = store.save_reply("SPY", {"a": 1}, LATER)
-        for late in (lambda: self.save(frame.iloc[:-1]), lambda: self.save(frame.iloc[:30], drop=False),
+        for late in (lambda: self.save(frame.iloc[:-1]), lambda: self.save(None),
                      lambda: self.save(frame, LATER - timedelta(microseconds=1)), lambda: store.save_reply("SPY", {}, NOW)):
             with self.assertRaisesRegex(store.Late, "SPY.*2 January 2030"):
                 late()
