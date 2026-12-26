@@ -31,6 +31,14 @@ class Offline(Exception):
     """Yahoo couldn't be reached, which says nothing about the ticker."""
 
 
+class Busy(Offline):
+    """Yahoo asked for fewer downloads, so the next one has to wait."""
+
+
+class Young(NoData):
+    """Too few days to test, with no wrong prices to blame, so time will mend it."""
+
+
 @dataclass(frozen=True)
 class Prices:
     ticker: str
@@ -86,13 +94,15 @@ def quiet_yahoo():
 
 def yahoo(ticker: str) -> tuple[pd.DataFrame, dict]:
     yfinance = quiet_yahoo()
-    from yfinance.exceptions import YFTickerMissingError
+    from yfinance.exceptions import YFRateLimitError, YFTickerMissingError
     try:
         found = yfinance.Ticker(ticker)
         frame = found.history(period="max", interval="1d", auto_adjust=False, actions=True)
         meta = found.history_metadata
     except YFTickerMissingError as error:
         raise unknown(ticker) from error
+    except YFRateLimitError as error:
+        raise Busy(str(error)) from error
     except Exception as error:
         raise Offline(str(error)) from error
     frame = frame.rename(columns={"Stock Splits": "Splits"}).reindex(columns=COLUMNS)
@@ -139,8 +149,8 @@ def day(date) -> str:
     return f"{date.day} {date:%B %Y}"
 
 
-def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
-    """Everything after the last unusable day, and the note saying why it starts there."""
+def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None, bool]:
+    """Everything after the last unusable day, the note saying why it starts there, and whether that's a wrong price and not a gap."""
     prices = frame[PRICES]
     close = frame.Close.where(frame.Close > 0)
     paid = frame.Dividends
@@ -155,14 +165,14 @@ def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
          "on {} the price moved more than 10 times in a day with no split"),
         (gap > 15, 0, "there were no prices for over 15 days before it"),
     ]
-    start, why = 0, None
+    start, why, wrong = 0, None, False
     for bad, after, words in faults:
         found = np.flatnonzero(bad.to_numpy())
         if len(found) and found[-1] + after > start:
-            start, why = found[-1] + after, words.format(day(frame.index[found[-1]]))
+            start, why, wrong = found[-1] + after, words.format(day(frame.index[found[-1]])), bad is not faults[-1][0]
     if start >= len(frame):
-        return frame.iloc[:0], None
-    return frame.iloc[start:], why and f"Uses prices from {day(frame.index[start])}: {why}."
+        return frame.iloc[:0], None, wrong
+    return frame.iloc[start:], why and f"Uses prices from {day(frame.index[start])}: {why}.", wrong
 
 
 def filled(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
@@ -217,11 +227,11 @@ def widen(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
 def build(ticker: str, raw: pd.DataFrame, info: dict, now: datetime) -> Prices:
     whole, missing = filled(raw)
     real, fakes = untraded(whole)
-    frame, cut = usable(real)
+    frame, cut, wrong = usable(real)
     frame, widened = widen(frame)
     days = days_in_year(frame.index)
     if len(frame) < 5 * days:
-        raise NoData(f"{ticker} needs 5 years of daily prices, and has {years(frame, days)}.")
+        raise (NoData if wrong else Young)(f"{ticker} needs 5 years of daily prices, and has {years(frame, days)}.")
     kind = info["kind"]
     leap = jump(frame, kind)
     got = Prices(ticker, info["name"], kind, info["currency"], frame,
@@ -333,20 +343,42 @@ def fallback(ticker: str, saved: tuple[pd.DataFrame, dict], why: str, now: datet
     return build(ticker, frame, info | {"said": info["said"] + [why]}, now)
 
 
-def choose(ticker: str, sent: pd.DataFrame, facts: dict, saved: tuple[pd.DataFrame, dict] | None, now: datetime) -> tuple[pd.DataFrame, dict]:
-    """The history to keep after a download, the one sent or the one held. A ticker that's refused raises."""
+def compared(ticker: str, sent: pd.DataFrame, facts: dict, saved: tuple[pd.DataFrame, dict] | None, now: datetime) -> tuple[pd.DataFrame, dict]:
+    """The history to keep after a download, the one sent or the one held."""
     frame, said = compare(sent, saved[0]) if saved else (sent, [])
     if frame.empty:
         raise unknown(ticker)
-    info = facts | {"checked": now, "said": said}
+    return frame, facts | {"checked": now, "said": said}
+
+
+def choose(ticker: str, sent: pd.DataFrame, facts: dict, saved: tuple[pd.DataFrame, dict] | None, now: datetime) -> tuple[pd.DataFrame, dict]:
+    """The history to keep, if it can be tested. A ticker that's refused raises."""
+    frame, info = compared(ticker, sent, facts, saved, now)
     build(ticker, frame, info, now)
     return frame, info
+
+
+def keep(ticker: str, raw: pd.DataFrame, facts: dict, now: datetime, choose=choose) -> int:
+    """Check a download against what's held, save it, and give its version. A refused one raises before anything is written."""
+    sent = finished(raw, facts["timezone"], now)
+    for _ in range(TRIES):
+        seen, saved = newest(ticker), load(ticker)      # in this order, so a save in between is noticed
+        frame, info = choose(ticker, sent, facts, saved, now)
+        try:
+            version = save(ticker, frame if frame is sent else None, info, seen)       # Yahoo didn't send the old prices again
+        except store.Moved:
+            continue
+        if ticker.endswith("=X"):       # rates read these too, and won't ask again today
+            close = closed(raw, facts["timezone"], now)
+            save_closes(ticker, close[~close.index.isin(sent.index)] if frame is sent else close, facts, now)
+        return version
+    raise NoData(f"Another program keeps saving prices for {ticker}, so try again soon.")
 
 
 def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
     ticker = clean(ticker)
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    seen, saved = newest(ticker), load(ticker)      # in this order, so a save in between is noticed
+    saved = load(ticker)
     if saved:
         checked, zone = saved[1]["checked"], saved[1]["timezone"]
         if today(zone, checked) == today(zone, now) and timedelta(0) <= now - checked < timedelta(hours=12):
@@ -357,27 +389,19 @@ def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
         if not saved:
             if isinstance(error, NoData):
                 raise
+            if isinstance(error, Busy):
+                raise NoData(f"Yahoo asked Argus to slow down, so try {ticker} again in a few minutes.") from error
             raise NoData(f"Couldn't reach Yahoo for {ticker}; is the network on?") from error
-        why = "Couldn't reach Yahoo" if isinstance(error, Offline) else "Yahoo sent nothing this time"
+        why = ("Yahoo asked Argus to slow down" if isinstance(error, Busy) else
+               "Couldn't reach Yahoo" if isinstance(error, Offline) else "Yahoo sent nothing this time")
         return fallback(ticker, saved, f"{why}, so this uses the prices saved on {day(saved[1]['checked'])}.", now)
-    sent = finished(raw, facts["timezone"], now)
-    for _ in range(TRIES):
-        frame, info = choose(ticker, sent, facts, saved, now)      # a refused ticker raises here, before anything is written
-        try:
-            version = save(ticker, frame if frame is sent else None, info, seen)       # Yahoo didn't send the old prices again
-        except store.Moved:
-            seen, saved = newest(ticker), load(ticker)
-        except (store.Late, store.Copy) as error:
-            saved = load(ticker)        # again, as another program may have just saved it
-            if not saved:
-                raise NoData(str(error)) from error
-            return fallback(ticker, saved, str(error), now)
-        else:
-            if ticker.endswith("=X"):       # rates read these too, and won't ask again today
-                close = closed(raw, facts["timezone"], now)
-                save_closes(ticker, close[~close.index.isin(sent.index)] if frame is sent else close, facts, now)
-            return at(ticker, version)      # what's held, which passes over rounding noise, so the version gives this answer again
-    raise NoData(f"Another program keeps saving prices for {ticker}, so try again soon.")
+    try:
+        return at(ticker, keep(ticker, raw, facts, now))        # what's held, which passes over rounding noise, so the version gives this answer again
+    except (store.Late, store.Copy) as error:
+        saved = load(ticker)        # again, as another program may have just saved it
+        if not saved:
+            raise NoData(str(error)) from error
+        return fallback(ticker, saved, str(error), now)
 
 
 def adjust(frame: pd.DataFrame) -> pd.DataFrame:

@@ -408,3 +408,48 @@ def held() -> list[dict]:
     return [{"ticker": ticker, "first": date.fromisoformat(first), "last": date.fromisoformat(last), "days": days,
              "fetched": datetime.fromisoformat(at), "name": name, "kind": kind, "currency": currency}
             for ticker, first, last, days, at, name, kind, currency in ask(HELD)]
+
+
+# What's waiting to be collected. It's a to-do list and not a figure, so these rows do change.
+
+@dataclass(frozen=True)
+class Job:
+    ticker: str
+    what: str
+    state: str              # waiting, done or failed
+    asked: datetime
+    tried: datetime | None
+    said: str | None        # why it failed
+
+
+def queue(tickers: list[str], what: str, at: datetime, listed=False) -> None:
+    """Add to what's waiting. One that's done or failed waits again. Listed says these finish the whole list, which happens once."""
+    at = stamp(at)
+    with saving() as con:
+        if listed and not con.execute("insert or ignore into about values('listed_at', ?)", (at,)).rowcount:
+            return
+        con.executemany("insert into job(ticker, what, state, asked) values(?, ?, 'waiting', ?) on conflict(ticker, what)"
+                        " do update set state = 'waiting', asked = excluded.asked, said = null where state <> 'waiting'",
+                        [(ticker, what, at) for ticker in tickers])
+
+
+def listed() -> bool:
+    return bool(ask("select 1 from about where key = 'listed_at'"))
+
+
+def finish(ticker: str, what: str, state: str, said: str | None, at: datetime) -> None:
+    with saving() as con:
+        con.execute("update job set state = ?, said = ?, tried = ? where ticker = ? and what = ?", (state, said, stamp(at), ticker, what))
+
+
+def jobs(state: str | None = None) -> list[Job]:
+    """In the order they were asked for."""
+    return [Job(ticker, what, now, datetime.fromisoformat(asked), tried and datetime.fromisoformat(tried), said)
+            for ticker, what, now, asked, tried, said in ask("select ticker, what, state, asked, tried, said from job"
+                                                             " where ?1 is null or state = ?1 order by asked, what, ticker", state)]
+
+
+def fetched() -> list[tuple[str, datetime]]:
+    """Every ticker with prices, and when they were last fetched, oldest first."""
+    return [(ticker, datetime.fromisoformat(at)) for ticker, at in
+            ask("select ticker, max(at) from fetch where what = 'prices' group by ticker order by 2, 1")]

@@ -395,6 +395,11 @@ class Saved(Home):
         self.assertFalse(data.folder("SPY").exists())
         self.assertFalse(truth().exists())
 
+    def test_told_to_slow_down(self):
+        self.assertEqual(self.refused(data.Busy()), "Yahoo asked Argus to slow down, so try SPY again in a few minutes.")
+        self.get(made())
+        self.assertIn("Yahoo asked Argus to slow down, so this uses the prices saved on 1 January 2030.", self.get(data.Busy(), LATER).notes)
+
     def test_unknown_ticker(self):
         self.assertEqual(self.refused(data.unknown("SPY")),
                          "Yahoo has no daily prices for SPY. Check the spelling, or it may have stopped trading.")
@@ -534,8 +539,9 @@ class Yahoo(Home):
             with self.assertRaisesRegex(data.NoData, "Check the spelling"):
                 self.yahoo(error)
         for error in [ConnectionError("no route"), YFRateLimitError(), ValueError("not json")]:
-            with self.assertRaises(data.Offline):
+            with self.assertRaises(data.Offline) as caught:
                 self.yahoo(error)
+            self.assertEqual(isinstance(caught.exception, data.Busy), isinstance(error, YFRateLimitError))
 
 
 if __name__ == "__main__":
