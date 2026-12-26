@@ -421,7 +421,7 @@ class Asking(Saved):
                                      (["AAA", " aaa"], {}, "twice"), (["AAA"], {}, "two tickers"), ([], {}, "two tickers"),
                                      (["AAA", "BBB"], {"currency": "XXX"}, "currency"), (["AAA", "BBB"], {"range": "2W"}, "range"),
                                      (["AAA", "../x"], {}, "isn't a ticker"), (["AAA", 3], {}, "didn't work"),
-                                     (["AAA", "BBB"], {"mix": {}}, "aren't ready")):
+                                     (["AAA", "BBB"], {"mix": {}}, "weight")):
             with self.subTest(tickers=tickers, more=more):
                 got = self.ask(*tickers, **more)
                 self.assertEqual(set(got), {"id", "trouble"})
