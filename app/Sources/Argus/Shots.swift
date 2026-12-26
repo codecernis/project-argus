@@ -223,48 +223,29 @@ private func watchShots(_ home: Home, _ add: (String, Double, Double, Home, (Mod
     }
 }
 
-/// Mixes over ARGUS_HOME/compare-shots/2.json, 3.json and 4.json. The figures are made up from each reply's own lines, as the engine's example is laid out.
+/// Mixes, as the engine answered them, from ARGUS_HOME/compare-shots.
 private func mixShots(_ home: Home, _ add: (String, Double, Double, Home, (Model) -> Void) -> Void) {
-    let read = { (name: String) in (try? Data(contentsOf: home.url.appendingPathComponent("compare-shots/\(name).json"))).flatMap { try? JSONDecoder().decode(Compared.self, from: $0) } }
-    func made(_ r: Compared, _ weights: [Int], from start: Int = 0, note: String? = nil) -> Mixed {
-        let lines = r.tickers.map { t in (t.line ?? []).dropFirst(start) }.map { l in l.map { $0 / (l.first ?? 1) * 100 } }
-        let dates = Array(r.dates.dropFirst(start)), years = Double(daysBetween(dates[0], r.to) ?? 365) / 365.25
-        let figures = { (l: [Double]) -> (growth: Double, annual: Double, drop: Double) in
-            var top = 0.0, drop = 0.0
-            for v in l { top = max(top, v); drop = min(drop, v / top - 1) }
-            let all = (l.last ?? 100) / 100
-            return (all - 1, pow(all, 1 / years) - 1, drop)
-        }
-        let line = dates.indices.map { i in zip(lines, weights).reduce(0) { $0 + $1.0[i] * Double($1.1) / 100 } }
-        let parts = zip(r.tickers, lines).map { t, l in let f = figures(l); return Mixed.Part(ticker: t.ticker, line: l, growth: f.growth, annual: f.annual, drop: f.drop) }
-        let ends = zip(lines, weights).map { ($0.last ?? 0) * Double($1) }, all = ends.reduce(0, +), f = figures(line)
-        return Mixed(from: dates[0], to: r.to, note: note, dates: dates, currency: r.currency, converted: r.converted, tickers: parts, line: line,
-                     growth: f.growth, annual: f.annual, drop: f.drop, today: ends.map { $0 / all }, resets: 5, cost: 0.0004)
-    }
+    func read<T: Decodable>(_ name: String, _: T.Type) -> T? { (try? Data(contentsOf: home.url.appendingPathComponent("compare-shots/\(name).json"))).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
     for (w, h) in [(1900.0, 1000.0), (1280, 860), (900, 640), (566, 1067), (418, 1067)] {
-        let size = Int(w)
-        func page(_ name: String, _ r: Compared, _ weights: [Int], tall: Double? = nil, _ set: @escaping (Model, Watchlist.Mix) -> Void) {
-            add("mix-\(name)-\(size)", w, tall ?? h, home) { m in
+        func page(_ name: String, over: String, _ weights: [Int], _ answer: String?, strategy: String = "hold", reset: Bool = true, waiting: Bool = false, trouble: String? = nil, tall: Double? = nil) {
+            let mixed = answer.flatMap { read("mix-\($0)", MixReply.self)?.mix }
+            guard let r = read(over, Compared.self), answer == nil || mixed != nil else { return }
+            add("mix-\(name)-\(Int(w))", w, tall ?? h, home) { m in
                 m.page = .compare
                 m.comparing.pretend(r.tickers.map { ($0.ticker, $0.name) }, reply: r)
-                set(m, Watchlist.Mix(weights: weights, strategy: "hold", reset: true))
+                m.comparing.pretend(mix: .init(weights: weights, strategy: strategy, reset: reset), answer: mixed, waiting: waiting, trouble: trouble)
+                if tall != nil { m.open["help/compare-mix"] = true }
             }
         }
-        for (n, weights) in [("2", [60, 40]), ("3", [35, 35, 30]), ("4", [40, 30, 20, 10])] {
-            guard let r = read(n), r.tickers.count == weights.count else { continue }
-            page(n, r, weights) { $0.comparing.pretend(mix: $1, answer: made(r, weights)) }
-        }
-        guard let r = read("3") else { continue }
-        let weights = [35, 35, 30], late = made(r, weights, from: r.dates.count / 3, note: "Starts later, when \(r.tickers[1].ticker)'s Momentum test does.")
-        page("late", r, weights) { m, mix in m.comparing.pretend(mix: .init(weights: mix.weights, strategy: "momentum", reset: false), answer: late) }
-        // Tall enough for the "?" and what's behind it.
-        page("help", r, weights, tall: 1500) { m, mix in
-            m.comparing.pretend(mix: mix, answer: made(r, weights))
-            m.open["help/compare-mix"] = true
-        }
-        page("loading", r, weights) { $0.comparing.pretend(mix: $1, waiting: true) }
-        page("waiting", r, weights) { $0.comparing.pretend(mix: $1, answer: made(r, [60, 20, 20]), waiting: true) }
-        page("trouble", r, weights) { m, mix in m.comparing.pretend(mix: .init(weights: mix.weights, strategy: "momentum", reset: true), trouble: "\(r.tickers[0].ticker) wasn't tested with Momentum.") }
+        page("2", over: "2", [60, 40], "2")
+        page("alone", over: "2", [60, 40], "alone", reset: false)
+        page("3", over: "3", [35, 35, 30], "3")
+        page("4", over: "4", [40, 30, 20, 10], "4")
+        page("late", over: "4", [40, 30, 20, 10], "late", strategy: "momentum")
+        page("help", over: "3", [35, 35, 30], "3", tall: 1500)      // tall enough for what's behind the "?"
+        page("loading", over: "3", [35, 35, 30], nil, waiting: true)
+        page("waiting", over: "2", [25, 75], "2", waiting: true)
+        page("trouble", over: "3", [35, 35, 30], nil, trouble: "The mix stopped before it answered.")
     }
 }
 
