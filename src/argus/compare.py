@@ -152,6 +152,21 @@ def shortened(books: list[Book], money: Money, name: str, start, end) -> str | N
     return f"Starts {month(start)}, {max(first, key=lambda x: x[0])[1]}."
 
 
+def ending(books: list[Book], money: Money, end, last) -> str | None:
+    """The note saying why the chart stops where it does, when some ticker goes on or it stops over a week early."""
+    when = f"Ends {data.day(last.item())}"
+    if end - last > CARRY:
+        at = np.array([end])
+        for coin, (days, rate) in money.legs.items():
+            if np.isnan(asof(days, rate, at)[0]):
+                return f"{when}, when Argus's {NAMES.get(coin, coin)} rates do."
+        gone = next(b for b in books if np.isnan(asof(b.days, b.close, at)[0]))
+        return f"{when}, after a gap in {gone.r['ticker']}'s prices."
+    if max(b.days[-1] for b in books) > end:
+        return f"{when}, the last day {next(b for b in books if b.days[-1] == end).r['ticker']} has."
+    return None
+
+
 def figures(book: Book, money: Money, name: str, days: np.ndarray, close: np.ndarray, at: dict) -> dict:
     r, n = book.r, len(book.days)
     first, last = (int(np.searchsorted(book.days, d, "right")) - 1 for d in (days[0], days[-1]))
@@ -228,13 +243,7 @@ def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
     if len(days) < 2:
         raise Trouble("These tickers share too few days to compare.")
     notes = [shortened(books, money, name, days[0], end)]
-    newest_day = max(b.days[-1] for b in books)
-    if newest_day > end:
-        last = next(b for b in books if b.days[-1] == end).r["ticker"]
-        notes.append(f"Ends {data.day(days[-1].item())}, the last day {last} has.")
-    elif end - days[-1] > CARRY:
-        old = min(money.legs, key=lambda c: money.legs[c][0][-1])
-        notes.append(f"Ends {data.day(days[-1].item())}, when Argus's {NAMES.get(old, old)} rates do.")
+    notes.append(ending(books, money, end, days[-1]))
     if not money.converted:
         notes.append("Couldn't get exchange rates, so everything is in its own currency.")
     elif any(rates.unreached(c) for c in money.legs):

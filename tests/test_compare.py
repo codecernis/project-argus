@@ -167,6 +167,13 @@ class Days(Saved):
         aaa = self.ticker(got, "AAA")
         self.assertEqual((aaa["page"]["to"], aaa["through"]), ("2026-12-24", "2026-12-24"))
 
+    def test_a_hole_just_before_the_end_is_named(self):
+        close = walk(end="2026-12-31")
+        self.book("AAA", walk(seed=2))
+        self.book("HOLE", close.drop(close["2026-12-07":"2026-12-28"].index))
+        got = self.ask("AAA", "HOLE")
+        self.assertEqual((got["to"], got["notes"]), ("2026-12-11", ["Ends 11 December 2026, after a gap in HOLE's prices."]))
+
     def test_a_coin_beside_a_share(self):
         share = self.book("AAA")
         coin = self.book("BTC-USD", walk(freq="D", seed=4), kind="CRYPTOCURRENCY", days=365)
@@ -203,6 +210,8 @@ class Rates(Saved):
         got = self.ask("AAA", "MMM", currency="MYR")
         self.assertEqual(got["to"], "2026-12-11")
         self.assertEqual(got["notes"], ["Ends 11 December 2026, when Argus's ringgit rates do."])
+        self.book("MMM", walk("2000-01-03", "2026-12-31", seed=2), currency="MYR")     # one ticker newer than the other
+        self.assertEqual(self.ask("AAA", "MMM", currency="MYR")["notes"], ["Ends 11 December 2026, when Argus's ringgit rates do."])
 
     def test_no_network_and_none_saved(self):
         self.feed.down = True
