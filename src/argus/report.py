@@ -84,6 +84,11 @@ def run(ticker: str, folder: Path = FOLDER, download=data.yahoo, now: datetime |
     return result
 
 
+def stands_out(s: dict) -> bool:
+    """Better than just holding for the risk, and than over 99% of random timings. Older results had a lower bar."""
+    return s["verdict"] == "beats" and s["luck"] is not None and s["luck"] > SURE
+
+
 def results() -> list[tuple[dict, list]]:
     """Each readable result's row for the list, by ticker, and its luck scores."""
     found = []
@@ -92,7 +97,7 @@ def results() -> list[tuple[dict, list]]:
             r = json.loads(path.read_text(encoding="utf-8"))
             if r["format"] in LISTED:
                 row = {k: r[k] for k in ("ticker", "name", "through", "years", "short")}
-                row["beats"] = sum(s["verdict"] == "beats" and s["luck"] > SURE for s in r["strategies"])       # older ones had a lower bar
+                row["beats"] = sum(map(stands_out, r["strategies"]))
                 found.append((row, [s["luck"] for s in r["strategies"] if s["luck"] is not None]))
         except (OSError, ValueError, KeyError, TypeError):
             continue

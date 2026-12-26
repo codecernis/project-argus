@@ -810,6 +810,15 @@
       -0.04,
       null,
       0.004
+     ],
+     "stood": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      null,
+      true
      ]
     },
     {
@@ -824,6 +833,15 @@
       -0.06,
       null,
       -0.004
+     ],
+     "stood": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false
      ]
     }
    ],

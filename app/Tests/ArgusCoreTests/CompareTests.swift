@@ -161,8 +161,9 @@ private func row(_ c: Compared, _ name: String) throws -> CompareRow { try #requ
 }
 
 @Test func thePanelNeverTakesTheColumnsAway() {
-    #expect(compareBeside(1200, 4) && compareBeside(1200, 2) && !compareBeside(836, 3) && compareBeside(836, 2))
+    #expect(compareBeside(1200, 4) && compareBeside(1200, 2) && !compareBeside(836, 4) && compareBeside(836, 3))
     #expect(compareColumns(700, 3).label == 180 && compareColumns(300, 3).blocks && !compareColumns(700, 4).blocks)
+    #expect(!compareColumns(796, 6).blocks && !compareColumns(747, 6).blocks && compareColumns(700, 6).blocks)      // six, in windows 900 and 851 wide
 }
 
 @Test func noSecondGrowthWhenAllAreInThatCurrency() throws {
@@ -178,10 +179,15 @@ private func row(_ c: Compared, _ name: String) throws -> CompareRow { try #requ
     #expect(typical[0].above == "+1.0 points" && typical[1].above == "0.0 points" && typical[5].above == "−12.0 points" && typical[6].above == "Not tested")
     #expect(typical[0].hold == "+7%" && typical[0].stood == "1 of 2" && typical[6].stood == "Not tested")
     #expect(c.ranked(by: "breakout").map(\.ticker) == ["1155.KL", "U11.SI", "SPY", "AAPL", "MU", "NVDA", "TSLA"])
-    #expect(rank.luck == "Seven tickers got 12 tries between them, so luck alone would make about 0.1 stand out. Two did.")
+    #expect(rank.luck == "Seven tickers got 12 tries between them, so luck alone would make about 0.1 stand out. Two did, over all the years each was tested.")
+    #expect(c.ranked(by: "momentum").first { $0.ticker == "1155.KL" }?.stood == "Yes" && c.ranked(by: "momentum").last?.stood == "Not tested")
+    #expect(c.meaning(by: nil).hasPrefix("Just holding did better on 4 of 6.") && c.meaning(by: nil).contains("not that it's the best one to own"))
+    var short = c
+    short.tickers[1].notes = ["Only 6.4 years of prices, so these results are shaky."]
+    #expect(short.ranked(by: nil)[0].doubt == "Only 6.4 years of prices" && typical[0].doubt == nil)
     var all = rank
     (all.tested, all.tries, all.expected, all.lucky) = (Array(repeating: 9, count: 8), 72, 0.72, 0)
-    #expect(all.luck == "Eight tickers and nine strategies is 72 tries, so luck alone would make about 0.7 stand out. None did.")
+    #expect(all.luck == "Eight tickers and nine strategies is 72 tries, so luck alone would make about 0.7 stand out. None did, over all the years each was tested.")
 }
 
 @Test func theViewFollowsTheNumber() throws {

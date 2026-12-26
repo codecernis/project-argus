@@ -20,6 +20,10 @@ From the reviews of 5.8's comparison (role-played reviewers):
 - The pairs' words closer to their names in a wide window.
 - YTD, "split" and "future" explained where they're used.
 - "In its own currency" under "A bad month" too.
+- In the ranking, each ticker's worst fall held and with the typical strategy. Falling less is the reason to use a rule at all.
+- Names in the ranking that open their pages, since "2 of 9" makes you ask which two.
+- Going from four tickers to five and back brings back the panel and the chosen strategy.
+- "Dividends included" said beside the growth wherever it's shown, or a dividends row.
 
 From planning the sidebar:
 

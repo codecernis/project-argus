@@ -271,26 +271,37 @@ def rank(books: list[Book], currency: str, name: str) -> dict:
     start, end = max(b.tested[0] for b in books), min(b.tested[-1] for b in books)
     days, _ = shared([(b.tested, b.hold) for b in books], start, end)
     if len(days) < 2 or days[-1] - days[0] < np.timedelta64(360, "D"):
-        raise Trouble("These tickers' strategies share under a year, which is too short to rank.")
+        young = max(books, key=lambda b: b.tested[0]).r["ticker"]
+        raise Trouble(f"These tickers' strategies share under a year, which is too short to rank. {young}'s start last, so try taking it out.")
     ends, years = days[[0, -1]], (days[-1] - days[0]).astype(int) / 365.25
 
-    def yearly(book: Book, balance: np.ndarray) -> float | None:
+    def yearly(book: Book, balance: np.ndarray) -> float:
         first, last = asof(book.tested, balance, ends)
-        return float((last / first) ** (1 / years) - 1) if first > 0 else None
+        return float((last / first) ** (1 / years) - 1) if first > 0 else -1.0     # it had already lost everything, which the middle one has to count
     hold, about = [yearly(b, b.hold) for b in books], {}
     for book in books:
         for s in book.r["strategies"]:
-            about.setdefault(s["id"], {"id": s["id"], "name": s["name"], "description": s["description"], "above": [None] * len(books)})
+            about.setdefault(s["id"], {"id": s["id"], "name": s["name"], "description": s["description"], "above": [None] * len(books), "stood": [None] * len(books)})
     for i, book in enumerate(books):
+        for s in book.r["strategies"]:
+            about[s["id"]]["stood"][i] = None if s["luck"] is None else report.stands_out(s)
         for s, balance in book.strategies.items():
-            if None not in (mine := yearly(book, balance), hold[i]):
-                about[s]["above"][i] = mine - hold[i]
+            about[s]["above"][i] = yearly(book, balance) - hold[i]
     above = [[a for s in about.values() if (a := s["above"][i]) is not None] for i in range(len(books))]
-    luck = [[s["luck"] for s in b.r["strategies"] if s["luck"] is not None] for b in books]
-    wins, tries = [sum(x > report.SURE for x in one) for one in luck], sum(map(len, luck))
+    luck = [[s for s in b.r["strategies"] if s["luck"] is not None] for b in books]
+    wins, tries = [sum(map(report.stands_out, one)) for one in luck], sum(map(len, luck))
     late = next(b for b in books if b.tested[0] == start)
-    notes = [f"Starts {month(days[0])}, when {late.r['ticker']}'s strategies do." if start - min(b.tested[0] for b in books) > CARRY else None,
-             f"Ends {data.day(days[-1].item())}, the last day {next(b for b in books if b.tested[-1] == end).r['ticker']} has."
+    other = max(b.tested[0] for b in books if b is not late)
+    without = f" Without it they'd start {month(other)}, and the order could change." if start - other > np.timedelta64(365, "D") else ""
+    everyday = np.unique(np.concatenate([b.tested for b in books]))
+
+    def gap(day) -> str:
+        return " and ".join(b.r["ticker"] for b in books if np.isnan(asof(b.tested, b.hold, np.array([day]))[0]))
+    early, later = everyday[(everyday >= start) & (everyday < days[0])], everyday[(everyday <= end) & (everyday > days[-1])]
+    notes = [f"Starts {month(days[0])}, because of a gap in {gap(early[-1])}'s prices." if len(early)
+             else f"Starts {month(days[0])}, when {late.r['ticker']}'s strategies do.{without}" if start - min(b.tested[0] for b in books) > CARRY else None,
+             f"Ends {data.day(days[-1].item())}, because of a gap in {gap(later[0])}'s prices." if len(later)
+             else f"Ends {data.day(days[-1].item())}, the last day {next(b for b in books if b.tested[-1] == end).r['ticker']} has."
              if max(b.tested[-1] for b in books) > end else None]
     blank = dict.fromkeys(("price_in", "growth", "growth_in", "rate", "drop", "drop_in", "swing", "line", "page"))
     return {
