@@ -66,10 +66,16 @@ def drop(line):
     return worst
 
 
+engine = subprocess.Popen([ROOT / ".venv/bin/argus", "compare"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+
 def ask(**question):
-    line = json.dumps({"id": 1, "currency": TO, "range": "5Y"} | question)
-    said = subprocess.run([ROOT / ".venv/bin/argus", "compare"], input=line + "\n", capture_output=True, text=True, env=os.environ).stdout
-    return json.loads(said.splitlines()[0])
+    """The pipe stays open, because the engine stops when it closes."""
+    print(json.dumps({"id": 1, "currency": TO, "range": "5Y"} | question), file=engine.stdin, flush=True)
+    got = json.loads(engine.stdout.readline())
+    if got["trouble"] or got.get("untested"):
+        sys.exit(f"argus said: {got}")
+    return got
 
 
 bad = 0
@@ -124,5 +130,6 @@ if "mix" in sys.argv:
         beside(f"{name}, growth", line[-1] - 1, mix["growth"])
         beside(f"{name}, worst drop", drop(line), mix["drop"])
         beside(f"{name}, NVDA's share today", units[0] * worth.iloc[-1, 0] / line[-1], mix["today"][0])
+engine.stdin.close()
 print("All within 0.1 of a point." if not bad else f"{bad} apart.")
 sys.exit(bool(bad))
