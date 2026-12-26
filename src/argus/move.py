@@ -12,6 +12,7 @@ from argus import data, rates, store
 from argus.files import truth
 
 NAMES = {"closes": "rates", "prices": "prices", "reply": "company figures"}
+FILES = {"prices": ("info.json", "prices.csv"), "reply": ("facts.json",)}       # in a ticker's folder
 
 
 @dataclass(frozen=True)
@@ -42,10 +43,10 @@ def names(folder: Path) -> list[str]:
 
 
 def found(home: Path) -> list[Old]:
-    """Everything kept before the store. Rates come first, so a tested currency's prices are its newest closes."""
+    """Everything kept before the store: rates, then prices, then figures."""
     closes = [Old("closes", rates.pair(name.removesuffix(".json")), home / "rates" / name) for name in names(home / "rates") if name.endswith(".json")]
     folders = {ticker: (home / "tickers" / ticker, names(home / "tickers" / ticker)) for ticker in names(home / "tickers")}
-    prices = [Old("prices", ticker, folder) for ticker, (folder, inside) in folders.items() if {"prices.csv", "info.json"} & {*inside}]
+    prices = [Old("prices", ticker, folder) for ticker, (folder, inside) in folders.items() if {*FILES["prices"]} & {*inside}]
     return closes + prices + [Old("reply", ticker, folder / "facts.json") for ticker, (folder, inside) in folders.items() if "facts.json" in inside]
 
 
@@ -100,10 +101,18 @@ def read(old: Old) -> tuple[pd.Series | pd.DataFrame | dict, dict, datetime, lis
         return None
 
 
+def by_age(files: list[Old]) -> list[Old]:
+    """A tested currency's rates go last if they're newer than its prices, so the newest close Yahoo sent stays the newest."""
+    prices = {old.ticker: old for old in files if old.what == "prices"}
+    newer = [old for old in files if old.what == "closes" and old.ticker in prices
+             and (mine := read(old)) and (tested := read(prices[old.ticker])) and mine[2] > tested[2]]
+    return [old for old in files if old not in newer] + newer
+
+
 def everything(home: Path, add) -> None:
     """Hand each old download to `add`, at its own time. One that can't go in is left for `check` to name."""
     now = datetime.now(timezone.utc)
-    for old in found(home):
+    for old in by_age(found(home)):
         if got := read(old):
             sent, facts, at, said = got
             try:
@@ -134,8 +143,12 @@ def differences(old: Old, upto: int):
         if old.what == "reply":
             if store.reply(old.ticker, fetch.id)[2] != sent:
                 yield f"{old} differ from those held."
-        elif days := apart(sent, {"closes": store.closes, "prices": store.prices}[old.what](old.ticker, fetch.id)):
-            yield f"{old} differ from those held on {days} {'day' if days == 1 else 'days'}."
+        else:
+            held = store.prices(old.ticker, fetch.id) if old.what == "prices" else store.closes(old.ticker, fetch.id)
+            if old.what == "closes":
+                held = held[held.index.isin(sent.index)]        # the others came with prices moved before them
+            if days := apart(sent, held):
+                yield f"{old} differ from those held on {days} {'day' if days == 1 else 'days'}."
         if (facts, said) != ({key: getattr(fetch, key) for key in store.FACTS}, fetch.said):
             yield f"{old.ticker}'s old name, kind, currency, time zone or notes differ from those held."
         if at != fetch.at:
@@ -149,3 +162,13 @@ def check(home: Path) -> list[str]:
     if files and upto is None:
         return [f"The old files weren't moved into {truth()}, so there's nothing to compare."]
     return [line for old in files for line in differences(old, upto)]
+
+
+def unmoved(home: Path, ticker: str) -> list[str]:
+    """The files in a ticker's folder that the store never took in, so nobody deletes the only copy. Moves them first if that's still to come."""
+    files = [old for old in found(home) if old.ticker == ticker and old.what in FILES]
+    if files and not store.own(store.place()):
+        raise store.Damaged(f"{ticker}'s old files haven't been moved into {truth()}, so it wasn't removed.")
+    upto = store.moved_upto() or 0
+    lost = [name for old in files if store.newest(ticker, old.what, upto) is None for name in FILES[old.what]]
+    return [name for name in names(home / "tickers" / ticker) if name in lost]

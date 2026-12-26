@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from argus import company, data, stock
+from argus import company, data, move, stock
 from argus.files import home, write_json
 from argus.score import luck, measures, recent
 from argus.search import PLAIN
@@ -116,12 +116,20 @@ def index() -> dict:
     return out
 
 
-def remove(ticker: str) -> bool:
+def remove(ticker: str) -> list[str] | None:
+    """Forget a ticker, all but old files the store never took in, which it names. None if there's nothing to forget."""
     ticker = data.clean(ticker)
     path = data.folder(ticker)
     if not path.exists():
-        return False
-    data.settle(ticker)
-    shutil.rmtree(path)
+        return None
+    with data.plainly():
+        kept = move.unmoved(home(), ticker)
+    if not kept:
+        shutil.rmtree(path)
+    elif gone := [item for item in path.iterdir() if item.name not in kept]:
+        for item in gone:
+            shutil.rmtree(item) if item.is_dir() and not item.is_symlink() else item.unlink()
+    else:
+        return None
     index()
-    return True
+    return kept

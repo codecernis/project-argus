@@ -115,8 +115,23 @@ class Moving(Old):
         self.assertEqual((spy.at, spy.said, spy.name, spy.kind, spy.currency, spy.timezone), (DAY, ["A note."], *facts().values()))
         self.assertEqual((coin.at, coin.kind), (DAY - timedelta(days=9), "CURRENCY"))
         self.assertEqual([store.latest(t, "closes").at for t in ("MYR=X", "SGD=X")], [DAY + timedelta(hours=n) for n in (1, 2)])
-        self.assertEqual(self.moved(), [("closes", "MYR=X"), ("closes", "SGD=X"), ("prices", "MYR=X"), ("prices", "SPY"), ("reply", "SPY")])
+        self.assertEqual(self.moved(), [("closes", "SGD=X"), ("prices", "MYR=X"), ("prices", "SPY"), ("reply", "SPY"), ("closes", "MYR=X")])
         self.check()
+
+    def test_a_currencys_newest_download_is_its_newest(self):
+        """Whichever of its rates and its prices that was, to the last digit."""
+        whole, bare = made(seed=2), made(1405, seed=2).Close.iloc[5:]
+        bare.iloc[1390] *= 1.01         # a correction
+        bare.iloc[1391] *= 1 + 3e-8     # what the store would call rounding noise
+        for hours, newest, older, order in ((1, bare, whole.Close, ["prices", "closes"]), (0, whole.Close, bare, ["closes", "prices"]), (-1, whole.Close, bare, ["closes", "prices"])):
+            with self.subTest(hours):
+                old_prices("MYR=X", whole, kind="CURRENCY")
+                old_rates("MYR", bare, DAY + timedelta(hours=hours))
+                self.assertEqual(store.closes("MYR=X").to_dict(), newest.combine_first(older).to_dict())
+                self.same(store.prices("MYR=X"), whole)
+                self.assertEqual([what for what, _ in self.moved()], order)
+                self.check()
+                truth().unlink()
 
     def test_old_files_are_not_touched(self):
         old_home()
@@ -342,7 +357,7 @@ class Checking(Old):
         old_prices("AAA", made(), said=["Another."])
         (home() / "tickers/BBB/prices.csv").write_text("")
         old_prices("CCC", made())
-        old_rates("SGD", (made(300, seed=3).Close / 80).iloc[1:], DAY + timedelta(hours=2))
+        old_rates("SGD", made(300, seed=3).Close / 80 + np.eye(300)[4] * 1e-9, DAY + timedelta(hours=2))
         old_figures("SPY", FIGURES | {"size": 1.0})
         self.check("SGD's old rates differ from those held on 1 day.", "AAA's old name, kind, currency, time zone or notes differ from those held.",
                    "BBB's old prices can't be read any more, so they weren't compared.", "CCC's old prices weren't moved.",
@@ -356,6 +371,46 @@ class Checking(Old):
 
 
 class Removing(Old):
+    def test_what_never_moved_is_left(self):
+        for ticker in ("AAA", "BBB", "CCC", "DDD"):
+            self.argus("run", ticker)
+            old_prices(ticker, made())
+            old_figures(ticker)
+        truth().unlink()
+        for name in ("AAA/prices.csv", "BBB/facts.json", "CCC/info.json", "CCC/facts.json"):
+            (home() / "tickers" / name).write_text("{half")
+        (home() / "tickers/DDD/info.json").unlink()
+        kept = {"AAA": ["info.json", "prices.csv"], "BBB": ["facts.json"], "CCC": ["facts.json", "info.json", "prices.csv"], "DDD": ["prices.csv"]}
+        words = {"AAA": "info.json and prices.csv", "BBB": "facts.json", "CCC": "facts.json, info.json and prices.csv", "DDD": "prices.csv"}
+        before = files()
+        self.said.clear()
+        self.argus("data", "--check-move")
+        named = list(self.said)
+        for ticker, names in kept.items():
+            with self.subTest(ticker):
+                self.said.clear()
+                self.assertEqual((self.argus("remove", ticker), self.said), (0, [f"Removed {ticker}, but kept its old files that were never moved: {words[ticker]}."]))
+                self.assertEqual({path.name: path.read_bytes() for path in (home() / "tickers" / ticker).iterdir()},
+                                 {name: before[home() / "tickers" / ticker / name][0] for name in names})
+                self.assertNotIn(ticker, [t["ticker"] for t in self.read("index.json")["tickers"]])
+                self.argus("list")
+                self.assertNotIn(ticker, " ".join(self.said[1:]))
+                self.assertIsNone(compare.Books().get(ticker))
+                self.assertEqual(self.argus("remove", ticker), 1)
+                self.assertEqual(self.said[-1], f"{ticker} hasn't been tested.")
+        self.check(*named)
+
+    def test_one_tested_again_since_still_keeps_them(self):
+        old_prices("AAA", made())
+        (home() / "tickers/AAA/info.json").write_text("{half")
+        self.check("AAA's old prices couldn't be read, so they weren't moved.")
+        self.argus("run", "AAA")
+        self.assertEqual(self.argus("remove", "AAA"), 0)
+        self.assertEqual(sorted(path.name for path in (home() / "tickers/AAA").iterdir()), ["info.json", "prices.csv"])
+        self.check("AAA's old prices couldn't be read, so they weren't moved.")
+        self.assertEqual(self.argus("run", "AAA"), 0)
+        self.assertEqual([t["ticker"] for t in self.read("index.json")["tickers"]], ["AAA"])
+
     def test_the_old_prices_move_first(self):
         old_home()
         self.assertEqual(self.argus("remove", "SPY"), 0)
@@ -386,6 +441,26 @@ class Before(Old):
         truth().unlink()
         old_rates("MYR", made(1600, seed=4).Close / 25)
         self.said.clear()
+
+    def test_compare_answers_as_it_did_after_a_corrected_rate(self):
+        close = made(1600, seed=4) / 25
+        old_prices("MYR=X", close, DAY - timedelta(days=5), kind="CURRENCY", currency="MYR", timezone="Europe/London")
+        right = close.Close.copy()
+        right.iloc[-30] *= 1.01         # Yahoo put it right after the currency was tested
+        old_rates("MYR", right)
+
+        class Files(rates.Rates):
+            """The rates as Argus read them before the store, offline."""
+            def per_dollar(self, currency, now):
+                self.failed[currency] = now
+                return rates.tidy(right)
+        for currency in ("MYR", "USD"):
+            for name in compare.RANGES:
+                was, now = (compare.answer({"tickers": ["AAA", "BBB"], "currency": currency, "range": name}, compare.Books(), kind(data.saved_only))
+                            for kind in (Files, rates.Rates))
+                self.assertIsNone(was["trouble"])
+                self.assertEqual(now, was)
+        self.check()
 
     def test_a_result_from_before_still_opens(self):
         self.assertEqual(self.argus("list"), 0)
