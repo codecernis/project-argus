@@ -77,3 +77,5 @@ Run on Linux with Python 3.14.6 and 25 years of made-up prices.
 | [ALFRED](https://fred.stlouisfed.org/docs/api/fred/fred_vs_alfred.html) | US economic figures as they stood on past dates. Free key | Summary |
 | [Kenneth French](https://mba.tuck.dartmouth.edu/pages/faculty/Ken.French/data_library.html) | Daily returns of known effects since 1926 | Summary |
 | Dead companies' prices | No solid free source found | Summary |
+
+A throwaway test of keeping it all in one SQLite file is in [store/bench.py](store/bench.py). Results are in the [design](../../superpowers/specs/2026-12-26-data-store-design.md).

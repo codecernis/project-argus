@@ -40,9 +40,9 @@ The data, the tests and the memory are useful from the first weeks. The hunting 
 ## What it looks like
 
 ```
-You ──▶ Mac app ──────────┐
-                          ├──▶ engine ──▶ your library (only you change it)
-Any agent ──▶ agent door ─┘       └─────▶ hunt library: data, logbook, candidates
+You ──▶ Mac app ──────────┐             ┌──▶ your library (only you change it)
+                          ├──▶ engine ──┼──▶ one data store, shared
+Any agent ──▶ agent door ─┘             └──▶ hunt library: logbook, candidates
               commands or MCP
 ```
 
@@ -71,6 +71,8 @@ Any agent ──▶ agent door ─┘       └─────▶ hunt library: 
 **Documentation:** short instructions on connecting, `guide` for the rest, `AGENTS.md` for agents in the repo. All written once, in one place.
 
 ## The data
+
+**Everything collected goes in one store, shared by the app and the agents.** [Its design](2026-12-26-data-store-design.md) wins over this page on how data is kept.
 
 Argus collects about 200 varied tickers to start, slowly, and picks up where it stopped. Three layers, each added only when the one before works.
 
@@ -139,7 +141,7 @@ Each is useful by itself. Kyle can stop after any of them.
 | Stage | Build | Finished when |
 |---|---|---|
 | **0. Safety net** | Save today's answers; shared examples for the app's files; fix the unanswered question and the shared temporary name | The app's commands give identical answers. One piped question is answered 40 times in 40 |
-| **1. Door and data** | `guide`, `catalogue`, `collect`, `read_data`, `describe_data`, `search`, jobs, both ways in, easier setup | A fresh agent collects 50 tickers and correctly answers ten questions about them. Kyle's library hasn't changed by a byte |
+| **1. Door and data** | The one data store, then `guide`, `catalogue`, `collect`, `read_data`, `describe_data`, `search`, jobs, both ways in, easier setup | A fresh agent collects 50 tickers and correctly answers ten questions about them. Kyle's results and watchlists haven't changed by a byte |
 | **2. Testing** | `test_ticker`, `read_result`, `try_settings`, `compare`, `mix` | Same numbers as the app. Reserved tickers are refused by every tool. The agent tasks below pass |
 | **3. Ideas and memory** | Rules, `propose`, `family`, `add_lesson`, the logbook | All nine ancestors match and pass the look-ahead check. 48 tickers within a minute on Kyle's Mac. Everything is labelled "not judged" |
 | **4. The judge** | The six steps, `candidates`, `keep` | 500 made-up hunts of 100 ideas with nothing to find: at most 5% give a candidate. Planted edges are found about as often as the simulation said |
@@ -168,4 +170,4 @@ Stages 0 to 2 are 5.9. Stages 3 to 5 are 6.0. Stage 5's practice market also get
 
 ## Left to the builder
 
-Exact fields and block names, the tickers within each kind, how collected data is stored, the guide's wording, and speed-ups that don't change a number.
+Exact fields and block names, the tickers within each kind, the guide's wording, and speed-ups that don't change a number.
