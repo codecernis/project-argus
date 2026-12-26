@@ -429,28 +429,44 @@ class Job:
     said: str | None        # why it failed, or if it's waiting, that the last try couldn't reach Yahoo
     named: bool             # asked for by name since its last try
     daily: bool             # on Argus's own list
+    begun: datetime | None = None       # when its download started. Still there with nothing collecting, it stopped the collector
 
 
 def queue(tickers: list[str], what: str, at: datetime, named=False, listed=False, daily: bool | None = None) -> None:
-    """Add to what's waiting. One already tried waits again. Those not named are on the daily list, unless told otherwise. Listed says these finish that list, which happens once."""
-    at = stamp(at)
+    """Add to what's waiting. One already tried waits again. One that stopped the collector stays last, until the daily list counts that as its last try. Those not named are on the daily list, unless told otherwise. Listed says these finish that list, which happens once."""
+    old, at = stamp(at - SLOWEST), stamp(at)
+    stuck = "coalesce(begun < ?6 and excluded.named is null and excluded.daily, 0)"
     with saving() as con:
         if listed and not con.execute("insert or ignore into about values('listed_at', ?)", (at,)).rowcount:
             return
-        con.executemany("insert into job(ticker, what, state, asked, named, daily) values(?, ?, 'waiting', ?, ?, ?) on conflict(ticker, what)"
-                        " do update set asked = iif(state = 'waiting' and tried is null, asked, excluded.asked),"
-                        " named = coalesce(named, excluded.named), daily = max(daily, excluded.daily), said = iif(state = 'waiting', said, null), state = 'waiting'",
-                        [(ticker, what, at, at if named else None, not named if daily is None else daily) for ticker in tickers])
+        con.executemany("insert into job(ticker, what, state, asked, named, daily) values(?1, ?2, 'waiting', ?3, ?4, ?5) on conflict(ticker, what)"
+                        f" do update set asked = iif(state = 'waiting' and tried is null and not {stuck}, asked, excluded.asked),"
+                        f" tried = iif({stuck}, begun, tried), begun = iif({stuck}, null, begun), named = iif({stuck}, null, coalesce(named, excluded.named)), daily = max(daily, excluded.daily), said = iif(state = 'waiting', said, null), state = 'waiting'",
+                        [(ticker, what, at, at if named else None, not named if daily is None else daily, old) for ticker in tickers])
 
 
 def listed() -> bool:
     return bool(ask("select 1 from about where key = 'listed_at'"))
 
 
-def begin_job(ticker: str, what: str, at: datetime | None) -> bool:
-    """Say its download is starting, or with no time that it has let go for now. False if it was cancelled."""
+def note(key: str, value: str | None) -> None:
+    """Keep one of the collector's own notes, or drop it."""
     with saving() as con:
-        return con.execute("update job set begun = ? where ticker = ? and what = ? and state = 'waiting'", (at and stamp(at), ticker, what)).rowcount > 0
+        con.execute("insert or replace into about values(?, ?)" if value else "delete from about where key = ?", (key, value) if value else (key,))
+
+
+def noted(key: str) -> str | None:
+    found = ask("select value from about where key = ?", key)
+    return found[0][0] if found else None
+
+
+def begin_job(ticker: str, what: str, at: datetime | None, named=False) -> bool:
+    """Say it's being done, or with no time that it has let go for now. False if it was cancelled. Whose turn it was is noted, as the next run may be another program."""
+    with saving() as con:
+        found = con.execute("update job set begun = ? where ticker = ? and what = ? and state = 'waiting'", (at and stamp(at), ticker, what)).rowcount > 0
+        if found and at:
+            con.execute("insert or replace into about values('turn', ?)", ("named" if named else "daily",))
+        return found
 
 
 def cancel(tickers: list[str], at: datetime) -> list[tuple[str, str, str]]:
@@ -475,9 +491,9 @@ def finish(ticker: str, what: str, state: str, said: str | None, at: datetime) -
 
 
 def jobs(state: str | None = None) -> list[Job]:
-    """In the order they're done, though named ones take turns with the rest: named ones, ones never tried, ones that couldn't be reached, then by the last try. So all take turns, however early runs end."""
-    return [Job(ticker, what, now, datetime.fromisoformat(asked), tried and datetime.fromisoformat(tried), said, named is not None, bool(daily))
-            for ticker, what, now, asked, tried, said, named, daily in ask("select ticker, what, state, asked, tried, said, named, daily from job"
+    """In the order they're done, though named ones take turns with the rest, and any that stopped the collector go last: named ones, ones never tried, ones that couldn't be reached, then by the last try. So all take turns, however early runs end."""
+    return [Job(ticker, what, now, datetime.fromisoformat(asked), tried and datetime.fromisoformat(tried), said, named is not None, bool(daily), begun and datetime.fromisoformat(begun))
+            for ticker, what, now, asked, tried, said, named, daily, begun in ask("select ticker, what, state, asked, tried, said, named, daily, begun from job"
                                                              " where ?1 is null or state = ?1 order by named nulls last, tried is not null,"
                                                              " state = 'waiting' and said is not null desc, tried, asked, what, ticker", state)]
 

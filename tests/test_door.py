@@ -2,6 +2,7 @@ import io
 import json
 import re
 import sqlite3
+import time
 import unittest
 from datetime import timedelta
 from pathlib import Path
@@ -46,6 +47,8 @@ class Door(test_report.Home):
     def setUp(self):
         super().setUp()
         self.started = mock.Mock()
+        self.child = self.started.return_value          # a collector that's still going
+        self.child.running.return_value, self.child.trouble.return_value = True, None
         for patched in (mock.patch.object(door, "clock", lambda: LATER), mock.patch.object(collect, "start", self.started), mock.patch.object(door, "WAIT", 0), mock.patch.object(data, "yahoo", side_effect=AssertionError("the door downloaded"))):
             patched.start()
             self.addCleanup(patched.stop)
@@ -644,7 +647,10 @@ class Answers(Door):
 class Collecting(Door):
     def pretend(self, yahoo):
         """The starter runs a collector here and now, on a pretend Yahoo."""
-        self.started.side_effect = lambda: collect.run(yahoo, yahoo.figures, NOW, lambda seconds: None, lambda text: None)
+        def start():
+            collect.run(yahoo, yahoo.figures, NOW, lambda seconds: None, lambda text: None)
+            return mock.DEFAULT
+        self.started.side_effect, self.child.running.return_value = start, False
         return yahoo
 
     def test_the_same_question_twice_queues_once(self):
@@ -670,6 +676,59 @@ class Collecting(Door):
             self.assertNotIn(SHY, json.dumps([answer["next"], answer["warnings"], answer["trouble"]]))
         self.assertEqual(self.ask("read_data", ticker="AAPL", fields=["close"])["total"], 1400)
         self.assertEqual(yahoo.asked.count("AAPL"), 1)
+
+    def test_what_to_do_about_those_still_waiting(self):
+        real = collect.clock
+        with mock.patch.object(collect, "clock", lambda: NOW - timedelta(hours=1)):
+            self.pretend(test_collect.Yahoo(LOST=data.Offline("no network")))
+            lost = self.ask("collect", tickers=["LOST"])
+            self.assertEqual(lost["next"], "Argus couldn't reach Yahoo for some. Call collect with those again in a few minutes.")
+            self.assertEqual(self.ask("job", tickers=["LOST"])["next"], lost["next"])
+        store.queue(["LOST"], "prices", LATER, named=True)          # asked for again, so what went wrong before is over
+        got = self.ask("job", tickers=["LOST"])
+        self.assertEqual((got["next"], got["tickers"][0]["why"]), ("Nothing is collecting now, so call collect with the ones still waiting.", None))
+        with collect.alone():
+            self.assertEqual(self.ask("job", tickers=["LOST"])["next"], "Call job with the ones still waiting in a minute.")
+            store.note("slow_until", (real() + timedelta(minutes=5)).isoformat())
+            self.assertEqual(self.ask("job", tickers=["LOST"])["next"], "Yahoo asked Argus to slow down. Call job with the ones still waiting in about 5 minutes.")
+        self.assertEqual(self.ask("job", tickers=["LOST"])["next"], "Yahoo asked Argus to slow down. Call collect with the ones still waiting in about 5 minutes.")
+
+    def test_an_old_failure_is_not_the_network(self):
+        store.queue(["AAPL"], "reply", NOW)
+        store.finish("AAPL", "reply", "failed", "Yahoo has no company figures for AAPL.", NOW)
+        got = self.ask("collect", tickers=["AAPL"])
+        self.assertEqual((got["next"], got["tickers"][0]["why"]), ("Call job with the ones still waiting in a minute.", "Yahoo has no company figures for AAPL."))
+
+    def test_a_collector_that_stops_is_said(self):
+        self.child.running.return_value, self.child.trouble.return_value = False, "The disk is full, so nothing was saved."
+        with mock.patch.object(door, "WAIT", 30):
+            began = time.monotonic()
+            answer = door.call("collect", {"tickers": ["AAPL"]})
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertEqual(answer, {"trouble": "The disk is full, so nothing was saved. Some of these are still waiting.",
+                                  "next": "Call collect with them again. If it stops again, tell the person you work for.", "example": {"tool": "job", "input": {"tickers": ["AAPL"]}}})
+        self.assertIsNone(door.call("job", answer["example"]["input"])["trouble"])
+        self.child.trouble.side_effect = lambda: self.fail("only asked about ones that wait")
+        self.started.side_effect = lambda: store.finish("AAPL", "prices", "done", None, NOW) or mock.DEFAULT
+        self.ask("collect", tickers=["AAPL"])
+
+    def test_one_the_collector_stopped_on_is_said(self):
+        collect.queue(["AAPL"])
+        store.begin_job("AAPL", "prices", NOW)
+        self.assertEqual(self.ask("job", tickers=["AAPL"])["tickers"][0]["why"], "Argus's collector stopped while it was getting this.")
+        with collect.alone():
+            self.assertIsNone(self.ask("job", tickers=["AAPL"])["tickers"][0]["why"])
+
+    def test_one_asked_for_again_is_waited_for(self):
+        store.queue(["AAPL"], "prices", NOW - timedelta(days=1))
+        store.finish("AAPL", "prices", "waiting", "Argus couldn't reach Yahoo.", NOW - timedelta(hours=1))
+        self.assertFalse(door.unsettled(["AAPL"]))
+        store.queue(["AAPL"], "prices", NOW)
+        self.assertTrue(door.unsettled(["AAPL"]))
+
+    def test_a_full_disk_while_queueing_points_to_a_tool_that_works(self):
+        with mock.patch.object(collect, "queue", side_effect=store.Damaged("The disk is full, so nothing was saved.")):
+            self.assertEqual(door.call("collect", {"tickers": ["AAPL"]})["example"]["tool"], "job")
 
     def test_prices_without_company_figures_are_still_done(self):
         yahoo = self.pretend(test_collect.Yahoo("ETF"))

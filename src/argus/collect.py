@@ -1,9 +1,14 @@
 """Filling the store: one download at a time, slowly, and carrying on after a stop."""
 import fcntl
+import math
+import os
+import re
 import subprocess
 import sys
 import time
+import traceback
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -18,6 +23,7 @@ LOST = 3                    # downloads in a row that couldn't reach Yahoo, befo
 SIZE = 200                  # tickers in the whole list
 LOG = 1_000_000             # bytes, before a new log is begun
 START = "from argus import collect; collect.main()"
+TOLD = "ARGUS_TOLD"         # says which open file a collector writes why it stopped to
 
 
 def clock() -> datetime:
@@ -121,6 +127,14 @@ def get_reply(ticker: str, figures, now: datetime) -> None:
         raise company.none(ticker)
 
 
+def locked(file, how: int) -> bool:
+    try:
+        fcntl.flock(file, how | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
 @contextmanager
 def alone():
     """Whether this is the only collector. The lock goes when the program does, however it ends."""
@@ -129,12 +143,29 @@ def alone():
         path.parent.mkdir(parents=True, exist_ok=True)
         file = path.open("w")
     with file:
-        try:
-            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            free = True
-        except BlockingIOError:
-            free = False
+        free = locked(file, fcntl.LOCK_EX)
+        for _ in range(5):              # `collecting` holds it for a moment, which isn't a collector
+            if not free:
+                time.sleep(0.1)
+                free = locked(file, fcntl.LOCK_EX)
         yield free
+
+
+def collecting() -> bool:
+    """Whether a collector is at work, in any program."""
+    with store.plainly():
+        try:
+            file = store.place().with_name("collect.lock").open()
+        except FileNotFoundError:
+            return False
+    with file:
+        return not locked(file, fcntl.LOCK_SH)
+
+
+def slow() -> int:
+    """How many more minutes Yahoo's last word to slow down lasts."""
+    until = store.noted("slow_until")
+    return max(0, math.ceil((datetime.fromisoformat(until) - clock()).total_seconds() / 60)) if until else 0
 
 
 def outcome(job: store.Job, download, figures, now: datetime) -> tuple[str, str | None]:
@@ -170,7 +201,7 @@ class Collector:
     def __init__(self, download, figures, now, sleep, say):
         self.download, self.figures, self.now, self.sleep, self.say = download, figures, now, sleep, say
         self.counts, self.tried, self.waits = {"done": 0, "failed": 0}, set(), iter(WAITS)
-        self.lost, self.pause, self.stopped, self.named = 0, 0, False, None         # the last is whether the job before was asked for by name
+        self.lost, self.pause, self.stopped = 0, 0, False
 
     def clock(self) -> datetime:
         return self.now or clock()
@@ -179,30 +210,38 @@ class Collector:
         """Looked up each time, so what's queued meanwhile is done too. A job is tried once each time it's asked for."""
         left = [] if self.stopped else [job for job in store.jobs("waiting") if (job.ticker, job.what, job.asked) not in self.tried]
         prices = {job.ticker for job in left if job.what == "prices"}
+        turn = store.noted("turn")
         ready = [job for job in left if job.what == "prices" or job.ticker not in prices]      # company figures use the prices held when they come
-        # If any were lost, one that was reached last time tells a lost network from a few tickers that never answer. Then by name and not, in turn.
-        return min(ready, key=lambda job: (self.lost > 0 and job.said is not None, job.named == self.named), default=None)
+        # One that stopped a collector goes last, as it may again. If any were lost, one that was reached last time tells a lost network from a few tickers that never answer. Then by name and not, in turn.
+        return min(ready, key=lambda job: (job.begun is not None, self.lost > 0 and job.said is not None, turn == ("named" if job.named else "daily")), default=None)
 
     def stop(self, why: str) -> None:
         self.stopped = True
         self.say(f"{why}, so the rest will wait until next time.")
 
     def do(self, job: store.Job) -> None:
-        ticker, what, self.named = job.ticker, job.what, job.named
+        ticker, what = job.ticker, job.what
         state, said = "done", None
+        if not store.begin_job(ticker, what, clock(), job.named):       # first, so whatever it does to the collector, it isn't first again
+            return
         if not fresh(ticker, what, self.clock()):
             if self.pause:
+                store.begin_job(ticker, what, None)         # it can be cancelled in the pause
                 self.sleep(self.pause)
+                if not store.begin_job(ticker, what, clock(), job.named):
+                    return
             self.pause = PAUSE
-            if not store.begin_job(ticker, what, clock()):       # cancelled in the pause
-                return
             self.say(f"Getting {'prices' if what == 'prices' else 'company figures'} for {ticker}")
             try:
                 state, said = outcome(job, self.download, self.figures, self.clock())
+                said = company.plain(said)          # half an emoji can't be saved
                 self.lost = 0
+                if store.noted("slow_until"):
+                    store.note("slow_until", None)
             except data.Busy:
-                self.lost = 0
-                if wait := next(self.waits, None):
+                self.lost, wait = 0, next(self.waits, None)
+                store.note("slow_until", (clock() + timedelta(seconds=wait or WAITS[-1])).isoformat())
+                if wait:
                     self.say(f"Yahoo asked Argus to slow down, so it's waiting {wait // 60} minute{'s' * (wait > 60)}.")
                     store.begin_job(ticker, what, None)
                     self.sleep(wait)
@@ -238,21 +277,68 @@ def run(download, figures, now: datetime | None = None, sleep=time.sleep, say=pr
     return one.counts | {"waiting": len(store.jobs("waiting"))}
 
 
+def unnamed(text: str) -> str:
+    """Without the tickers kept for judging, as an agent could read the log."""
+    from argus import door          # it needs this module first
+    return re.sub(r"[A-Z0-9^][A-Z0-9^.=-]*(?![a-z])", lambda word: "a ticker kept for judging" if door.reserved(word[0].rstrip(".-")) else word[0], text)
+
+
 def main() -> None:
-    """What `start` runs, with its words going to the log."""
+    """What `start` runs. Its words go to the log, and why it stopped, if it had to, also goes to whoever started it."""
     def say(text: str) -> None:
-        print(f"{clock().astimezone():%Y-%m-%d %H:%M} {text}", flush=True)
+        try:
+            print(f"{clock().astimezone():%Y-%m-%d %H:%M} {unnamed(text)}", flush=True)
+        except OSError:         # a full disk, which the store says better
+            pass
     try:
         run(data.yahoo, company.yahoo, say=say)
+        return
     except (store.Damaged, store.Copy) as error:
-        say(str(error))
+        why = str(error)
+        say(why)
+    except Exception as error:         # only its type, since its text may come from outside
+        why = f"The collector hit a fault ({type(error).__name__}) and stopped."
+        say(traceback.format_exc())
+    if TOLD in os.environ:
+        try:
+            os.write(int(os.environ[TOLD]), why.encode())
+        except OSError:         # whoever started it has gone
+            pass
+    sys.exit(1)
 
 
-def start() -> None:
+@dataclass(frozen=True)
+class Started:
+    """A collector in a program of its own."""
+    process: subprocess.Popen
+    words: int          # what it writes its last ones to
+
+    def running(self) -> bool:
+        return self.process.poll() is None
+
+    def trouble(self) -> str | None:
+        """Why it stopped, in Argus's own words, or None if it's running or ended well."""
+        if not self.process.poll():
+            return None
+        return os.read(self.words, 10_000).decode() or "The collector was stopped partway."
+
+
+def start() -> Started:
     """Collect what's waiting in a program of its own, which outlives this one and holds nothing of its open. If one is already collecting, it leaves it to that."""
     log = home() / "collect.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    if log.exists() and log.stat().st_size > LOG:
-        log.replace(log.with_suffix(".old.log"))
-    with log.open("a") as out:      # -P, or a file such as json.py in whatever folder this was run from would be used
-        subprocess.Popen([sys.executable, "-P", "-c", START], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        if log.stat().st_size > LOG:
+            log.replace(log.with_suffix(".old.log"))
+    except FileNotFoundError:       # none yet, or another agent has just moved it
+        pass
+    words, end = os.pipe()
+    try:
+        with log.open("a") as out:      # -P, or a file such as json.py in whatever folder this was run from would be used
+            return Started(subprocess.Popen([sys.executable, "-P", "-X", "utf8", "-c", START], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                            start_new_session=True, pass_fds=[end], env={**os.environ, TOLD: str(end)}), words)
+    except OSError:
+        os.close(words)
+        raise
+    finally:
+        os.close(end)

@@ -1,3 +1,4 @@
+import fcntl
 import multiprocessing
 import os
 import signal
@@ -10,6 +11,7 @@ import time
 import unittest
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest import mock
 
 import pandas as pd
@@ -135,7 +137,7 @@ class Run(Home):
                 self.assertEqual({j.ticker for j in store.jobs("done")}, set(TEN[:done]))
                 yahoo = Yahoo()
                 self.assertEqual(self.run_all(yahoo, NOW + timedelta(hours=1)), self.counts(done=10 - done))
-                self.assertEqual(yahoo.asked, TEN[3:])
+                self.assertEqual(yahoo.asked, TEN[4:] + ["T3"] if deadly == "downloading" else TEN[3:])         # the one it stopped on goes last
                 self.assertEqual([len(store.prices(t)) for t in TEN], [1400] * 10)
 
     def test_it_waits_when_told_to_slow_down(self):
@@ -264,6 +266,12 @@ class Run(Home):
         yahoo.figures = lambda ticker: yahoo.asked.append(f"{ticker} figures") or REPLY
         self.run_all(yahoo)
         self.assertLess(yahoo.asked.index("A figures"), 4)
+        with mock.patch.object(store, "finish"), mock.patch.object(store, "queue") as queued:          # as it asks, whatever the dates
+            store.save_prices("Z", made(), facts("EQUITY"), NOW)
+            one = collect.Collector(yahoo, yahoo.figures, NOW, self.slept.append, self.said.append)
+            with mock.patch.object(store, "begin_job"):
+                one.do(store.Job("Z", "prices", "waiting", NOW, None, None, True, True))
+        self.assertEqual((queued.call_args.args[:2], queued.call_args.kwargs), ((["Z"], "reply"), {"named": True, "daily": True}))
 
     def test_old_figures_do_not_count_as_fresh(self):
         store.save_prices("A", made(), facts(), NOW)
@@ -279,6 +287,77 @@ class Run(Home):
         collect.queue(["A", "B"])
         collect.run(yahoo, yahoo.figures, NOW, lambda seconds: store.cancel(["B"], NOW), self.said.append)
         self.assertEqual((yahoo.asked, self.job("B")), (["A"], None))
+
+    def test_a_name_stays_one_when_the_daily_list_asks_too(self):
+        collect.queue(["A"])
+        store.queue(["A"], "prices", LATER)
+        self.assertEqual((self.job("A").named, self.job("A").daily), (True, True))
+        self.collect(Yahoo("EQUITY"), "A")
+        self.assertTrue(self.job("A", "reply").daily)
+
+    def test_short_runs_reach_the_daily_list_too(self):
+        got = []
+        for day in range(20):
+            now, left = NOW + timedelta(days=day), [1]
+
+            def download(ticker):
+                left[0] -= 1
+                if left[0] < 0:
+                    raise data.Offline("no network")
+                got.append(ticker)
+                return made(3), facts("FUTURE")
+            store.queue([f"R{n}" for n in range(5)], "prices", now)
+            collect.queue([f"N{n}" for n in range(5)])
+            collect.run(download, company.nothing, now, self.slept.append, self.said.append)
+        self.assertIn(sum(ticker < "O" for ticker in got), range(8, 13), got)
+
+    def test_half_an_emoji_in_an_error_stops_nothing(self):
+        self.collect(Yahoo(A=data.Garbled("odd \ud83d")), "A", "B")
+        self.assertEqual((self.job("A").state, self.job("B").state), ("failed", "done"))
+        self.assertTrue(self.job("A").said.endswith("odd ?"))
+        "".join(self.said).encode()
+
+    def test_one_that_crashes_the_collector_goes_last(self):
+        for name in ("fresh", "outcome"):
+            with self.subTest(name):
+                bad, good = f"A{name}".upper(), [f"B{name}{n}".upper() for n in range(3)]
+                real, seen = getattr(collect, name), []
+
+                def broken(job, *rest):
+                    ticker = getattr(job, "ticker", job)
+                    seen.append(ticker)
+                    if ticker == bad:
+                        raise SystemExit
+                    return real(job, *rest)
+                store.note("turn", None)
+                collect.queue([bad])
+                store.queue(good, "prices", NOW)
+                with mock.patch.object(collect, name, broken):
+                    for _ in range(2):
+                        with self.assertRaises(SystemExit):
+                            self.run_all(Yahoo())
+                        collect.queue([bad])            # asking again doesn't bring it forward
+                self.assertEqual(list(dict.fromkeys(seen)), [bad, *good])
+                self.assertEqual([self.job(ticker).state for ticker in [bad, *good]], ["waiting", "done", "done", "done"])
+                self.run_all(Yahoo())
+                self.assertEqual(self.job(bad).state, "done")
+
+    def test_one_that_was_stopped_takes_its_turn_again_the_next_day(self):
+        collect.queue(["A"])
+        store.begin_job("A", "prices", NOW)
+        store.queue(["A", "B"], "prices", NOW + timedelta(minutes=1))           # still being downloaded
+        self.assertEqual(self.job("A").begun, NOW)
+        store.queue(["A", "B"], "prices", LATER)
+        self.assertEqual((self.job("A").begun, self.job("A").tried, self.job("A").named), (None, NOW, False))
+        self.assertEqual([job.ticker for job in store.jobs()], ["B", "A"])
+
+    def test_a_slow_down_is_noted_until_yahoo_answers(self):
+        until, yahoo = [], Yahoo(A=[data.Busy("slow down"), made()])
+        collect.queue(["A"])
+        collect.run(yahoo, yahoo.figures, NOW, lambda seconds: until.append(collect.slow()), self.said.append)
+        self.assertEqual((until, collect.slow()), ([1], 0))
+        self.collect(Yahoo(B=data.Busy("slow down")), "B")
+        self.assertEqual(collect.slow(), 30)
 
     def test_three_that_always_fail_do_not_stop_the_rest(self):
         for error, left in ((data.Garbled("ValueError: odd"), "failed"), (data.Offline("no network"), "waiting")):
@@ -610,6 +689,7 @@ class Cancel(Home):
         self.assertEqual((yahoo.asked, got), (["A"], [[("A", "prices", "cancelled")]]))
 
 
+CHILD = f"import sys; sys.path.insert(0, {str(Path(__file__).parents[1])!r}); from tests import test_collect; from argus import collect, company, data, store; "        # collects for real, on a pretend Yahoo
 PARENT = """
 from argus import collect
 collect.START = "import os, sys, time; time.sleep(3); print('heard'); open(os.environ['ARGUS_HOME'] + '/done', 'w').write(str(os.getsid(0) == os.getpid()))"
@@ -638,16 +718,87 @@ class Start(Home):
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
         self.assertEqual((home() / "collect.log").stat().st_size, 0)
 
-    def test_what_it_runs(self):
-        collect.queue(["A"])
-        with mock.patch.object(data, "yahoo", Yahoo()), mock.patch.object(company, "yahoo", company.nothing), mock.patch("builtins.print") as said:
-            exec(collect.START)
-        self.assertEqual(self.job("A").state, "done")
-        self.assertRegex(said.call_args.args[0], r"^\d{4}-\d\d-\d\d \d\d:\d\d Getting prices for A$")
-        truth().write_bytes(b"not a database" * 100)
+    def test_two_moving_the_log_at_once(self):
+        log = home() / "collect.log"
+        log.write_text("x" * 2_000_000)
+        with mock.patch.object(subprocess, "Popen"), mock.patch.object(type(log), "replace", side_effect=FileNotFoundError):
+            collect.start()
+
+    def test_a_file_in_the_folder_it_is_run_from_is_not_used(self):
+        (home() / "fcntl.py").write_text("raise SystemExit('the wrong one')")
+        (home() / "json.py").write_text("raise SystemExit('the wrong one')")
+        env = {**os.environ, "PYTHONPATH": str(Path(collect.__file__).parents[1])}
+        subprocess.run([sys.executable, "-P", "-c", "from argus import collect; collect.start().process.wait()"], cwd=home(), env=env, timeout=60, check=True)
+        self.assertEqual((home() / "collect.log").read_text(), "")
+
+    def main(self, stops=False):
         with mock.patch("builtins.print") as said:
-            exec(collect.START)
-        self.assertIn("damaged", said.call_args.args[0])
+            if stops:
+                with self.assertRaises(SystemExit) as got:
+                    exec(collect.START)
+                self.assertTrue(got.exception.code)
+            else:
+                exec(collect.START)
+        return [call.args[0] for call in said.call_args_list]
+
+    def test_what_it_runs(self):
+        collect.queue(["A", "INTC", "XLM-EUR"])
+        yahoo = Yahoo("EQUITY")
+        with mock.patch.object(data, "yahoo", yahoo), mock.patch.object(company, "yahoo", yahoo.figures), mock.patch.object(time, "sleep"):
+            said = self.main()
+        self.assertEqual((self.job("A").state, self.job("A", "reply").state, "A" in yahoo.figured), ("done", "done", True))
+        self.assertRegex(said[0], r"^\d{4}-\d\d-\d\d \d\d:\d\d Getting prices for A$")
+        self.assertNotRegex("".join(said), "INTC|XLM")
+        self.assertIn("a ticker kept for judging", "".join(said))
+
+    def test_how_it_stops(self):
+        collect.queue(["A"])
+        with mock.patch.object(collect, "run", side_effect=KeyError("INTC")):
+            said = "".join(self.main(stops=True))
+        self.assertIn("KeyError", said)
+        self.assertNotIn("INTC", said)
+        con = sqlite3.connect(truth(), autocommit=True)
+        con.execute("insert into about values('copied_at', ?)", (NOW.isoformat(),))
+        con.close()
+        self.assertRegex(self.main(stops=True)[-1], r"^\S+ \S+ This is a copy of the data from 1 January 2030")
+        truth().write_bytes(b"not a database" * 100)
+        self.assertIn("damaged", self.main(stops=True)[-1])
+
+    def test_a_full_disk_is_told_even_with_no_room_for_the_log(self):
+        collect.queue(["A"])
+        wants = CHILD + """
+import builtins
+def full(*args, **kw): raise OSError(28, "No space left on device")
+builtins.print = store.finish = full
+def finish(*args):
+    with store.plainly(): full()
+store.finish, data.yahoo = finish, test_collect.Yahoo()
+collect.main()"""
+        with mock.patch.object(collect, "START", wants):
+            child = collect.start()
+            child.process.wait(60)
+        self.assertEqual((child.running(), child.trouble()), (False, "The disk is full, so nothing was saved."))
+
+    def test_what_is_told_of_other_ends(self):
+        for ends, told in (("raise ValueError('INTC')", "The collector hit a fault (ValueError) and stopped."), ("import os; os.kill(os.getpid(), 9)", "The collector was stopped partway."), ("pass", None)):
+            with mock.patch.object(collect, "START", f"from argus import collect\ndef run(*args, **kw): {ends}\ncollect.run = run\ncollect.main()"):
+                child = collect.start()
+                child.process.wait(60)
+            self.assertEqual(child.trouble(), told)
+
+    def test_whether_one_is_collecting(self):
+        self.assertFalse(collect.collecting())
+        self.assertFalse((home() / "collect.lock").exists())
+        with collect.alone() as free:
+            self.assertEqual((free, collect.collecting()), (True, True))
+        self.assertFalse(collect.collecting())
+
+    def test_looking_does_not_stop_one_from_starting(self):
+        with (home() / "collect.lock").open("w") as looking:
+            fcntl.flock(looking, fcntl.LOCK_SH)
+            threading.Timer(0.1, lambda: fcntl.flock(looking, fcntl.LOCK_UN)).start()
+            with collect.alone() as free:
+                self.assertTrue(free)
 
 
 class Together(test_report.Home):

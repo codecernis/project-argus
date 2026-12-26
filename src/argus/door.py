@@ -79,7 +79,7 @@ GUIDE = {
 3. Call `describe_data` on a ticker before using it. It gives gaps, doubts, the worst fall and the yearly swing.
 4. Call `read_data` for the rows, or for company figures.
 
-`collect` answers within about 30 seconds, and carries on after that. Call `job` to see how it's going, or to cancel. For each ticker, `prices` and `company` are waiting, done, failed, cancelled or not asked for, `fetched` is the day of the prices held now, and `why` says what went wrong. Done can mean they were already fresh: prices are downloaded again after 12 hours, and company figures after a week.
+`collect` answers within about 30 seconds, and carries on after that. Call `job` to see how it's going, or to cancel. For each ticker, `prices` and `company` are waiting, done, failed, cancelled or not asked for, `fetched` is the day of the prices held now, and `why` says what went wrong. `company` is null when Argus has nothing to say of a download: the figures held are fresh, that kind of ticker has none, or its prices come first. Cancelling also takes back what another agent asked for, but never a ticker on Argus's own daily list. Done can mean they were already fresh: prices are downloaded again after 12 hours, and company figures after a week.
 
 On the command line: argus agent TOOL 'JSON'. Use - in place of the JSON to send it on standard input. The exit code is 1 when there's trouble.
 
@@ -126,7 +126,7 @@ Company figures are known from the day Argus downloaded them, given as `known`. 
 
 
 class Trouble(Exception):
-    """Its text is one plain sentence for an agent, and never has text from outside. `then` is what to do now, and `like` goes into the example."""
+    """Its text is one plain sentence for an agent, and never has text from outside. `then` is what to do now, and `like` goes into the example, which is of `tool` if that's in it."""
     def __init__(self, text: str, then: str = "Put it right and try again. The input in `example` works.", **like):
         super().__init__(text)
         self.then, self.like = then, like
@@ -387,27 +387,41 @@ def collect_data(asked: dict) -> dict:
     tickers = list(dict.fromkeys(map(data.clean, asked["tickers"])))
     collect.queue(tickers)
     try:
-        collect.start()
+        collector = collect.start()
     except OSError as error:
         raise Trouble("These are waiting to be downloaded, but the collector couldn't be started.", TELL) from error
     end = time.monotonic() + WAIT
-    while unsettled(tickers) and time.monotonic() < end:
+    while (going := collector.running() or collect.collecting()) and unsettled(tickers) and time.monotonic() < end:
         time.sleep(0.5)
-    return progress(tickers)
+    if unsettled(tickers) and (why := collector.trouble()):
+        raise Trouble(f"{why} Some of these are still waiting.", "Call collect with them again. If it stops again, tell the person you work for.", tool="job", tickers=tickers)
+    return progress(tickers, going)
+
+
+def settled(job: store.Job) -> bool:
+    """Whether it's been tried since it was asked for. If it's still waiting, it couldn't be reached and waits for another collector."""
+    return bool(job.tried and job.tried > job.asked)
 
 
 def unsettled(tickers: list[str]) -> bool:
-    """Whether any is still to be tried. One that was, and couldn't be reached, waits for another collector."""
-    return any(job.ticker in tickers and not (job.tried and job.tried > job.asked) for job in store.jobs("waiting"))
+    return any(job.ticker in tickers and not settled(job) for job in store.jobs("waiting"))
 
 
 def job(asked: dict) -> dict:
     tickers = list(dict.fromkeys(map(data.clean, asked["tickers"])))
-    return progress(tickers, store.cancel(tickers, collect.clock()) if asked.get("cancel") else [])
+    cancelled = store.cancel(tickers, collect.clock()) if asked.get("cancel") else []
+    return progress(tickers, collect.collecting(), cancelled)
 
 
-def progress(tickers: list[str], cancelled: list[tuple[str, str, str]] = ()) -> dict:
-    """How each ticker's download is going, and what became of cancelling it."""
+def reason(job: store.Job, going: bool) -> str | None:
+    """Why it failed, or is waiting for another collector. What was said before it was asked for again is over."""
+    if job.state == "waiting" and job.begun and not going:
+        return "Argus's collector stopped while it was getting this."
+    return job.said if job.state != "waiting" or settled(job) else None
+
+
+def progress(tickers: list[str], going: bool, cancelled: list[tuple[str, str, str]] = ()) -> dict:
+    """How each ticker's download is going, and what became of cancelling it. Going says whether anything is collecting."""
     jobs, held = {(job.ticker, job.what): job for job in store.jobs()}, dict(store.fetched())
     how = {(ticker, what): how for ticker, what, how in cancelled}
 
@@ -417,7 +431,7 @@ def progress(tickers: list[str], cancelled: list[tuple[str, str, str]] = ()) -> 
         return jobs[ticker, what].state if (ticker, what) in jobs else none
     rows = [{"ticker": ticker, "prices": state(ticker, "prices", "not asked for"), "company": state(ticker, "reply", None),
              "fetched": str(held[ticker].date()) if ticker in held else None,
-             "why": fit(" ".join(job.said for what in ("prices", "reply") if (job := jobs.get((ticker, what))) and job.said), WHY) or None} for ticker in tickers]
+             "why": fit(" ".join(why for what in ("prices", "reply") if (job := jobs.get((ticker, what))) and (why := reason(job, going))), WHY) or None} for ticker in tickers]
     either = {ticker: {how.get((ticker, "prices")), how.get((ticker, "reply"))} for ticker in tickers}
     listed = [ticker for ticker in tickers if "listed" in either[ticker]]
     late = [ticker for ticker in tickers if "late" in either[ticker] and ticker not in listed]
@@ -429,15 +443,19 @@ def progress(tickers: list[str], cancelled: list[tuple[str, str, str]] = ()) -> 
     if over:
         warnings.append(f"It was too late to cancel {', '.join(over)}, which {'was' if len(over) == 1 else 'were'} already over or being downloaded.")
     counts = {name: sum(row["prices"] == name for row in rows) for name in ("done", "waiting", "failed")}
-    return {"next": after(rows), "warnings": warnings, **counts, "tickers": rows}
+    return {"next": after(rows, [job for job in jobs.values() if job.ticker in tickers and job.state == "waiting"], going), "warnings": warnings, **counts, "tickers": rows}
 
 
-def after(rows: list[dict]) -> str:
-    waiting = [row for row in rows if "waiting" in (row["prices"], row["company"])]
-    if any(row["why"] for row in waiting):
+def after(rows: list[dict], waiting: list[store.Job], going: bool) -> str:
+    going = going and not all(map(settled, waiting))        # it won't try the others again
+    if waiting and (wait := collect.slow()):
+        return f"Yahoo asked Argus to slow down. Call {'job' if going else 'collect'} with the ones still waiting in about {wait} minute{'s' * (wait > 1)}."
+    if waiting and going:
+        return "Call job with the ones still waiting in a minute."
+    if any(job.said and settled(job) for job in waiting):
         return "Argus couldn't reach Yahoo for some. Call collect with those again in a few minutes."
     if waiting:
-        return "Call job with the ones still waiting in a minute. If nothing changes for a while, call collect with them again."
+        return "Nothing is collecting now, so call collect with the ones still waiting."
     if any(row["prices"] == "done" for row in rows):
         return "Call describe_data with one that's done."
     if any(row["prices"] == "failed" for row in rows):
@@ -600,9 +618,9 @@ TOOLS = {
                       takes(examples=[{}, {"kind": "shares"}], kind={"type": "string", "enum": list(KINDS), "description": "All kinds if left out"}, page=PAGE), catalogue),
     "collect": Tool("Download tickers that aren't held, or bring them up to date: prices, then company figures. It answers within about 30 seconds and carries on after that.",
                     takes(["tickers"], [{"tickers": ["AAPL", "GLD"]}], tickers=TICKERS_ASKED), collect_data),
-    "job": Tool("How downloads are going: waiting, done, or failed and why. With cancel, the ones that haven't started are taken back.",
+    "job": Tool("How downloads are going: waiting, done, or failed and why. With cancel, the ones that haven't started are taken back, even if another agent asked for them too. Those on Argus's own daily list stay.",
                 takes(["tickers"], [{"tickers": ["AAPL"]}, {"tickers": ["AAPL"], "cancel": True}], tickers=TICKERS_ASKED,
-                      cancel={"type": "boolean", "description": "Take back the ones still waiting. false if left out"}), job),
+                      cancel={"type": "boolean", "description": "Take back the ones still waiting, for every agent that asked. false if left out"}), job),
     "read_data": Tool("One ticker's daily prices, 200 rows a page from the oldest, or everything asked for as a CSV. Or its company figures.",
                       takes(["ticker"], [{"ticker": "AAPL"}, {"ticker": "AAPL", "fields": ["close"], "from": "2024-01-01", "to": "2024-12-31"}, {"ticker": "AAPL", "what": "company"}],
                             ticker=TICKER, what={"type": "string", "enum": list(FIELDS), "description": "prices if left out"},
@@ -667,13 +685,13 @@ def call(name: str, asked: dict) -> dict:
             raise Trouble(f"That answer would be over {LIMIT:,} letters.", "Ask for less, such as fewer `fields`, or fewer tickers in `with`.")
         return answer
     except Trouble as error:
-        return troubled(error, name)
+        return troubled(error, error.like.pop("tool", name))
     except data.NoData as error:
         return troubled(Trouble(str(error)), name)
     except store.Copy as error:
         return troubled(Trouble(str(error), "Ask the person you work for to collect it on the computer that has Argus's own data."), "catalogue")
     except store.Damaged as error:
-        return troubled(Trouble(str(error), TELL), name)
+        return troubled(Trouble(str(error), TELL), "job" if name == "collect" else name)
     except Exception as error:         # only its type, since its text may come from outside
         return troubled(Trouble(f"Argus hit a fault ({type(error).__name__}), which isn't your input's doing.", TELL), name)
 
