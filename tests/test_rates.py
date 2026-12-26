@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 import time
 import unittest
@@ -9,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from argus import data, rates, store
+from argus.files import home
 from tests import test_data
 from tests.test_report import Home
 
@@ -244,6 +246,107 @@ class Tested(test_data.Home):
             self.assertEqual((got.version, data.at("MYR=X").version), (first.version, first.version))
             self.assertIn("Couldn't reach Yahoo, so this uses the prices saved on 1 January 2030.", got.notes)
         self.assertEqual((len(self.prices().frame), self.calls), (1400, 2))
+
+    def converted(self, sent):
+        """A compare, which Yahoo answers with these days."""
+        self.whole = sent
+        return self.fresh().per_dollar("MYR", self.now)
+
+    def test_a_short_answer_leaves_no_hole_in_the_history(self):
+        days = self.whole
+        for missing in (5, 30):         # under 15 days, and over
+            short = days.iloc[1300 + missing:1303 + missing]
+            with self.subTest(missing), mock.patch.dict(os.environ, ARGUS_STORE=str(home() / f"{missing}.db")):
+                self.whole, self.now = days.iloc[:1300], test_data.NOW
+                first = self.prices()
+                self.now += timedelta(days=1)
+                got = self.converted(short)
+                self.assertEqual(list(got.index), list(days.index[:1300]) + list(short.index))
+                self.assertEqual(list(self.fresh().per_dollar("MYR", self.now).index), list(got.index))      # held, not only in hand
+                self.now += timedelta(hours=1)
+                offline = self.prices(data.saved_only)
+                pd.testing.assert_frame_equal(offline.frame, first.frame)
+                self.assertEqual((offline.version, data.at("MYR=X").version), (first.version, first.version))
+                self.whole, self.calls = days, 0
+                self.assertEqual((len(self.prices().frame), self.calls), (1400, 1))
+
+    def test_a_short_answer_can_change_a_rate(self):
+        first = self.prices()
+        self.now += timedelta(days=1)
+        changed = self.whole.iloc[700:703].copy()
+        changed[data.PRICES] *= 1.01
+        self.assertEqual(list(self.converted(changed).iloc[700:703]), list(changed.Close))
+        pd.testing.assert_frame_equal(self.prices(data.saved_only).frame, first.frame)
+
+    def test_a_short_answer_with_nothing_new_is_still_an_answer(self):
+        first = self.prices()
+        self.now += timedelta(days=1)
+        self.converted(self.whole.iloc[700:703])
+        self.fresh().per_dollar("MYR", self.now)
+        self.assertEqual(self.calls, 2)
+        pd.testing.assert_frame_equal(self.prices(data.saved_only).frame, first.frame)
+
+    def test_a_day_dropped_for_good_is_accepted_as_soon_with_compares(self):
+        days, taken = self.whole, []
+        for compares in (False, True):
+            with mock.patch.dict(os.environ, ARGUS_STORE=str(home() / f"{compares}.db")):
+                self.whole, self.now = days.iloc[:1300], test_data.NOW
+                self.prices()
+                for n in range(1301, 1330):
+                    self.now += timedelta(days=1)
+                    sent = days.iloc[:n].drop(days.index[700])
+                    if compares:
+                        self.assertEqual(len(self.converted(sent)), n)        # rates keep the day
+                    self.whole = sent
+                    if days.index[700] not in self.prices().frame.index:
+                        break
+                taken.append(n)
+        self.assertEqual(taken[0], taken[1])
+        self.assertLess(n, 1329)
+
+    def test_a_full_answer_to_a_compare_is_the_new_history(self):
+        days = self.whole
+        self.whole = days.iloc[:1390]
+        self.prices()
+        self.now += timedelta(days=1)
+        self.converted(days)
+        self.now += timedelta(hours=11)
+        got = self.prices()
+        self.assertEqual((len(got.frame), got.version, self.calls), (1400, store.latest("MYR=X").id, 2))
+
+    def test_a_test_that_saves_during_a_compare_is_kept(self):
+        days = self.whole
+        self.whole = days.iloc[:1300]
+        self.prices()
+        self.now += timedelta(days=1)
+
+        def download(ticker):
+            store.save_prices("MYR=X", days, test_data.facts("CURRENCY", "Europe/London"), self.now)
+            return self.whole.copy(), test_data.facts("CURRENCY", "Europe/London")
+        self.fresh(download).per_dollar("MYR", self.now)
+        self.assertEqual(len(self.prices(data.saved_only).frame), 1400)
+        self.assertEqual(len(store.prices("MYR=X")), 1400)
+
+    def test_nor_is_one_undone_just_before_the_save(self):
+        days, real = self.whole, store.save_prices
+        self.whole = days.iloc[:1300]
+        self.prices()
+        self.now += timedelta(days=1)
+
+        def save(*args, **how):
+            if len(store.prices("MYR=X")) == 1300:
+                real("MYR=X", days, test_data.facts("CURRENCY", "Europe/London"), self.now)
+            return real(*args, **how)
+        with mock.patch.object(store, "save_prices", save):
+            self.converted(days.iloc[:1390])
+        self.assertEqual(len(store.prices("MYR=X")), 1400)
+        self.assertEqual(len(self.prices(data.saved_only).frame), 1400)
+
+    def test_closes_saved_as_ordinary_prices_do_not_count_either(self):
+        first = self.prices()
+        frame, facts = closes(self.whole.Close.iloc[-3:])
+        store.save_prices("MYR=X", frame, facts, self.now + timedelta(days=1), drop=False)
+        self.assertEqual(self.prices(data.saved_only).version, first.version)
 
 
 class OldFiles(Home):

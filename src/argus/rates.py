@@ -76,17 +76,17 @@ class Rates:
             self.held[currency] = load(currency)        # a test may have fetched it since
             if old():
                 try:
-                    frame, facts = self.fetch(currency, now)
+                    got = self.fetch(currency, now)
                 except data.Offline:
                     self.failed[currency] = now
                     return self.held[currency][1]
-                save(currency, frame, facts, now)
+                save(currency, *got, now)
                 self.held[currency] = now, load(currency)[1]
             self.failed.pop(currency, None)
         return self.held[currency][1]
 
-    def fetch(self, currency: str, now: datetime) -> tuple[pd.DataFrame, dict]:
-        """The finished days with a rate, or Offline after `limit` seconds."""
+    def fetch(self, currency: str, now: datetime) -> tuple[pd.Series, pd.DataFrame, dict]:
+        """The finished days' rates and the whole download, or Offline after `limit` seconds."""
         got = []
 
         def ask():
@@ -100,10 +100,10 @@ class Rates:
         if not got or isinstance(got[0], Exception):
             raise data.Offline("no rates")
         frame, facts = got[0]
-        frame = frame[(frame.Close > 0) & (frame.index < pd.Timestamp(data.today("Europe/London", now)))]
-        if frame.empty:
+        close = frame.Close[(frame.Close > 0) & (frame.index < pd.Timestamp(data.today("Europe/London", now)))]
+        if close.empty:
             raise data.Offline("no rates")
-        return frame[~frame.index.duplicated(keep="last")].sort_index(), facts
+        return close[~close.index.duplicated(keep="last")].sort_index(), frame, facts
 
     def between(self, a: str, b: str) -> pd.Series:
         """Units of b per one a, on the days of either leg that both have a rate from the last 7 days."""
@@ -131,12 +131,37 @@ def load(currency: str) -> tuple[datetime | None, pd.Series]:
     return fetch.at, tidy(close[close > 0])
 
 
-@data.plainly()
-def save(currency: str, frame: pd.DataFrame, facts: dict, now: datetime) -> None:
+def history(ticker: str, sent: pd.DataFrame, facts: dict, saved, now: datetime) -> dict | None:
+    """What to save a download with if it can be the ticker's full history, by the check a test makes. None if it can't."""
+    if not saved:
+        return None if sent.empty else {"drop": False}
     try:
-        store.save_prices(pair(currency), frame, facts, now, drop=False)
-    except (store.Late, store.Copy):
-        pass        # what's held has to do
+        frame, info = data.choose(ticker, sent, facts, saved, now)
+    except data.NoData:
+        return None
+    return {"said": info["said"]} if frame is sent else None
+
+
+@data.plainly()
+def save(currency: str, close: pd.Series, frame: pd.DataFrame, facts: dict, now: datetime) -> None:
+    """Keep a download whole if it can be the full history. Rates that aren't held after that are kept as closes, which leave the history alone."""
+    ticker, sent = pair(currency), data.finished(frame, facts["timezone"], now)
+    for _ in range(data.TRIES):
+        seen, saved = data.newest(ticker), data.load(ticker)
+        how = history(ticker, sent, facts, saved, now)
+        try:
+            if how:
+                seen = store.save_prices(ticker, sent, facts, now, seen=seen, **how)
+            held = store.prices(ticker, gone=True).Close.reindex(close.index)
+            new = close[~np.isclose(close, held, rtol=1e-7, atol=0)]
+            if len(new) or not how:         # with nothing new, one day still shows that Yahoo answered
+                rest = (new if len(new) else close[-1:]).to_frame().reindex(columns=data.COLUMNS)
+                store.save_prices(ticker, rest, facts, now, [data.CLOSES], drop=False, seen=seen)
+            return
+        except store.Moved:
+            continue
+        except (store.Late, store.Copy):
+            return        # what's held has to do
 
 
 def _old_files(currency: str) -> tuple[datetime | None, pd.Series, pd.Series]:       # move.py will take this
