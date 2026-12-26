@@ -117,6 +117,8 @@ def place() -> Path:
 
 def trouble(error: Exception) -> str:
     """What went wrong with the file, in plain words."""
+    if isinstance(error, MemoryError):
+        return "Argus ran out of memory, so try again soon."
     kind = getattr(error, "sqlite_errorcode", 0) & 0xff         # the low byte is the kind, the rest is detail
     if kind in BROKEN:
         return f"The data file {truth()} is damaged, so put a backup back with argus backup --restore FILE."
@@ -179,7 +181,7 @@ def move_in(con) -> None:
         try:
             KEEP[what](con, ticker, sent, facts, stamp(at), said)
         except Exception as error:
-            if isinstance(error, sqlite3.Error) and not isinstance(error, UNFIT):
+            if isinstance(error, (sqlite3.Error, MemoryError)) and not isinstance(error, UNFIT):
                 raise Damaged(trouble(error)) from error        # the whole move has to stop
             con.execute("rollback to ticker")
             con.execute("release ticker")

@@ -86,7 +86,7 @@ def remove(args, folder, download, now, say) -> int:
     if kept is None:
         say(f"{args.ticker.upper()} hasn't been tested.")
         return 1
-    but = f", but kept its old files that were never moved: {' and '.join(', '.join(kept).rsplit(', ', 1))}" if kept else ""
+    but = f", but kept old files that aren't in Argus's data: {' and '.join(', '.join(kept).rsplit(', ', 1))}" if kept else ""
     say(f"Removed {args.ticker.upper()}{but}.")
     return 0
 

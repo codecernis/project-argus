@@ -117,19 +117,20 @@ def index() -> dict:
 
 
 def remove(ticker: str) -> list[str] | None:
-    """Forget a ticker, all but old files the store never took in, which it names. None if there's nothing to forget."""
+    """Forget a ticker, all but old files the store lacks, which it names. None if there's nothing to forget."""
     ticker = data.clean(ticker)
     path = data.folder(ticker)
     if not path.exists():
         return None
     with data.plainly():
         kept = move.unmoved(home(), ticker)
+    gone = [item for item in path.iterdir() if item.name not in kept]
     if not kept:
         shutil.rmtree(path)
-    elif gone := [item for item in path.iterdir() if item.name not in kept]:
+    elif all(item.name.startswith(".") for item in gone):       # only what a Mac puts in any folder
+        return None
+    else:
         for item in gone:
             shutil.rmtree(item) if item.is_dir() and not item.is_symlink() else item.unlink()
-    else:
-        return None
     index()
     return kept

@@ -1,3 +1,4 @@
+import errno
 import json
 import multiprocessing
 import os
@@ -214,10 +215,10 @@ class Moving(Old):
 
         def barred(path, *args, **kw):
             if path.name == "info.json" and path.parent.name == "SPY":
-                raise PermissionError(13, "Permission denied")
+                raise PermissionError(13, "Permission denied", str(path))
             return real(path, *args, **kw)
         with mock.patch.object(Path, "read_text", barred):          # root never sees the real thing
-            self.stops("^Argus couldn't open .*SPY, so check its permissions and try again.$")
+            self.stops("^Argus couldn't open .*SPY/info.json, so check its permissions and try again.$")
 
         def hidden(path):
             if Path(path).name == "tickers":
@@ -226,6 +227,79 @@ class Moving(Old):
         with mock.patch.object(move.os, "listdir", hidden), self.assertRaisesRegex(store.Damaged, "tickers, so check its permissions"):
             store.latest("SPY")
         self.same(store.prices("SPY"), awkward())
+
+    def failing(self, error, name="prices.csv"):
+        """One of SPY's files can't be read, for this reason."""
+        real, read_csv = Path.read_text, pd.read_csv
+
+        def reading(real):
+            def read(path, *args, **kw):
+                if Path(path).parts[-2:] == ("SPY", name):
+                    raise error
+                return real(path, *args, **kw)
+            return read
+        return mock.patch.multiple(Path, read_text=reading(real)), mock.patch.object(pd, "read_csv", reading(read_csv))
+
+    def test_a_fault_that_can_pass_stops_it_all(self):
+        old_home()
+        for code in (errno.EMFILE, errno.ENOSPC, errno.ETIMEDOUT, errno.EDEADLK, errno.EAGAIN):
+            for name in ("prices.csv", "info.json", "facts.json"):
+                text, csv = self.failing(OSError(code, os.strerror(code), f"SPY/{name}"), name)
+                with self.subTest(errno.errorcode[code], name=name), text, csv:
+                    self.stops(f"^Argus couldn't read SPY/{name} .*, so try again soon.$")
+        text, csv = self.failing(MemoryError())
+        with text, csv:
+            self.stops("^Argus ran out of memory, so try again soon.$")
+        with mock.patch.object(store, "add_rows", side_effect=MemoryError):
+            self.stops("^Argus ran out of memory, so try again soon.$")
+        self.same(store.prices("SPY"), awkward())
+        self.check()
+
+    def test_a_bad_file_or_folder_blocks_no_other(self):
+        listdir = os.listdir
+
+        def bad(path):
+            if Path(path).name == "SPY":
+                raise OSError(errno.EIO, "Input/output error")
+            return listdir(path)
+        for code in (errno.EIO, errno.ELOOP):
+            old_home()
+            text, csv = self.failing(OSError(code, os.strerror(code)))
+            with self.subTest(errno.errorcode[code]), text, csv:
+                self.assertEqual(len(store.prices("MYR=X")), 1390)
+                self.assertIsNone(store.latest("SPY"))
+                self.check("SPY's old prices couldn't be read, so they weren't moved.")
+            truth().unlink()
+        (home() / "tickers/LOOP").symlink_to(home() / "tickers/LOOP")
+        text, csv = self.failing(OSError(errno.EIO, "Input/output error"))
+        with text, csv, mock.patch.object(move.os, "listdir", bad):
+            self.check("LOOP's old prices couldn't be read, so they weren't moved.", "SPY's old prices couldn't be read, so they weren't moved.",
+                       "LOOP's old company figures couldn't be read, so they weren't moved.")
+        truth().unlink()
+
+        def worse(path):
+            if Path(path).name == "tickers":
+                raise OSError(errno.EIO, "Input/output error", str(path))
+            return listdir(path)
+        with mock.patch.object(move.os, "listdir", worse), self.assertRaisesRegex(store.Damaged, "couldn't read .*tickers"):
+            store.latest("SPY")         # nothing is known of any ticker, so none can be named
+
+    def test_files_argus_never_wrote_are_not_taken(self):
+        ends = {"CUT": lambda text: text[:-9], "MORE": lambda text: "\n".join(line + ",1" for line in text.splitlines()) + "\n",
+                "LESS": lambda text: "\n".join(line.rsplit(",", 1)[0] for line in text.splitlines()) + "\n"}
+        for ticker, change in ends.items():
+            old_prices(ticker, made())
+            path = home() / "tickers" / ticker / "prices.csv"
+            path.write_text(change(path.read_text()))
+        for field in ("name", "kind", "currency", "timezone", "checked", "said"):
+            old_prices(f"NO{field.upper()}", made())
+            path = home() / f"tickers/NO{field.upper()}/info.json"
+            path.write_text(json.dumps({key: value for key, value in json.loads(path.read_text()).items() if key != field}))
+        old_prices("SPY", awkward())
+        self.same(store.prices("SPY"), awkward())
+        self.assertEqual(self.moved(), [("prices", "SPY")])
+        self.check(*(f"{ticker}'s old prices couldn't be read, so they weren't moved."
+                     for ticker in sorted([*ends, "NONAME", "NOKIND", "NOCURRENCY", "NOTIMEZONE", "NOCHECKED", "NOSAID"])))
 
     def test_killed_while_moving_starts_again(self):
         old_home()
@@ -389,7 +463,7 @@ class Removing(Old):
         for ticker, names in kept.items():
             with self.subTest(ticker):
                 self.said.clear()
-                self.assertEqual((self.argus("remove", ticker), self.said), (0, [f"Removed {ticker}, but kept its old files that were never moved: {words[ticker]}."]))
+                self.assertEqual((self.argus("remove", ticker), self.said), (0, [f"Removed {ticker}, but kept old files that aren't in Argus's data: {words[ticker]}."]))
                 self.assertEqual({path.name: path.read_bytes() for path in (home() / "tickers" / ticker).iterdir()},
                                  {name: before[home() / "tickers" / ticker / name][0] for name in names})
                 self.assertNotIn(ticker, [t["ticker"] for t in self.read("index.json")["tickers"]])
@@ -399,6 +473,52 @@ class Removing(Old):
                 self.assertEqual(self.argus("remove", ticker), 1)
                 self.assertEqual(self.said[-1], f"{ticker} hasn't been tested.")
         self.check(*named)
+
+    def test_what_was_written_since_is_left(self):
+        """As by an older Argus that's still running."""
+        def prices():
+            old_prices("SPY", made(1405), DAY + timedelta(days=5))
+
+        def figures():
+            old_figures("SPY", FIGURES | {"size": 1.0})
+
+        def notes():
+            old_prices("SPY", awkward(), said=["Another."])
+
+        def cut():
+            (home() / "tickers/SPY/facts.json").write_text("{half")
+        for change, kept in ((prices, ["info.json", "prices.csv"]), (figures, ["facts.json"]), (notes, ["info.json", "prices.csv"]), (cut, ["facts.json"])):
+            with self.subTest(change.__name__):
+                old_home()
+                (home() / "tickers/SPY/result.json").write_text("{}")
+                store.latest("SPY")
+                change()
+                before = files()
+                self.assertEqual(self.argus("remove", "SPY"), 0)
+                self.assertEqual(self.said[-1], f"Removed SPY, but kept old files that aren't in Argus's data: {' and '.join(kept)}.")
+                left = {path: held for path, held in files().items() if path.parent.name == "SPY"}
+                self.assertEqual(left, {path: before[path] for path in (home() / "tickers/SPY" / name for name in kept)})
+                truth().unlink()
+                shutil.rmtree(home() / "tickers/SPY")
+
+    def test_a_time_that_was_put_right_keeps_nothing(self):
+        old_prices("SPY", made(), datetime(2099, 5, 3, tzinfo=timezone.utc))
+        self.assertEqual((self.argus("remove", "SPY"), self.said), (0, ["Removed SPY."]))
+        self.assertFalse((home() / "tickers/SPY").exists())
+
+    def test_a_folder_in_lower_case_is_left_on_a_disk_that_ignores_case(self):
+        old_prices("spy", made())
+        (home() / "tickers/spy/result.json").write_text("{}")
+        with mock.patch.object(data, "folder", lambda ticker: home() / "tickers" / ticker.lower()):       # as a Mac finds it
+            self.assertEqual(self.argus("remove", "SPY"), 0)
+        self.assertEqual(sorted(path.name for path in (home() / "tickers/spy").iterdir()), ["info.json", "prices.csv"])
+
+    def test_a_hidden_file_does_not_look_like_a_test(self):
+        old_prices("SPY", made())
+        for name in ("info.json", ".DS_Store"):
+            (home() / "tickers/SPY" / name).write_text("{half")
+        self.assertEqual((self.argus("remove", "SPY"), self.said), (1, ["SPY hasn't been tested."]))
+        self.assertEqual(len(files()), 3)
 
     def test_one_tested_again_since_still_keeps_them(self):
         old_prices("AAA", made())
