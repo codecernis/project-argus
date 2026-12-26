@@ -32,7 +32,7 @@ A role-played reviewer (a fresh subagent), word for word.
 
 ## Second look, after the fixes
 
-**Second look at 1d5fdff** (read only; code and pictures, nothing clicked)
+**Second look at cb4a682** (read only; code and pictures, nothing clicked)
 
 1. **Try again, and Update says what it takes out:** fixed (code; Update line also pictured).
 2. **Third tile at 418:** fixed (picture).

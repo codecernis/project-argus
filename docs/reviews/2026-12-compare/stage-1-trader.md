@@ -46,7 +46,7 @@ A role-played reviewer (a fresh subagent), word for word.
 
 ## Second look, after the fixes
 
-**Second look, commit `053e17d`.** I read its app diff and the new `compare-2-1280-panel`, `compare-2-1280-one`, `compare-3-1280-tall`, `compare-2-418-panel` and `compare-4-900-panel` pictures. I did not run the tests or the app.
+**Second look, commit `f7eca17`.** I read its app diff and the new `compare-2-1280-panel`, `compare-2-1280-one`, `compare-3-1280-tall`, `compare-2-418-panel` and `compare-4-900-panel` pictures. I did not run the tests or the app.
 
 1. **Maybank's warning (blocks): fixed.** It sits above the grid at 1280 and 418, and in the strategy card. The block is lifted.
 2. **Strategy headline: partly, good enough.** The luck line is in sight and the dot says "even if both lost". The grid and cards still show growth only, with no drop or trade count. Idea grade now.

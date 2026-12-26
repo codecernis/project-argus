@@ -47,7 +47,7 @@ Nothing goes against the Decided table.
 **Not checked**
 
 - **Arrow keys on the sliders:** my offscreen harness couldn't deliver key presses. `sharing` snaps to 5%, so if macOS steps a slider by less than 3 points per press, the arrows would do nothing. Drive this once in the real window.
-- **Closing animation:** `drive/86.png` shows the panel closing behind the cards, but it predates the `zIndex` fix in `9ed1a49`. I haven't seen the fix run.
+- **Closing animation:** `drive/86.png` shows the panel closing behind the cards, but it predates the `zIndex` fix in `4f47d01`. I haven't seen the fix run.
 
 ## Second look, after the fixes
 

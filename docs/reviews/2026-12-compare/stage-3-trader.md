@@ -26,7 +26,7 @@ A role-played reviewer (a fresh subagent), word for word.
 
 ## Second look, after the fixes
 
-From reading `1d5fdff` and two new pictures (update-900, delete-566). I didn't run the app or the tests.
+From reading `cb4a682` and two new pictures (update-900, delete-566). I didn't run the app or the tests.
 
 1. **Fixed.** Return only saves a new name. Update states what it changes, and "Try … again" brings back left-out tickers.
 2. **Fixed.** One press retests all the old ones. Offline, the engine reuses saved prices and exits successfully, so you get its "Couldn't reach Yahoo" note rather than "couldn't be tested again". That is still honest.

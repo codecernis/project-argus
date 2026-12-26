@@ -30,7 +30,7 @@ A role-played reviewer (a fresh subagent), word for word.
 
 ## Second look, after the fixes
 
-**Second look at 9f4d50f.** I read the diff and five new pictures, and ran nothing.
+**Second look at fbfe858.** I read the diff and five new pictures, and ran nothing.
 
 1. **Failed ranking: fixed** (code only). It names a ticker to take out and shows the "down to six" line instead of currency and range. One edge remains: it always names the latest starter. If the overlap is short because another ticker's results end early, that advice is wrong (idea).
 2. **Colours eight to six: fixed** (code only). `recolor` covers Remove, a failed test and Stop.

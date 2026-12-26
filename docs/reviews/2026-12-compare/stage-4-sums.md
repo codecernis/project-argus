@@ -4,7 +4,7 @@ A role-played reviewer (a fresh subagent), word for word.
 
 **The mix sums are right: my rebuild matches the engine everywhere. What's wrong is some of the wording and a few rare cases. Nothing blocks.**
 
-I tested commit 9ed1a49. The app files were being edited while I worked, so I also read the uncommitted Mix.swift and MixPanel.swift. `src/` didn't change.
+I tested commit 4f47d01. The app files were being edited while I worked, so I also read the uncommitted Mix.swift and MixPanel.swift. `src/` didn't change.
 
 ## What I compared
 - **Rebuild:** 480 random mixes covering everything you listed, in MYR, USD, SGD and EUR. That's 2,660,820 decimal figures, plus 674,302 dates and reset counts, all of which matched exactly.
@@ -55,7 +55,7 @@ I tested commit 9ed1a49. The app files were being edited while I worked, so I al
 - Whether the saved balances are right. I took them as given, and used `prices.csv` only for opens, closes and volumes.
 - The rate clean-up beyond copying its rule. It looks up to five days ahead to spot a mistake.
 
-I changed nothing in the repo and blocked the engine's network. Scripts are in `/private/tmp/claude-501/s/872361377458/scratchpad/review-sums4`: `mine.py` (the rebuild), `cmp.py`, `rules.py`, `awk.py`, `facts.py`, `last.py` and `neg.py`.
+I changed nothing in the repo and blocked the engine's network. Scripts are in `/private/tmp/scratchpad/review-sums4`: `mine.py` (the rebuild), `cmp.py`, `rules.py`, `awk.py`, `facts.py`, `last.py` and `neg.py`.
 
 ## After the fixes
 

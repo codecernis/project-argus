@@ -2,7 +2,7 @@
 
 Kyle, 2026-12-25: "Looking for a redesign of Argus, reference Asteria and look into adding more graphical icons and modernising the interface". Then, on the direction below: "Loop for symbols and pictures, run agents to find ways to make it less word heavy etc and smoother with the Apple polish like Asteria".
 
-**For:** Argus should be nicer to open and quicker to read at a glance, and say the same things as before. (Claude's reading. Kyle was asked to correct it and didn't.)
+**For:** Argus should be nicer to open and quicker to read at a glance, and say the same things as before. (An assumed reading. Kyle was asked to correct it and didn't.)
 
 **"Less word heavy", made testable:** on a freshly opened share, at most half the words that 5.3 showed, with every removed sentence one click away.
 

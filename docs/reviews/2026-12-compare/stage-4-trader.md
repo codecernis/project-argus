@@ -46,11 +46,11 @@ It matches. The raw rebuild reinvests dividends my own way and trades at the nex
 
 **What works:** the hindsight warning stays in view, the dashed line reads clearly, and the drift in today's weights is useful once labelled.
 
-I viewed a sample of the pictures, not all 45, and skipped the loading, waiting and trouble states. I checked saving a mix only by reading the code. My scripts are in /private/tmp/claude-501/s/872361377458/scratchpad/review-trader.
+I viewed a sample of the pictures, not all 45, and skipped the loading, waiting and trouble states. I checked saving a mix only by reading the code. My scripts are in /private/tmp/scratchpad/review-trader.
 
 ## Second look, after the fixes
 
-Second look at mixes, commit 825fc65. No blocks, and no new should-fix.
+Second look at mixes, commit f1576b6. No blocks, and no new should-fix.
 
 **My four should-fixes**
 

@@ -10,7 +10,7 @@ Still true: no score, no "buy", no advice.
 
 ## Approaches
 
-| Question | Picked (Claude's calls) | Turned down |
+| Question | Picked (the builder's calls) | Turned down |
 |---|---|---|
 | Where options go | An **Options** pill beside **Strategies**, opening the same panel | Another card among the stock's questions: too much for one card. A page of its own: 5.6 has just joined two pages into one |
 | How colour is used | A tint for each question's icon, and pills for states | Coloured cards: loud, and hard to read |
@@ -80,7 +80,7 @@ Behind "more": skew, volatility by expiry, put/call ratio, and IV rank once ther
 
 Files, field names, exact tints, animation, pill wording within these meanings, and the cut-offs between Easy, Costly and Avoid below 25%.
 
-## Claude's calls worth checking
+## The builder's calls worth checking
 
 1. The luck bar rises to 99%.
 2. Strategies outside the best and worst two are grey on the chart. That softens 5.1's "one, all or none".

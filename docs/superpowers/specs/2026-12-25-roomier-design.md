@@ -2,7 +2,7 @@
 
 Kyle, 2026-12-25: "we now need to reduce the overall tightness of the app with better spacing. When selecting a ticker, we don't need to outright show the chart with 80% of the screen. Research how other apps do this and implement best practices but maintain the same design language as we have now". Shown the design below, he chose "Build the scrolling page".
 
-**For:** you open a ticker to judge whether it's worth buying, and the chart should support that instead of crowding it. (Claude's reading. Kyle was asked to correct it and didn't.)
+**For:** you open a ticker to judge whether it's worth buying, and the chart should support that instead of crowding it. (An assumed reading. Kyle was asked to correct it and didn't.)
 
 **"Not tight", made testable:** the gap between cards is always larger than the gaps inside them, and nothing is cut off at 900 by 640.
 

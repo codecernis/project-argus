@@ -4,7 +4,7 @@
 
 Kyle, 2026-12-26: "it needs to match what we have on the general information. We should modernise it, keep the stock chart the same, hide the sidebar with a button on the left that will expand and hover over the main window, upon selecting a strategy the bottom will populate with simple explanations and hyperlinks to sources of the strategy and keywords." Shown the design below, he said: "So one cohesive page? I like it".
 
-**For:** learning what a strategy does and whether it helped this stock, not picking a winner. (Claude's reading. Kyle was asked to correct it and didn't.)
+**For:** learning what a strategy does and whether it helped this stock, not picking a winner. (An assumed reading. Kyle was asked to correct it and didn't.)
 
 **"Simple", made testable:** no unexplained term, and at most 60 words showing in a card before anything is opened.
 
@@ -88,7 +88,7 @@ No peer-reviewed study of buying on a low RSI was found, so that card says it re
 
 ## Left to the builder
 
-Panel shadow and dimming, exact card symbols, how names wrap when narrow. Claude's calls: the list is 400 points wide, or the window less its margins if that's smaller; all five cards start open.
+Panel shadow and dimming, exact card symbols, how names wrap when narrow. The builder's calls: the list is 400 points wide, or the window less its margins if that's smaller; all five cards start open.
 
 ## Done means
 

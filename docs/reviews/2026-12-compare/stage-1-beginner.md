@@ -40,7 +40,7 @@ A role-played reviewer (a fresh subagent), word for word.
 
 ## Second look, after the fixes
 
-**Second look at `053e17d`** (diff plus a sample of the new pictures; app not run, VoiceOver unheard).
+**Second look at `f7eca17`** (diff plus a sample of the new pictures; app not run, VoiceOver unheard).
 
 1. **Names: fixed.** compare-4 tall and 1280 panel, compare-3 at 418. At 566, SPY's name is cut to "ETF Tr..." (testing-old).
 2. **"Made more" on losses: fixed.** New headline, dot note "even if both lost", spoken label.

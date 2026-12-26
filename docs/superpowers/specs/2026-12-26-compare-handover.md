@@ -2,7 +2,7 @@
 
 Written 26 December 2026 from an interview with Kyle, for a fresh session to build from alone while he's out. **Kyle said yes on 26 December ("do as you will"), and asked for a team of Sonnets and steady reviews. There are no more checkpoints.** He's out and can't answer questions or permission prompts.
 
-**Decided** means Kyle chose it. **Call** means Claude did, and he can overrule it. Copy the calls into `DECISIONS.md`.
+**Decided** means Kyle chose it. **Call** means the builder did, and he can overrule it. Copy the calls into `DECISIONS.md`.
 
 ## Goal
 
@@ -14,15 +14,15 @@ It fails, even if it works, if it reads as advice, if a number in it disagrees w
 
 ## Start here
 
-- Work in `~/developer/project/argus-brainstorm` on `feat/compare`, cut from `main` at `f11b360`. Kyle's installed 5.7 runs its engine from `~/developer/project/argus`, so **don't edit that folder before the final merge.**
-- Read `docs/STATUS.md`, `DECISIONS.md`, `CHECKS.md`, and Kyle's `~/.claude/CLAUDE.md` (Hand-offs).
+- Work in `~/developer/project/argus-brainstorm` on `feat/compare`, cut from `main` at `95e494f`. Kyle's installed 5.7 runs its engine from `~/developer/project/argus`, so **don't edit that folder before the final merge.**
+- Read `docs/STATUS.md`, `DECISIONS.md`, `CHECKS.md`, and Kyle's house rules (Hand-offs).
 - `scripts/test` passed on 26 December: 12 Python files and the Swift tests, in about 7 seconds.
 - **Use a copy of the data:** `cp -R ~/Library/Application\ Support/Argus <scratch>` and set `ARGUS_HOME` to it. Never test against the real folder.
 - This takes the number 5.8. The options work planned as 5.8 becomes 5.9.
 
 ## A session with it
 
-Written by Claude, as the walk-through to build and review against. Kyle has NVDA open and wonders about Maybank instead. He presses **Compare** and adds 1155.KL, then SPY. Maybank was tested by an older Argus, so it's tested again while he watches. The chart shows all three from 100, in ringgit. He reads that NVDA grew most and fell furthest, and sees how much of its growth was the dollar. "Do they move together?" tells him NVDA and SPY often do, so owning both spreads less than it seems. He opens **Strategies** and sees which rules beat just holding on more than one. He opens **Mix**, drags NVDA down, and watches the worst drop shrink along with the growth. He saves it as "Maybe". Next week it's a tile on the opening page.
+Written as the walk-through to build and review against. Kyle has NVDA open and wonders about Maybank instead. He presses **Compare** and adds 1155.KL, then SPY. Maybank was tested by an older Argus, so it's tested again while he watches. The chart shows all three from 100, in ringgit. He reads that NVDA grew most and fell furthest, and sees how much of its growth was the dollar. "Do they move together?" tells him NVDA and SPY often do, so owning both spreads less than it seems. He opens **Strategies** and sees which rules beat just holding on more than one. He opens **Mix**, drags NVDA down, and watches the worst drop shrink along with the growth. He saves it as "Maybe". Next week it's a tile on the opening page.
 
 "Suits me" means he can say, in his own words, how much each one grew, how far it fell, and which fall he could live with. Argus never answers it for him.
 
@@ -142,7 +142,7 @@ Each stage ends with its tests passing, pictures looked at, a commit, and its `P
 
 ## How to work
 
-- Follow Hand-offs in Kyle's `CLAUDE.md`: `writing-plans` without its review, `test-driven-development`, then build. Settle the JSON between engine and app first, and commit an example file both sides test against.
+- Follow Hand-offs in Kyle's house rules: `writing-plans` without its review, `test-driven-development`, then build. Settle the JSON between engine and app first, and commit an example file both sides test against.
 - **Sonnet subagents build.** The main session plans, writes the engine-to-app example, re-runs every check itself, and merges. Pass `model: sonnet` each time. Small joins and fixes the main session can do itself.
 - Run them side by side only on separate files, each in its own worktree cut from `feat/compare`. Stage 1 splits into the engine and the app. Later stages split the same way if both halves are sizeable. More builders than that would share files.
 - Give each one its files, its check, and the decisions it can't change. Send failed work back once, then fix it yourself.
@@ -168,7 +168,7 @@ Three fresh Sonnet subagents, side by side, none of whom built the stage. They o
 - Every fault fixed gets a row in `CHECKS.md` with its check. `PROOF.md` gets each round's counts.
 - They're role-played, not real people. `PROOF.md` says so.
 
-**The sums get their own check,** because none of those three would catch a wrong one: after stages 1, 2 and 4, a fresh Opus subagent looks for errors in the money, dates and rates, and for look-ahead. This is Claude's call.
+**The sums get their own check,** because none of those three would catch a wrong one: after stages 1, 2 and 4, a fresh Opus subagent looks for errors in the money, dates and rates, and for look-ahead. This is the builder's call.
 
 ## Done means
 

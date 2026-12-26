@@ -34,7 +34,7 @@ For finding 7, more exact wording: "Only the list goes. Its tickers stay tested.
 
 ## Second look, after the fixes
 
-From `git show 1d5fdff` and the new pictures; nothing was run.
+From `git show cb4a682` and the new pictures; nothing was run.
 
 1. **Partly.** The delete question is announced, Keep takes focus, and "…" gets it back after rename or Keep. After its card closes, Save gets VoiceOver focus only (`@AccessibilityFocusState`), not keyboard focus. After Delete, focus is still lost.
 2. **Fixed.** Return only saves a new name, and Update says what it changes ("Takes out TSLA.").

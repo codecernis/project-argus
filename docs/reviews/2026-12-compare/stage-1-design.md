@@ -36,7 +36,7 @@ A role-played reviewer (a fresh subagent), word for word.
 
 ## Second look, after the fixes
 
-**Second look at `053e17d`.** I read the diff and six new pictures. I changed nothing and didn't open the app, so click paths come from code.
+**Second look at `f7eca17`.** I read the diff and six new pictures. I changed nothing and didn't open the app, so click paths come from code.
 
 1. **Blank page after Stop or failure: partly.** The dead end is gone (`Model.test` now resumes). Waiting chips are disabled only for tickers already in `unfinished`. See A.
 2. **Why strategies start later: fixed.** `compare-4-1280-panel` and `4-418-panel` show it above the grid, with the holding difference explained.

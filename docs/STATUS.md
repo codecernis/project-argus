@@ -46,7 +46,7 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-23 | Kyle dropped the crisis game, both A and B: the tries "confirmed what I don't want". New direction: a portfolio picker |
 | 2026-12-23 | Kyle refined it: an advisor that gives an opinion on a ticker, what others say, and a plan if they buy anyway |
 | 2026-12-23 | Kyle: Qwen on the Mac collects the facts into files, and Sonnet or Opus writes the recommendation |
-| 2026-12-23 | Kyle picked the Argus app, with a facts file per ticker between Qwen and Claude. Next is a small news test, waiting on a yes |
+| 2026-12-23 | Kyle picked the Argus app, with a facts file per ticker between Qwen and a cloud model. Next is a small news test, waiting on a yes |
 | 2026-12-23 | Kyle set the storage modes: one-off deletes, keep saves a small dated file, compare loads the full picture |
 | 2026-12-23 | Kyle set the full loop: a frontier model suggests a strategy and up to four tickers, a Qwen finder checks each, and the facts come back for a verdict |
 | 2026-12-23 | News test run: Qwen caught only 5 of 10 contradicted claims, so it failed, and Yahoo's news proved thin. Waiting on Kyle: Sonnet as the checker? |
@@ -83,7 +83,7 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | On Kyle's word: 5.7 merged into `main` and installed from there. Then pushed, as Kyle asked |
 | 2026-12-26 | Kyle asked for a handover to compare several tickers while he's out, and was interviewed for it: all three questions, two currencies, up to eight tickers, watchlists and mixes. It goes ahead of options. Nothing built |
 | 2026-12-26 | Kyle said yes to the handover ("do as you will") while he's out, and added: built by a team of Sonnets, with steady reviews of trader experience, design and beginner accessibility |
-| 2026-12-26 | 5.8 started on `feat/compare`. The builders stopped once on a Claude account error and were restarted. The engine for two to four tickers is done and checked against a separate rebuild |
+| 2026-12-26 | 5.8 started on `feat/compare`. The builders stopped once on an account error and were restarted. The engine for two to four tickers is done and checked against a separate rebuild |
 | 2026-12-26 | All four stages of 5.8 built by Sonnets and the main session: two to four tickers, five to eight, watchlists, mixes. Three reviewers after every stage, and a fresh Opus on the sums three times. No "blocks" left, and all 11 checks have evidence |
 | 2026-12-26 | 5.8 merged into `main` and installed, as Kyle approved in the handover. Not pushed: waiting for him to try it |
 | 2026-12-26 | 5.8 pushed, as Kyle asked |

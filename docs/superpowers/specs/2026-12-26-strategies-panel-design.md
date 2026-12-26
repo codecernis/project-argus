@@ -11,7 +11,7 @@ Status: **agreed with Kyle on 26 December 2026**, from a clickable sketch. It re
 - Then a list.
 - **Return is this year's profit** (YTD). It ranks the cards and the list, and it's what the search compares.
 
-## Claude's calls
+## The builder's calls
 
 | Call | Why |
 |---|---|

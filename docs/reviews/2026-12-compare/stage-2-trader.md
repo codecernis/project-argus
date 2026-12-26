@@ -34,7 +34,7 @@ I didn't view the 566, 900 or 1900 widths, and changed nothing in the repo.
 
 ## Second look, after the fixes
 
-**Second look, commit 9f4d50f**
+**Second look, commit fbfe858**
 
 1. **Holding did better / read as "best stock": fixed.** The bold line is in plain sight: "7 of 8" for Typical and "8 of 8" for Momentum, with the right "beat by most" or "fell short by least" wording. It would stop me reading MP as the pick. MP's row also flags its 6.4 years.
 2. **MP setting the window: fixed.** The note says they'd start June 2012 without it, which matches my own run (28 Jun 2012), and that the order could change.

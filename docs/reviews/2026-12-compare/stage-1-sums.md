@@ -66,11 +66,11 @@ A role-played reviewer (a fresh subagent), word for word.
 
 **Uncommitted app changes appeared while I worked,** including in `Compare.swift`, so its line numbers may have moved. `src/` is unchanged, and I changed nothing in the repo. Using the engine did fetch and save the missing rate files in your data copy.
 
-Scripts are in `/private/tmp/claude-501/s/872361377458/scratchpad/sums`: `indep2.py` (recalculation), `run1.py`, `run2.py` and `run3.py` (made-up cases), `sweep.py` (rate mistakes), `real.py` (own-page differences).
+Scripts are in `/private/tmp/scratchpad/sums`: `indep2.py` (recalculation), `run1.py`, `run2.py` and `run3.py` (made-up cases), `sweep.py` (rate mistakes), `real.py` (own-page differences).
 
 ## Second look, after the fixes
 
-**Five of the six faults are fixed, and fault 2 is partly fixed.** `src/argus/compare.py` was edited again while I worked, so I re-ran everything on a clean copy of commit `6a9512d`. Later edits aren't covered.
+**Five of the six faults are fixed, and fault 2 is partly fixed.** `src/argus/compare.py` was edited again while I worked, so I re-ran everything on a clean copy of commit `f28e024`. Later edits aren't covered.
 
 | Fault | Result | Re-run |
 |---|---|---|
@@ -98,4 +98,4 @@ An 8% move that stays is kept.
 
 Both are rare. The notes on 180 real comparisons looked right.
 
-Not checked: the app on screen, and the newer uncommitted code. I changed nothing in the repo. New scripts: `/private/tmp/claude-501/s/872361377458/scratchpad/sums/indep3.py` and `/private/tmp/claude-501/s/872361377458/scratchpad/sums/run4.py`.
+Not checked: the app on screen, and the newer uncommitted code. I changed nothing in the repo. New scripts: `/private/tmp/scratchpad/sums/indep3.py` and `/private/tmp/scratchpad/sums/run4.py`.

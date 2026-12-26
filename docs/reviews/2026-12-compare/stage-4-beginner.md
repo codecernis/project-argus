@@ -27,7 +27,7 @@ A role-played reviewer (a fresh subagent), word for word.
 
 **Not checked:** I didn't run VoiceOver, drive Argus, or test Tab order or Escape in the real window. I opened every kind of picture at 1280 and 418, not the other widths. I didn't run `argus compare`.
 
-**Side effect:** to test the arrow keys I ran my own small SwiftUI slider program (in `/private/tmp/claude-501/s/872361377458/scratchpad/review-beginner`). It made an off-screen window and activated itself, so it may have taken focus briefly. I changed nothing in the repo.
+**Side effect:** to test the arrow keys I ran my own small SwiftUI slider program (in `/private/tmp/scratchpad/review-beginner`). It made an off-screen window and activated itself, so it may have taken focus briefly. I changed nothing in the repo.
 
 ## Second look, after the fixes
 

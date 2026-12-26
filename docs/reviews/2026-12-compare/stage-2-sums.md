@@ -4,7 +4,7 @@ A role-played reviewer (a fresh subagent), word for word.
 
 **The ranking arithmetic is right. The faults are in the wording, plus wrong notes when there's a gap.**
 
-The repo's files changed while I worked (uncommitted edits on top of b6a5d5b). I reran everything on the edited engine. Line numbers are for that version.
+The repo's files changed while I worked (uncommitted edits on top of fe462a9). I reran everything on the edited engine. Line numbers are for that version.
 
 **Recomputed**
 - **Ranking:** 400 random sets of 7 or 8, from the raw balances. Every hold, above and typical figure, date, win, try and expected count matched, with zero difference.
@@ -52,11 +52,11 @@ The repo's files changed while I worked (uncommitted edits on top of b6a5d5b). I
 - Real gaps or zero balances in the ranking: those cases were made up.
 - Rates and the two-to-four sums, beyond the six-against-pairs match.
 
-I changed nothing in the repo. Scripts are in `/private/tmp/claude-501/s/872361377458/scratchpad/sums2`.
+I changed nothing in the repo. Scripts are in `/private/tmp/scratchpad/sums2`.
 
 ## Second look, after the fixes
 
-**Four of the six faults are fixed and two are partly fixed. The sums still match exactly.** I tested 9f4d50f. The working copy changed again while I ran, so the notes and edge cases below come from a scratch export of that commit.
+**Four of the six faults are fixed and two are partly fixed. The sums still match exactly.** I tested fbfe858. The working copy changed again while I ran, so the notes and edge cases below come from a scratch export of that commit.
 
 My 400 sets show zero difference. Six against pairs is also unchanged.
 

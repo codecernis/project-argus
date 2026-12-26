@@ -33,7 +33,7 @@ These are pictures of the mockup Kyle used. Its [source](../../research/2026-12-
 - Profiles are rough guides to which metrics someone cares about.
 - One strategy, all or none on the chart (5.1).
 
-Everything else here is Claude's call. The ones most worth checking are at the end.
+Everything else here is the builder's call. The ones most worth checking are at the end.
 
 ## Not in it
 
@@ -175,11 +175,11 @@ The question was where slider results are worked out.
 
 | | Trade-off |
 | --- | --- |
-| **A. The Python engine answers each move (Claude's pick)** | One engine, so Yours and Tested can't disagree. Measured: 8 to 11 ms for Apple and about 17 ms for 99 years of the S&P 500, plus sending 120 to 265 KB |
+| **A. The Python engine answers each move (the builder's pick)** | One engine, so Yours and Tested can't disagree. Measured: 8 to 11 ms for Apple and about 17 ms for 99 years of the S&P 500, plus sending 120 to 265 KB |
 | B. Rewrite the strategies in Swift | Nothing to send. But every strategy exists twice, and one you add yourself gets no sliders. The mockup did this in JavaScript |
 | C. Work out every setting beforehand | Instant. But hundreds of settings a ticker, and big files |
 
-Kyle left this to Claude. The sidebar's shape was his, from the mockup.
+Kyle left this to the builder. The sidebar's shape was his, from the mockup.
 
 ### Engine
 
@@ -234,7 +234,7 @@ Two versions, each usable by itself. **Stop for Kyle after each.**
 
 File layout, field names, animation, exact spacing, how money is abbreviated, and wording for cases the mockup doesn't cover, within the word limits.
 
-## Claude's calls worth checking
+## The builder's calls worth checking
 
 1. **"Worth buying" is never answered,** only informed.
 2. **Best and worst are by smoothness for the return,** as today. On Apple, the best card made less than the second best.
