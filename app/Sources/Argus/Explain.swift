@@ -11,9 +11,9 @@ protocol Explains: View { var m: Model { get } }
 
 extension Explains {
     /// A short line, and the whole of it behind a "?".
-    @ViewBuilder func explained(_ id: String, _ short: String, _ long: [String]) -> some View {
+    @ViewBuilder func explained(_ id: String, _ short: String, _ long: [String], called: String = "this") -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) { quiet(short); Spacer(minLength: 0); ask("help/\(id)", "this") }
+            HStack(alignment: .firstTextBaseline, spacing: 4) { quiet(short); Spacer(minLength: 0); ask("help/\(id)", called) }
             if m.open["help/\(id)"] ?? false { answer(long) }
         }
     }

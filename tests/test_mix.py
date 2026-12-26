@@ -108,6 +108,40 @@ class Sums(Mixes):
         self.assertEqual((got["converted"], got["line"], got["note"]), (False, [100, 150], "Couldn't get exchange rates, so the mix is in USD."))
 
 
+class Rare(Mixes):
+    def test_a_gap_in_one_cannot_hide_anothers_fall(self):
+        self.made("AAA", [1, 1, 0.4, 1, 1], days=("2026-02-02", "2026-02-03", "2026-02-20", "2026-03-02", "2026-03-03"))
+        self.made("BBB", [1, 1, 1, 1], days=("2026-02-02", "2026-02-03", "2026-03-02", "2026-03-03"))
+        got = self.mix("AAA", "BBB")
+        self.assertNotIn("2026-02-20", got["dates"])
+        self.assertAlmostEqual(got["tickers"][0]["drop"], -0.6)
+        self.assertEqual(got["note"], "The chart leaves out 1 day, because of gaps in BBB's prices.")
+
+    def test_one_with_none_of_the_money_cannot_stop_the_rest(self):
+        self.made("AAA", [1, 1, 1, 1, 2], momentum=[1, 1, 1, 1, 2])
+        self.made("BBB", [1, 1, 1, 1, 1], momentum=[1, 1, 1, 1, 1])
+        self.made("CCC", [1, 1, 1, 1, 1], momentum=[1, 0, 0, 0, 0])
+        got = self.mix("AAA", "BBB", "CCC", weights=(50, 50, 0), strategy="momentum")
+        self.assertEqual((got["line"][-1], got["today"]), (150, [0.666667, 0.333333, 0]))
+
+    def test_a_mix_that_lost_everything_has_no_shares_left(self):
+        self.made("AAA", [1, 1, 1, 1, 1], momentum=[1, 1, 1, 1, 0])
+        self.made("BBB", [1, 1, 1, 1, 1], momentum=[1, 1, 1, 1, 1])
+        got = self.mix("AAA", "BBB", weights=(100, 0), strategy="momentum", reset=False)
+        self.assertEqual((got["today"], got["growth"], got["drop"]), ([0, 0], -1, -1))
+        json.dumps(got, allow_nan=False)
+
+    def test_how_often_the_strategy_stood_out(self):
+        for ticker, luck, verdict in (("AAA", 0.995, "beats"), ("BBB", 0.6, "maybe luck"), ("CCC", None, "no better")):
+            self.made(ticker, [1, 1, 1, 1, 1], momentum=[1, 1, 1, 1, 1])
+            path = self.home / "tickers" / ticker / "result.json"
+            r = json.loads(path.read_text())
+            r["strategies"][0] |= {"luck": luck, "verdict": verdict}
+            write_json(path, r)
+        self.assertEqual(self.mix("AAA", "BBB", "CCC", weights=(50, 25, 25), strategy="momentum")["stood"], [True, False, None])
+        self.assertIsNone(self.mix("AAA", "BBB")["stood"])
+
+
 class Longer(Mixes):
     def test_all_of_one_ticker_is_that_ticker(self):
         self.book("AAA", walk(seed=1), cost=20)
@@ -143,7 +177,7 @@ class Longer(Mixes):
         young = self.book("MP", walk("2020-06-22", seed=3), cost=10)
         got = self.mix("AAA", "MP", range="Max")
         self.assertEqual(got["from"], str(young.index[505].date()))
-        self.assertEqual(got["note"], f"Starts {young.index[505]:%B %Y}, when MP's tested results do, because the two years before go on learning.")
+        self.assertEqual(got["note"], f"Starts {young.index[505]:%B %Y}, not June 2020, because Argus keeps MP's first two years for strategies to learn from, even when you just hold. Anything that fell before then isn't counted.")
         self.assertEqual([t["line"][0] for t in got["tickers"]], [100, 100])
         self.assertIsNone(self.mix("AAA", "MP", range="1Y")["note"])
 
@@ -218,7 +252,7 @@ class Refusals(Mixes):
         self.made("BBB", [1, 1, 1], days=DAYS[:3], momentum=[0, 0, 0])
         self.refused("BBB had already lost everything when these days start, so there's nothing to mix.", strategy="momentum")
         self.made("BBB", [1, 1, 1], days=DAYS[:3], momentum=[1, 0, 0])
-        self.refused("BBB had lost everything by January 2025, so it can't be reset. Choose Leave it alone.", strategy="momentum")
+        self.refused("BBB had lost everything by January 2025, so it can't be reset. Only Leave it alone can show this.", strategy="momentum")
         self.assertEqual(self.mix("AAA", "BBB", strategy="momentum", reset=False)["line"], [100, 50, 50])
 
     def test_too_few_days(self):
@@ -229,7 +263,7 @@ class Refusals(Mixes):
         self.made("BBB", [1, 1], days=DAYS[:2])
         path = self.home / "tickers/BBB/result.json"
         write_json(path, json.loads(path.read_text()) | {"dates": [DAYS[1]], "hold": {"balance": [1]}})
-        self.refused("These tickers' tested results share too few days here. Try a longer range.")
+        self.refused("BBB's tested results start too late to share with AAA's. Take one of them out.")
 
 
 class Contract(Mixes):

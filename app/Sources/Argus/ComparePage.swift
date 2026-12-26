@@ -17,7 +17,8 @@ struct ComparePage: Explains {
     private var inside: Double { window.width - Space.edge * 2 }
     /// Only an answer with a grid has strategies to show.
     private var panel: Bool { c.panel && c.reply?.grid != nil || c.mixShown }
-    private var beside: Bool { panel && compareBeside(inside, c.picks.count) }
+    /// A mix is judged by its line on the chart, so it stays beside the page even if the table has to give up its columns.
+    private var beside: Bool { panel && (c.mixShown ? panelBeside(inside) : compareBeside(inside, c.picks.count)) }
     private var content: Double { pageWidth(inside, panel: beside) }
 
     var body: some View {

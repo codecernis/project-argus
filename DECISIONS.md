@@ -184,6 +184,11 @@ Calls made while building from the [handover](docs/superpowers/specs/2026-12-26-
 | A mix resets on the first day of the year when every market in it is open | Nobody can trade in a closed one |
 | A mix has to be in one currency, so without rates it's refused | Adding up growth in different money isn't a mix anyone could hold |
 | Each ticker beside a mix is just held, even when the mix uses a strategy | That's the plain choice it has to beat |
+| A mix always stands beside the page, even if the table gives up its columns | You judge it by its line on the chart |
+| Growth and worst drop stay above the sliders | They're what a drag is for |
+| A split is remembered for each set of tickers until you leave the comparison | Taking one out by mistake shouldn't cost the rest |
 | The small program that clicks through the window isn't in the repo | It's a test tool with one user, and would need upkeep |
 
 For Kyle, from the reviewers: they'd like the comparison to start with where each ticker stands now. It's in [IDEAS.md](IDEAS.md), not built. The handover says the five-or-six view has "no explanations"; each row kept its **?**, because the beginner used them.
+
+Also for Kyle: a mix that's just held is built from the tested results, as the handover asks, so a young ticker makes it start two years late and its figures differ a little from the table's. The trader would build it from prices instead. It would match the table, but then not the strategies beside it.
