@@ -5,20 +5,21 @@ import json
 import os
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest import mock
 
 import pandas as pd
 
-from argus import attempt, cli, company, compare, strategy
+from argus import attempt, cli, company, compare, data, strategy
 from argus.files import home
 from argus.rates import Rates
 from tests.made_up import prices
 
 NOW = datetime(2030, 1, 1, 12, tzinfo=timezone.utc)
 IGNORED = {"ran", "data"}      # when it ran, and what it ran on
+SHOWN = 50      # differences printed
 TICKERS = ("ACME", "1155.KL", "BTC-USD")      # a US share, a ringgit share and a daily coin
 
 
@@ -70,27 +71,29 @@ def reply(meta: dict) -> dict:
 
 
 def fake() -> dict:
-    """Stand-ins for the yfinance modules Argus imports."""
+    """Stand-ins for the yfinance modules Argus imports. Set `down` on the first to lose the network."""
     held = yahoos()
 
     class Ticker:
         def __init__(self, ticker: str):
+            if yfinance.down:
+                raise ConnectionError("no network")
             frame, self.history_metadata = held[ticker]
             self.history = lambda **asked: frame.copy()
             self.__dict__.update(reply(self.history_metadata))
 
     yfinance, exceptions = ModuleType("yfinance"), ModuleType("yfinance.exceptions")
     exceptions.YFTickerMissingError = type("YFTickerMissingError", (Exception,), {})
-    yfinance.Ticker, yfinance.exceptions = Ticker, exceptions
+    yfinance.Ticker, yfinance.exceptions, yfinance.down = Ticker, exceptions, False
     yfinance.set_tz_cache_location = lambda path: None
     yfinance.config = SimpleNamespace(debug=SimpleNamespace(hide_exceptions=True))
     return {"yfinance": yfinance, "yfinance.exceptions": exceptions}
 
 
-def argus(*words: str) -> list[str]:
+def argus(*words: str, now: datetime = NOW, figures=company.yahoo) -> list[str]:
     """One command, and what it said."""
     said = []
-    if code := cli.main(list(words), now=NOW, say=said.append, figures=company.yahoo):
+    if code := cli.main(list(words), now=now, say=said.append, figures=figures):
         raise RuntimeError(f"argus {words[0]} ended with {code}: {said}")
     return said
 
@@ -104,6 +107,29 @@ def good(got: dict) -> dict:
 
 def saved(path: str):
     return json.loads((home() / path).read_text(encoding="utf-8"))
+
+
+def run(**how) -> dict:
+    """Test every ticker, and keep what was said and written."""
+    return {"said": argus("run", *TICKERS, **how), "results": {t: saved(f"tickers/{t}/result.json") for t in TICKERS}}
+
+
+def read_back(yfinance) -> dict:
+    """The answers again from what's saved, with the network down, so a fault in reading it back shows."""
+    yfinance.down = True
+    got = {}
+    got["compare"], got["mix"] = compares()       # new rates, so they're read from disk
+    got["same day"] = run()
+    got["no figures asked"] = run(figures=company.nothing)
+    got["next day"] = run(now=NOW + timedelta(days=1))
+    yfinance.down = False
+    return got
+
+
+def fixed_clock():
+    """data.get on the golden's day when nobody says which, as when a setting is tried."""
+    real = data.get
+    return mock.patch.object(data, "get", lambda ticker, download=data.yahoo, now=None: real(ticker, download, now or NOW))
 
 
 def tries(results: dict) -> dict:
@@ -134,14 +160,15 @@ def compares() -> tuple[dict, dict]:
 
 def answers() -> dict:
     """Everything Argus says and shows for the made-up tickers, in a folder of its own."""
-    sys.modules.update(fake())
-    with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ, {"ARGUS_HOME": temp}), \
+    modules = fake()
+    sys.modules.update(modules)
+    with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ, {"ARGUS_HOME": temp}), fixed_clock(), \
             mock.patch("secrets.token_hex", return_value="0" * 8):      # a watchlist's id is random
-        got = {"run": argus("run", *TICKERS), "list": argus("list")}
-        got["results"] = {t: saved(f"tickers/{t}/result.json") for t in TICKERS}
+        got = run() | {"list": argus("list")}
         got["index"] = saved("tickers/index.json")
         got["try"] = tries(got["results"])
         got["compare"], got["mix"] = compares()
+        got["read back"] = read_back(modules["yfinance"])
         got["watch"] = argus("watch", "save", json.dumps({"name": "Mine", "tickers": list(TICKERS), "currency": "MYR", "mix": None}))
         got["watchlists"] = saved("watchlists.json")
         got["remove"] = argus("remove", TICKERS[-1])
@@ -158,7 +185,9 @@ def differences(was, now, at: str = ""):
                 yield f"{where}: {'new' if key in now else 'gone'}"
             else:
                 yield from differences(was[key], now[key], where)
-    elif isinstance(was, list) and isinstance(now, list) and len(was) == len(now):
+    elif isinstance(was, list) and isinstance(now, list):
+        if len(was) != len(now):
+            yield f"{at}: was {len(was)} long, now {len(now)}"
         for i, (a, b) in enumerate(zip(was, now)):
             yield from differences(a, b, f"{at} > {i}")
     elif json.dumps(was) != json.dumps(now):
@@ -177,7 +206,8 @@ def main(argv: list[str]) -> int:
         print(f"Saved {path}")
         return 0
     found = list(differences(json.loads(path.read_text(encoding="utf-8")), answers()))
-    print("\n".join(found) or "no differences")
+    more = [f"and {len(found) - SHOWN} more"] if len(found) > SHOWN else []
+    print("\n".join(found[:SHOWN] + more) or "no differences")
     return 1 if found else 0
 
 
