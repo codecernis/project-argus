@@ -107,7 +107,7 @@ class Queue(Home):
         self.collect(Yahoo(BAD=data.unknown("BAD")), "BAD")
         self.assertEqual((self.job("BAD").state, self.job("BAD").tried), ("failed", NOW))
         collect.queue(["BAD"])
-        self.assertEqual((self.job("BAD").state, self.job("BAD").said), ("waiting", None))
+        self.assertEqual((self.job("BAD").state, self.job("BAD").said, self.job("BAD").tried), ("waiting", None, NOW))
 
 
 class Run(Home):
@@ -170,6 +170,40 @@ class Run(Home):
         self.assertEqual(self.collect(yahoo, *TEN, now=LATER), self.counts(done=7, waiting=3))
         self.assertEqual(yahoo.asked, TEN[:3] + TEN[3:] + TEN[:3])
 
+    def test_runs_cut_off_early_take_turns(self):
+        names = [f"T{n:02}" for n in range(60)]
+        dead = {"T10", "T11", "T12"}
+        for by_name in (True, False):
+            with self.subTest(by_name=by_name), tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, ARGUS_HOME=folder):
+                got = {name: [] for name in names}
+                for day in range(8):
+                    now, left = NOW + timedelta(days=day), [45]
+
+                    def download(ticker):
+                        left[0] -= 1
+                        if left[0] < 0 or ticker in dead:
+                            raise data.Offline("no network")
+                        got[ticker].append(day)
+                        return made(3), facts("FUTURE")
+                    if by_name:
+                        collect.queue(names)
+                    else:
+                        store.queue(names, "prices", now)
+                    collect.run(download, company.nothing, now, lambda seconds: None, lambda text: None)
+                for name in set(names) - dead:
+                    days = [-1, *got[name], 8]
+                    self.assertLessEqual(max(b - a for a, b in zip(days, days[1:])), 3, name)
+
+    def test_one_queued_by_name_goes_to_the_front(self):
+        store.queue(["A", "B", "C"], "prices", NOW)
+        self.run_all(Yahoo())
+        store.queue(["A", "B", "C", "D"], "prices", LATER)
+        collect.queue(["C"])
+        yahoo = Yahoo(C=data.Offline("no network"))
+        self.run_all(yahoo, LATER)
+        self.assertEqual(yahoo.asked, ["C", "D", "A", "B"])
+        self.assertEqual(self.run_all(yahoo, LATER), self.counts(waiting=1))
+
     def test_three_that_always_fail_do_not_stop_the_rest(self):
         for error, left in ((data.Garbled("ValueError: odd"), "failed"), (data.Offline("no network"), "waiting")):
             with self.subTest(left), tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, ARGUS_HOME=folder):
@@ -231,7 +265,7 @@ class Run(Home):
                     collect.queue(late.pop(0))
         with mock.patch.object(collect, "alone", alone):
             self.assertEqual(self.collect(yahoo, "A", "B"), self.counts(done=1, failed=2, waiting=1))
-        self.assertEqual(yahoo.asked, ["A", "B", "A", "C", "B"])
+        self.assertEqual(yahoo.asked, ["A", "B", "C", "A", "B"])
 
     def refused(self, sent, reason, ticker="A"):
         """A held ticker's download fails for a reason, and what's held stays."""
@@ -259,9 +293,10 @@ class Run(Home):
         self.refused(late.drop(late.index[1000:1015]), "needs 5 years")
 
     def test_nonsense_is_refused_with_nothing_held(self):
-        for days in (300, 1400):
+        for days, day, volume in ((300, 100, 1e6), (300, 100, 0.0), (1400, 1000, 1e6)):
             zero = made(days)
-            put(zero, 100 if days == 300 else 1000, "Close", 0.0)
+            put(zero, day, "Close", 0.0)
+            put(zero, day, "Volume", volume)
             self.assertEqual(self.collect(Yahoo(A=zero), "A"), self.counts(failed=1))
             self.assertIsNone(store.latest("A"))
         gap = made(300)
@@ -440,14 +475,16 @@ class WholeList(Home):
         self.assertEqual(len(self.queue_all()), 200)
         self.assertTrue(store.listed())
 
-    def test_one_yahoo_does_not_know_is_not_asked_again(self):
+    def test_one_yahoo_does_not_know_is_asked_again_weekly(self):
         self.queue_all()
-        odd, spy, gone = store.jobs()[0].ticker, "SPY", "QQQ"
+        odd, fault, gone, basket = "A1", "A2", "A3", "SPY"
         store.save_prices(gone, made(), facts(), NOW)
-        for ticker, said in ((odd, str(data.unknown(odd))), (spy, "Argus hit a fault."), (gone, str(data.unknown(gone)))):
-            store.finish(ticker, "prices", "failed", said, NOW)
-        self.queue_all()
-        self.assertEqual([j.ticker for j in store.jobs("failed")], [odd])
+        for day, left in ((0, [odd]), (6, [odd]), (8, [])):
+            for ticker, said in ((odd, str(data.unknown(odd))), (fault, "Argus hit a fault."), (gone, str(data.unknown(gone))), (basket, str(data.unknown(basket)))):
+                store.finish(ticker, "prices", "failed", said, NOW)
+            collect.queue_all(self.slept.append, self.said.append, NOW + timedelta(days=day))
+            self.assertEqual([j.ticker for j in store.jobs("failed")], left)
+        store.finish(odd, "prices", "failed", str(data.unknown(odd)), NOW)
         collect.queue([odd])
         self.assertEqual(store.jobs("failed"), [])
 
@@ -501,7 +538,7 @@ class Command(test_report.Home):
         self.assertEqual(self.said[1:], ["Newest download: SPY, 1 January 2040. Oldest: SPY, 1 January 2040.", "1 failed:", f"  {data.unknown('BAD')}"])
 
     def test_no_tickers_means_the_whole_list(self):
-        with mock.patch.object(collect, "queue_all", lambda sleep, say: collect.queue(["A", "B"])):
+        with mock.patch.object(collect, "queue_all", lambda sleep, say, now: collect.queue(["A", "B"])):
             self.assertEqual(self.argus("data", "--collect"), 0)
         self.assertEqual(self.said[-1], "4 done, 0 failed, 0 waiting.")
 

@@ -20,10 +20,10 @@ def clock() -> datetime:
 
 
 def queue(tickers, what="prices") -> None:
-    """Add tickers to what's waiting. Company figures follow prices by themselves."""
+    """Put tickers someone named at the front of what's waiting. Company figures follow prices by themselves."""
     if what not in OLD:
         raise ValueError(f"what must be one of {', '.join(OLD)}")
-    store.queue([data.clean(ticker) for ticker in tickers], what, clock())
+    store.queue([data.clean(ticker) for ticker in tickers], what, clock(), named=True)
 
 
 def usable(ticker: str) -> bool:
@@ -55,12 +55,14 @@ def others(have: list[str], sleep) -> list[str]:
     return list(found)[len(have):]
 
 
-def queue_all(sleep=time.sleep, say=print) -> None:
+def queue_all(sleep=time.sleep, say=print, now: datetime | None = None) -> None:
     """Queue the whole list: the basket, every ticker with a result, and everything queued before. The rest is worked out once."""
     jobs, held = [job for job in store.jobs() if job.what == "prices"], {ticker for ticker, _ in store.fetched()}
     have = list(dict.fromkeys([*basket.OPEN, *basket.RESERVED, *basket.CONTEXT, *(row["ticker"] for row, _ in report.results()), *(job.ticker for job in jobs)]))
-    unknown = {job.ticker for job in jobs if job.state == "failed" and job.said == str(data.unknown(job.ticker))} - held
-    queue([ticker for ticker in have if ticker not in unknown])         # those are asked again only by name
+    # Asked again weekly, not never: to yfinance, some of Yahoo's own errors look like a ticker it doesn't know.
+    unknown = {job.ticker for job in jobs if job.state == "failed" and job.said == str(data.unknown(job.ticker))
+               and abs((now or clock()) - job.tried) < timedelta(days=7)} - held - {*basket.OPEN, *basket.RESERVED, *basket.CONTEXT}
+    store.queue([ticker for ticker in have if ticker not in unknown], "prices", clock())
     if store.listed():
         return
     say("Choosing the rest of the list")
@@ -168,7 +170,10 @@ class Collector:
 
     def next(self) -> store.Job | None:
         """Looked up each time, so what's queued meanwhile is done too. A job is tried once each time it's asked for."""
-        return None if self.stopped else next((job for job in store.jobs("waiting") if (job.ticker, job.what, job.asked) not in self.tried), None)
+        left = [] if self.stopped else [job for job in store.jobs("waiting") if (job.ticker, job.what, job.asked) not in self.tried]
+        if self.lost:           # one that was reached last time tells a lost network from a few tickers that never answer
+            left.sort(key=lambda job: job.said is not None)
+        return left[0] if left else None
 
     def stop(self, why: str) -> None:
         self.stopped = True
@@ -195,15 +200,15 @@ class Collector:
                 state = "waiting"
                 self.stop("Yahoo keeps asking Argus to slow down")
             except data.Offline:
-                state, self.lost = "waiting", self.lost + 1
+                state, said, self.lost = "waiting", "Argus couldn't reach Yahoo.", self.lost + 1
         self.tried.add((ticker, what, job.asked))
         held = store.latest(ticker) if what == "prices" and state != "waiting" else None
         if held and held.kind in company.KINDS and not fresh(ticker, "reply", self.clock()) and not lacking(ticker, self.clock()):
-            queue([ticker], "reply")        # before the prices are ticked off, or a stop in between would lose it
+            store.queue([ticker], "reply", clock())     # before the prices are ticked off, or a stop in between would lose it
         store.finish(ticker, what, state, said, self.clock())
         if state != "waiting":
             self.counts[state] += 1
-        if said:
+        if state == "failed":
             self.say(said)
         if self.lost == LOST:
             self.stop("Argus couldn't reach Yahoo over the network")

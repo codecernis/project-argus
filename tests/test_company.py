@@ -171,6 +171,9 @@ class Yahoo(Home):
             with self.assertRaises(kind) as caught:
                 self.ask(info=info, balance_sheet=error)
             self.assertEqual(caught.exception.came["info"], info)
+            with self.assertRaises(kind) as caught:
+                self.ask(info=info, income_stmt=error)
+            self.assertEqual((caught.exception.came["info"], caught.exception.came["years"]), (info, []))
 
     def test_an_error_page_is_not_a_part_yahoo_lacks(self):
         from curl_cffi.requests.exceptions import HTTPError
