@@ -31,3 +31,30 @@ For finding 7, more exact wording: "Only the list goes. Its tickers stay tested.
 **What works:** "Keeps the tickers and the currency, not the results" sets expectations. Controls have specific VoiceOver labels, tiles read in full, and save, rename, delete and refusals are announced. Main text contrast is strong, Escape is handled, and the new card respects Reduce Motion.
 
 **Not verified:** Tab reaching "…" (likely needs macOS Keyboard navigation on), actual focus and Escape behaviour, and keyboard scrolling of the tile row.
+
+## Second look, after the fixes
+
+From `git show 1d5fdff` and the new pictures; nothing was run.
+
+1. **Partly.** The delete question is announced, Keep takes focus, and "…" gets it back after rename or Keep. After its card closes, Save gets VoiceOver focus only (`@AccessibilityFocusState`), not keyboard focus. After Delete, focus is still lost.
+2. **Fixed.** Return only saves a new name, and Update says what it changes ("Takes out TSLA.").
+3. **Fixed.** The pictured sentences match the engine's.
+4. **Fixed.** Longer name plus tickers.
+5. **Fixed.** All 28×28, and nothing collides in the pictures.
+6. **Fixed.**
+7. **Fixed.**
+8. **Fixed** in code; VoiceOver behaviour unverified.
+
+The card's new sentence is clear.
+
+**Broken by the fixes:** nothing I could find in what I read or saw.
+
+**Left over**
+- Should fix: focus after Delete, and keyboard focus back to Save.
+- Idea: Update's VoiceOver label omits what it changes; add that as its hint.
+
+**Unverified:** that focus actually lands on the "…" menu, and that moving to Keep doesn't cut off the announcement.
+
+**Advice:** no new line sounds like it.
+
+Fixed after this.

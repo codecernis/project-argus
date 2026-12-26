@@ -23,3 +23,19 @@ A role-played reviewer (a fresh subagent), word for word.
 **What I'd misread:** "Saved" as meaning the view is saved, including range. The card's "not the results" does say prices aren't kept.
 
 **What works:** saving is quick, delete asks and says results stay, duplicate names are refused, and a list's currency doesn't overwrite my usual one.
+
+## Second look, after the fixes
+
+From reading `1d5fdff` and two new pictures (update-900, delete-566). I didn't run the app or the tests.
+
+1. **Fixed.** Return only saves a new name. Update states what it changes, and "Try … again" brings back left-out tickers.
+2. **Fixed.** One press retests all the old ones. Offline, the engine reuses saved prices and exits successfully, so you get its "Couldn't reach Yahoo" note rather than "couldn't be tested again". That is still honest.
+3. **Fixed.** A close older than the newest close or rate gets "On <date>".
+5. **Fixed.** Tiles show the currency.
+6. **Fixed.** The damaged and refused pictures now use the engine's wording. The lost-list count I mentioned is still not given (idea).
+
+**Broken by the fixes**
+
+- **Should fix:** in `Comparing.test`, removing the ticker that is being retested stops the engine. The new `renewing` branch then adds "X couldn't be tested again, so these are its older figures: …" for a ticker no longer on screen, and VoiceOver says it. The old path was protected by `drop`'s guard. Add `has(ticker)` to this branch.
+
+Fixed after this.

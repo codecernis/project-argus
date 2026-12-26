@@ -8,7 +8,7 @@ Being built on `feat/compare`. The reviewers are role-played by fresh Sonnet age
 |---|---|---|---|---|---|
 | 1. Two to four | 1 blocks, 3 should fix, 1 idea | 1 blocks, 6 should fix, 3 ideas | 6 should fix, 4 ideas | 6 faults. 15,528 figures over 288 comparisons match | No blocks left. Later findings fixed too |
 | 2. Five to eight | 4 should fix, 2 ideas | 4 should fix, 2 ideas, 1 for Kyle | 1 blocks, 4 should fix, 2 ideas | 6 faults, all in words and notes. 400 random rankings and 20,016 figures for six match exactly | No blocks left. Later findings fixed too |
-| 3. Watchlists | 3 should fix, 3 ideas | 5 should fix, 2 ideas | 5 should fix, 3 ideas | Not needed | Under way |
+| 3. Watchlists | 3 should fix, 3 ideas | 5 should fix, 2 ideas | 5 should fix, 3 ideas | Not needed | No blocks. Later findings fixed too |
 
 ## 5.7: sliders, four more strategies, and colour
 

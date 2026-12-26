@@ -64,7 +64,9 @@ struct SearchPage: View {
                 if m.atRest { few(narrow: space.size.width < 480) } else { list }
                 Spacer(minLength: 0)
             }.frame(maxWidth: 760).frame(maxWidth: .infinity)
-        }.task {
+        }
+        .onChange(of: w.lists.isEmpty) { if w.lists.isEmpty { typing = true } }      // the last one was deleted
+        .task {
             typing = true
             try? await Task.sleep(for: .milliseconds(80))      // coming back from a result, the first ask is too early to take
             typing = true
