@@ -90,3 +90,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | Kyle called options nice to have, not very useful, so it's parked. He asked for Argus to be a tool an independent AI agent can hunt with, the same as now for people, with strategies that keep evolving. He picked one engine with two doors. Design written, waiting for his yes |
 | 2026-12-26 | Kyle asked if the design follows best practice, then for agents to research it. Four did. The first design's exam let too many lucky strategies through, so it was replaced. Kyle: this is machine learning, and the data comes first, chosen by the agent. Development strategy written, waiting for his yes |
 | 2026-12-26 | Kyle asked for the data in a single source of truth. A throwaway test of one SQLite file passed, and its design is written, waiting for his yes |
+| 2026-12-26 | Kyle approved the data store. [Plan](superpowers/plans/2026-12-26-data-store.md) written. Nothing built |
