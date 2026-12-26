@@ -2,12 +2,13 @@ import AppKit
 import ArgusCore
 import SwiftUI
 
-/// `Argus --shots FOLDER [TICKER,TICKER] [NAME,NAME]`: draws set-up states to PNG files and quits. With names, only the ones that end in them. It runs no engine,
+/// `Argus --shots FOLDER [TICKER,TICKER] [NAME,NAME]`: draws set-up states to PNG files and quits. With names, only the ones that end in them. `compare` in place of tickers draws only the comparisons. It runs no engine,
 /// and draws the window's own view, so it needs no screen recording permission.
 func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [String] = []) {
     Motion.still = true
     let home = Home.standard, wanted = only?.split(separator: ",").map(String.init)
-    let tickers = ((try? home.index())?.tickers.map(\.ticker) ?? []).filter { wanted?.contains($0) ?? true }
+    let comparing = only == "compare"
+    let tickers = ((try? home.index())?.tickers.map(\.ticker) ?? []).filter { !comparing && wanted?.contains($0) ?? true }
     let some = [Found(ticker: "GLD", name: "Gold, as a fund", kind: "Commodities"), Found(ticker: "GC=F", name: "Gold futures", kind: "Commodities"),
                 Found(ticker: "GOLD", name: "Gold.com, Inc.", exchange: "NYSE", kind: "Shares"), Found(ticker: "GDX", name: "VanEck Gold Miners ETF", exchange: "NYSE", kind: "Funds")]
     var states: [(String, Double, Double, Model)] = []
@@ -96,6 +97,11 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [S
         }
     }
 
+    if comparing || only == nil {
+        if comparing { states = [] }
+        compareShots(home) { add($0, $1, $2, home: $3, $4) }
+    }
+
     try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     window.makeKeyAndOrderFront(nil)
     Task {
@@ -114,6 +120,52 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [S
             print("\(folder)/\(name).png \(Int(view.bounds.width))x\(Int(view.bounds.height))")
         }
         exit(0)
+    }
+}
+
+/// The comparison, from replies saved in ARGUS_HOME/compare-shots: 2.json, 3.json, 4.json, and 4-own.json for one with no rates. Each is the bare reply.
+private func compareShots(_ home: Home, _ add: (String, Double, Double, Home, (Model) -> Void) -> Void) {
+    let read = { (name: String) in (try? Data(contentsOf: home.url.appendingPathComponent("compare-shots/\(name).json"))).flatMap { try? JSONDecoder().decode(Compared.self, from: $0) } }
+    let names = { (r: Compared) in r.tickers.map { ($0.ticker, $0.name) } }
+    let widths = [(1900.0, 1000.0, 1900.0), (1280, 860, 2100), (900, 640, 2400), (566, 1067, 3100), (418, 1067, 3300)]
+    let ticker = (try? home.index())?.tickers.map(\.ticker).first { (try? home.result($0)) != nil }
+    for (w, h, tall) in widths {
+        let size = Int(w)
+        if let ticker { add("compare-ticker-\(size)", w, h, home) { $0.open(Found(ticker: ticker, name: ticker)) } }
+        for n in ["2", "3", "4"] {
+            guard let r = read(n) else { continue }
+            let page = { (m: Model) in m.page = .compare; m.comparing.pretend(names(r), reply: r) }
+            add("compare-\(n)-\(size)-page", w, h, home, page)
+            add("compare-\(n)-\(size)-tall", w, tall, home, page)
+            add("compare-\(n)-\(size)-panel", w, h, home) { page($0); $0.comparing.panel = true }
+            add("compare-\(n)-\(size)-one", w, max(h, 1100), home) { page($0); ($0.comparing.panel, $0.comparing.strategy) = (true, r.grid?.strategies.first?.id) }
+            if n != "4" {
+                add("compare-\(n)-\(size)-add", w, h, home) { m in
+                    page(m)
+                    m.comparing.open()
+                }
+            }
+        }
+        if let r = read("3") {
+            let page = { (m: Model) in m.page = .compare; m.comparing.pretend(names(r), reply: r) }
+            add("compare-help-\(size)", w, tall + 1500, home) { m in
+                page(m)
+                for row in r.rows { m.open["help/compare-\(row.name)"] = true }
+                (m.open["help/compare-together"], m.open["help/compare-grid"], m.comparing.panel) = (true, true, size > 900)
+            }
+            add("compare-testing-\(size)", w, h, home) { $0.page = .compare; $0.comparing.pretend(names(r), testing: .init(ticker: "1155.KL", at: 1, of: 2, line: "Testing Breakout (3 of 9)")) }
+            add("compare-testing-old-\(size)", w, h, home) { $0.page = .compare; $0.comparing.pretend(names(r), reply: r, testing: .init(ticker: "SPY", at: 1, of: 1, line: "Fetching prices")) }
+            add("compare-loading-\(size)", w, h, home) { $0.page = .compare; $0.comparing.pretend(names(r), loading: true) }
+            add("compare-trouble-\(size)", w, h, home) { $0.page = .compare; $0.comparing.pretend(names(r), trouble: "The comparison stopped before it answered.", leftOut: ["MU was left out: Yahoo has no daily prices for MU."]) }
+            add("compare-single-\(size)", w, h, home) { $0.page = .compare; $0.comparing.pretend(Array(names(r).prefix(1)), leftOut: ["Stopped. 1155.KL and SPY were left out, because they weren't tested."]) }
+            add("compare-typed-\(size)", w, h, home) { m in
+                page(m)
+                m.comparing.open()
+                m.comparing.words = "may"
+                m.comparing.pretend(found: [Found(ticker: "MAY", name: "A made-up match with a very long name that goes on and on", exchange: "NYSE"), Found(ticker: "MA", name: "Mastercard Incorporated", exchange: "NYSE")])
+            }
+        }
+        if let r = read("4-own") { add("compare-offline-\(size)", w, tall, home) { $0.page = .compare; $0.comparing.pretend(names(r), reply: r) } }
     }
 }
 
