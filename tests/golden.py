@@ -83,7 +83,8 @@ def fake() -> dict:
             self.__dict__.update(reply(self.history_metadata))
 
     yfinance, exceptions = ModuleType("yfinance"), ModuleType("yfinance.exceptions")
-    exceptions.YFTickerMissingError = type("YFTickerMissingError", (Exception,), {})
+    for name in ("YFTickerMissingError", "YFRateLimitError"):
+        setattr(exceptions, name, type(name, (Exception,), {}))
     yfinance.Ticker, yfinance.exceptions, yfinance.down = Ticker, exceptions, False
     yfinance.set_tz_cache_location = lambda path: None
     yfinance.config = SimpleNamespace(debug=SimpleNamespace(hide_exceptions=True))

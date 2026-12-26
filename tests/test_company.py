@@ -3,11 +3,12 @@ import json
 import sqlite3
 import time
 from datetime import date, datetime, timedelta, timezone
+from unittest import mock
 
 import numpy as np
 import pandas as pd
 
-from argus import company, store
+from argus import company, data, store
 from tests import made_up
 from tests.test_report import Home
 
@@ -135,6 +136,36 @@ class Figures(Home):
         got = tidy(raw(marketCap="n/a", trailingPE=float("inf"), totalDebt=NAN, trailingEps=True, earningsTimestampStart=1e30, exchangeTimezoneName="Nowhere"))
         self.assertEqual([got[k] for k in ("size", "pe", "debt", "next")], [None] * 4)
         json.dumps(got, allow_nan=False)
+
+
+class Yahoo(Home):
+    """What goes wrong at the library, which is stood in for."""
+    def ask(self, **parts):
+        import yfinance
+
+        class Ticker:
+            def __init__(self, ticker):
+                pass
+
+            def __getattr__(self, name):
+                got = parts.get(name, pd.DataFrame())
+                if isinstance(got, Exception):
+                    raise got
+                return got
+        with mock.patch.object(yfinance, "Ticker", Ticker):
+            return company.yahoo("AAA")
+
+    def test_no_network_and_slow_down_are_told_apart(self):
+        from yfinance.exceptions import YFRateLimitError
+        with self.assertRaises(data.Offline) as caught:
+            self.ask(info=ConnectionError("no route"))
+        self.assertNotIsInstance(caught.exception, data.Busy)
+        for parts in ({"info": YFRateLimitError()}, {"info": {"quoteType": "EQUITY"}, "cashflow": YFRateLimitError()}, {"info": {}, "funds_data": YFRateLimitError()}):
+            with self.assertRaises(data.Busy):
+                self.ask(**parts)
+
+    def test_a_part_that_fails_loses_only_itself(self):
+        self.assertEqual(self.ask(info={"quoteType": "EQUITY"}, cashflow=KeyError("no")), {"info": {"quoteType": "EQUITY"}, "years": [], "quarters": [], "flows": []})
 
 
 class Get(Home):

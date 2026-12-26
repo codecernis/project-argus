@@ -1,4 +1,4 @@
-"""argus run, list, remove, check and new."""
+"""argus run, list, remove, check, data and new."""
 import argparse
 import keyword
 import os
@@ -9,8 +9,8 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from argus import attempt, company, compare, data, lookahead, move, report, search, store, watch
-from argus.files import home
+from argus import attempt, collect, company, compare, data, lookahead, move, report, search, store, watch
+from argus.files import home, truth
 from argus.strategy import FOLDER, find
 
 STARTER = '''from argus.strategy import Slider, Strategy
@@ -188,15 +188,52 @@ def compares(args, folder, download, now, say) -> int:
     return 0
 
 
-def held(args, folder, download, now, say) -> int:
+def holds(args, folder, download, now, say) -> int:
+    """What's held, or one of the things to do with it."""
     try:
-        wrong = move.check(home())
-    except store.Damaged as error:
+        if args.check_move:
+            return moved(say)
+        if args.collect is not None:
+            return collects(args, download, now, say)
+        return summary(say)
+    except (data.NoData, store.Damaged, store.Copy) as error:
         say(str(error))
         return 1
+
+
+def moved(say) -> int:
+    wrong = move.check(home())
     for line in wrong or ["Everything matches."]:
         say(line)
     return 1 if wrong else 0
+
+
+def collects(args, download, now, say) -> int:
+    if args.collect:
+        collect.queue(args.collect)
+    else:
+        collect.queue_all(time.sleep, say)
+    got = collect.run(download, args.figures, now, time.sleep, say)
+    say(f"{got['done']} done, {got['failed']} failed, {got['waiting']} waiting.")
+    return 1 if got["failed"] or got["waiting"] else 0
+
+
+def summary(say) -> int:
+    held, jobs = store.fetched(), store.jobs()
+    failed, waiting = ([job for job in jobs if job.state == state] for state in ("failed", "waiting"))
+    if held:
+        say(f"Prices for {len(held)} {'ticker' if len(held) == 1 else 'tickers'}, in {truth().stat().st_size / 1e6:.1f} MB.")
+        (oldest, first), (newest, last) = held[0], held[-1]
+        say(f"Newest download: {newest}, {data.day(last)}. Oldest: {oldest}, {data.day(first)}.")
+    else:
+        say("Nothing collected yet. Try: argus data --collect")
+    if waiting:
+        say(f"{len(waiting)} waiting.")
+    if failed:
+        say(f"{len(failed)} failed:")
+    for job in failed:
+        say(f"  {job.said}")
+    return 0
 
 
 def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=out, figures=company.nothing) -> int:
@@ -224,9 +261,11 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
     p.add_argument("what", choices=["save", "rename", "delete", "check"])
     p.add_argument("json")
     p.set_defaults(go=watches)
-    p = commands.add_parser("data", help="check the prices, rates and company figures Argus holds")
-    p.add_argument("--check-move", action="store_true", required=True, help="compare the files from before with what was moved out of them")
-    p.set_defaults(go=held)
+    p = commands.add_parser("data", help="what's been collected, and collecting more")
+    either = p.add_mutually_exclusive_group()
+    either.add_argument("--collect", nargs="*", metavar="TICKER", help="download these, or with none the whole list, slowly")
+    either.add_argument("--check-move", action="store_true", help="compare the files from before with what was moved out of them")
+    p.set_defaults(go=holds)
     p = commands.add_parser("new", help="write a starter strategy file")
     p.add_argument("name")
     p.set_defaults(go=new)

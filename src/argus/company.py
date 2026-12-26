@@ -21,6 +21,17 @@ def nothing(ticker: str) -> dict:
 
 
 def yahoo(ticker: str) -> dict:
+    """The reply, or Offline or Busy."""
+    from yfinance.exceptions import YFRateLimitError
+    try:
+        return asked(ticker)
+    except YFRateLimitError as error:
+        raise data.Busy(str(error)) from error
+    except Exception as error:
+        raise data.Offline(str(error)) from error
+
+
+def asked(ticker: str) -> dict:
     found = data.quiet_yahoo().Ticker(ticker)
     info = found.info
     if info.get("quoteType") != "EQUITY":
@@ -37,9 +48,12 @@ def yahoo(ticker: str) -> dict:
 
 
 def extra(ask, instead):
-    """An answer worth having, but not worth losing the rest over."""
+    """An answer worth having, but not worth losing the rest over. Told to slow down, the rest would all go missing, so that isn't passed over."""
+    from yfinance.exceptions import YFRateLimitError
     try:
         return ask()
+    except YFRateLimitError:
+        raise
     except Exception:
         return instead
 
@@ -185,6 +199,15 @@ def held(ticker: str, prices: pd.DataFrame) -> dict | None:
     return None
 
 
+def keep(ticker: str, sent: dict, now: datetime) -> dict | None:
+    """Save a reply that has something in it, and give it as it was saved."""
+    if not sent["info"].get("currency"):
+        return None
+    reply = plain(sent)
+    store.save_reply(ticker, reply, now)
+    return reply
+
+
 def get(ticker: str, kind: str, prices: pd.DataFrame, now: datetime | None = None, fetch=nothing, wait: float = 10) -> dict | None:
     """The figures, or the last saved ones, or None. Nothing that goes wrong here may stop a test."""
     if kind not in KINDS:
@@ -200,9 +223,7 @@ def get(ticker: str, kind: str, prices: pd.DataFrame, now: datetime | None = Non
     asking.start()
     asking.join(wait)
     try:
-        if answer and answer[0]["info"].get("currency"):
-            reply = plain(answer[0])
-            store.save_reply(ticker, reply, now)
+        if answer and (reply := keep(ticker, answer[0], now)):
             return tidy(reply, prices, now)
     except Exception:
         pass        # not saved or not readable, so what's held has to do
