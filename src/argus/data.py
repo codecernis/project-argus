@@ -22,6 +22,7 @@ COSTS = {"ETF": 3.0, "MUTUALFUND": 3.0, "EQUITY": 5.0, "CRYPTOCURRENCY": 15.0,
 STOPPED = pd.Timedelta(days=15)     # longer than any holiday
 SETTLING = 5              # the newest days, which Yahoo may still correct
 TRIES = 5                 # at saving, when another program keeps saving first
+CLOSES = "Only the closing prices were kept, for the exchange rates."      # said by a fetch that isn't a history
 
 
 class NoData(Exception):
@@ -286,10 +287,11 @@ def load(ticker: str) -> tuple[pd.DataFrame, dict] | None:
     """The newest full history held. Exchange rates may be saved from closes alone, which can't stand in for one."""
     fetch = store.latest(ticker)
     while fetch:
-        saved = held(fetch)
-        whole = saved[0][PRICES].notna().all(axis=1)
-        if not ticker.endswith("=X") or whole.iloc[-1] and whole.mean() > 0.5:       # every tested history ends on a whole day
-            return saved
+        if CLOSES not in fetch.said:
+            saved = held(fetch)
+            whole = saved[0][PRICES].notna().all(axis=1)
+            if not ticker.endswith("=X") or whole.iloc[-1] and whole.mean() > 0.5:       # every tested history ends on a whole day
+                return saved
         fetch = store.newest(ticker, "prices", fetch.id - 1)
     return None
 
@@ -340,6 +342,16 @@ def fallback(ticker: str, saved: tuple[pd.DataFrame, dict], why: str, now: datet
     return build(ticker, frame, info | {"said": info["said"] + [why]}, now)
 
 
+def choose(ticker: str, sent: pd.DataFrame, facts: dict, saved: tuple[pd.DataFrame, dict] | None, now: datetime) -> tuple[pd.DataFrame, dict]:
+    """The history to keep after a download, the one sent or the one held. A ticker that's refused raises."""
+    frame, said = compare(sent, saved[0]) if saved else (sent, [])
+    if frame.empty:
+        raise unknown(ticker)
+    info = facts | {"checked": now, "said": said}
+    build(ticker, frame, info, now)
+    return frame, info
+
+
 def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
     ticker = clean(ticker)
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
@@ -359,11 +371,7 @@ def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
         return fallback(ticker, saved, f"{why}, so this uses the prices saved on {day(saved[1]['checked'])}.", now)
     sent = finished(frame, facts["timezone"], now)
     for _ in range(TRIES):
-        frame, said = compare(sent, saved[0]) if saved else (sent, [])
-        if frame.empty:
-            raise unknown(ticker)
-        info = facts | {"checked": now, "said": said}
-        build(ticker, frame, info, now)      # a refused ticker raises here, before anything is written
+        frame, info = choose(ticker, sent, facts, saved, now)      # a refused ticker raises here, before anything is written
         try:
             version = save(ticker, frame, info, seen)
         except store.Moved:
