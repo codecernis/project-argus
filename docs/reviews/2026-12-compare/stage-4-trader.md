@@ -47,3 +47,27 @@ It matches. The raw rebuild reinvests dividends my own way and trades at the nex
 **What works:** the hindsight warning stays in view, the dashed line reads clearly, and the drift in today's weights is useful once labelled.
 
 I viewed a sample of the pictures, not all 45, and skipped the loading, waiting and trouble states. I checked saving a mix only by reading the code. My scripts are in /private/tmp/claude-501/s/872361377458/scratchpad/review-trader.
+
+## Second look, after the fixes
+
+Second look at mixes, commit 825fc65. No blocks, and no new should-fix.
+
+**My four should-fixes**
+
+1. **Late start: fixed, as words.** For MP+NVDA 5Y, just holding, the engine now says it starts June 2022, not December 2021, "even when you just hold", and that anything which fell earlier isn't counted. That stops it misleading me. NVDA still shows +59% a year against about 36% in the table, which is the choice logged for Kyle.
+2. **Two figures for one ticker: fixed.** A visible line under "Each just held" says it can differ from the table by several points.
+3. **Strategy hindsight: fixed.** The hindsight line and the luck count show in picture 98 and `mix-late`. Engine check: Momentum on NVDA/1155.KL is 1 of 2, Monthly trend 0 of 2.
+4. **Today's weights: fixed.** It now reads "By 24 Dec 2026 your split had drifted to".
+
+My two ideas about costs and judging a change are in `IDEAS.md`, not built. My 60/40 rebuild still matches: 33.0% a year, −33.5%.
+
+**New, all Idea grade**
+- **Late-start note, 900 wide with four tickers** (`mix-late-900`): the headline figures are pinned at the top, but the reason is below the fold. The chart says only that every line starts June 2022. Fix: add "earlier falls aren't counted" to that chart line.
+- **Luck count:** it comes from each ticker's whole tested history in its own currency, whatever range and currency are showing, and doesn't say so. Fix: add "over all its tested years".
+- **"Each just held" note:** it blames the last day's move, but the worst drop also differs because it's counted on opens all the way through. Fix: "Counted on opening prices, not closing, so it can differ from the table by several points."
+
+Keeping the two headline figures above the sliders is a real improvement.
+
+I checked a sample of the redrawn pictures and captures 98 and 99, plus 96. I didn't open 97, and didn't re-test keyboard or remembered splits. I changed nothing.
+
+The luck count and the "Each just held" note were reworded after this. The late start on the chart's own line is in `IDEAS.md`.

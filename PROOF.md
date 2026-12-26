@@ -2,13 +2,43 @@
 
 ## 5.8: comparing tickers
 
-Being built on `feat/compare`. The reviewers are role-played by fresh Sonnet agents, so they stand in for Kyle and don't replace him. What they wrote is in [docs/reviews/2026-12-compare](docs/reviews/2026-12-compare/README.md).
+Evidence for the [handover](docs/superpowers/specs/2026-12-26-compare-handover.md), gathered on 26 December 2026 on copies of the data. The reviewers are role-played by fresh Sonnet agents, so they stand in for Kyle and don't replace him. What they wrote is in [docs/reviews/2026-12-compare](docs/reviews/2026-12-compare/README.md).
 
 | Stage | Trader | Design | Beginner | The sums (a fresh Opus) | Second look |
 |---|---|---|---|---|---|
 | 1. Two to four | 1 blocks, 3 should fix, 1 idea | 1 blocks, 6 should fix, 3 ideas | 6 should fix, 4 ideas | 6 faults. 15,528 figures over 288 comparisons match | No blocks left. Later findings fixed too |
 | 2. Five to eight | 4 should fix, 2 ideas | 4 should fix, 2 ideas, 1 for Kyle | 1 blocks, 4 should fix, 2 ideas | 6 faults, all in words and notes. 400 random rankings and 20,016 figures for six match exactly | No blocks left. Later findings fixed too |
 | 3. Watchlists | 3 should fix, 3 ideas | 5 should fix, 2 ideas | 5 should fix, 3 ideas | Not needed | No blocks. Later findings fixed too |
+| 4. Mixes | 4 should fix, 2 ideas | 4 should fix, 2 ideas | 6 should fix, 2 ideas | 6 faults, 4 ideas. 2,660,820 figures over 480 random mixes match | No blocks. One new should fix, since fixed |
+
+| # | Done means | Evidence |
+|---|---|---|
+| 1 | Tests pass, no peeking | `scripts/test`: 16 Python files and 121 Swift tests. `argus check`: no peeking on 1155.KL, AAPL and BZ=F, and the planted cheat was caught |
+| 2 | Nothing old moved | All 13 saved tickers tested by 5.7 and by the new code on the same prices, with no network: 130 parts compared, 0 different |
+| 3 | Own currency matches each ticker's page | 488 figures over the same days match exactly, 0 differ. Where the days differ, the page says so and gives the ticker's own figure |
+| 4 | A separate script agrees | [`rebuild.py`](docs/research/2026-12-26-compare/rebuild.py) imports nothing from Argus. NVDA, 1155.KL and U11.SI in ringgit, and a 60/40 mix both ways, are all within 0.0003 of a point. Reset each January: +315.08%, worst drop −33.51%. Left alone: +249.12%, −42.81% |
+| 5 | A mix of one is that one | `test_all_of_one_ticker_is_that_ticker`, `test_two_copies_of_one_line_equal_it_before_costs` |
+| 6 | The awkward cases are tested | `test_the_singapore_spike_is_left_out`, `test_a_real_devaluation_is_kept`, `test_pence_and_us_cents`, `test_holidays_are_carried_7_days_and_never_backwards`, `test_a_young_ticker_shortens_and_is_named`, `test_a_coin_beside_a_share`, `test_no_network_uses_the_saved_rates_and_says_their_date`, `test_no_network_and_none_saved` |
+| 7 | Fast enough | Timed in the app, with four tickers: first answer 295 ms, a range 41 at most, a currency 48, a weight 46. Eight tickers: first answer 317 ms |
+| 8 | Every view looked at | 215 pictures at 1900, 1280, 900, 566 and 418 wide, with 2, 3, 4, 6 and 8 tickers. Nothing cut off but one long fund name, which ends in "…", and no tags touching |
+| 9 | Driven in the real window | Add, remove, change currency, save, reopen after quitting, drag weights, Escape, Back, Stop, and quit in the middle of a drag. No engine was left running |
+| 10 | Nothing reads as advice | The beginner looked for it by name at every stage. "Today's weights" and the top of the ranking had read that way, and were changed. None left |
+| 11 | Reviewed at every stage | The table above. No "blocks" is open |
+
+What this doesn't show:
+
+- **That past growth says anything about next year's.** You pick the tickers, the split and the strategy knowing how they turned out, and the app says so.
+- **That Yahoo is right.** Impossible exchange rates are dropped, but the yen on 8 April and 8 October 2008 and the euro on 8 September 2008 look like small mistakes and are still in. A real shock of over 5% that fully reversed the next day would be dropped. Company figures are unchecked.
+- **Tax, or the cost of changing money.** Neither is counted. A January reset uses that day's opening prices with its closing exchange rate, worth 0.11 of a point a year at most over three pairs.
+- **Real use.** The reviewers read pictures and code, and only the main session drove the window, at 851 wide. 566 and 418 are narrower than the window goes.
+- **VoiceOver heard, Reduce Motion seen, or the app run with the network off.** No network is tested in the engine only.
+- **A real ticker priced in pence.** Pence are tested with made-up prices.
+
+Only Kyle can tick these:
+
+- [ ] Can you answer the three questions (which suits me, do they move together, how would a mix have done) in a minute?
+- [ ] Is the four-ticker table too crowded?
+- [ ] Do you trust the ringgit figures?
 
 ## 5.7: sliders, four more strategies, and colour
 

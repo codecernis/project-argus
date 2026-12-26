@@ -261,6 +261,8 @@ final class Comparing: ObservableObject {
     private var question: MixQuestion? { split.map { MixQuestion(tickers: picks.map(\.ticker), currency: currency, range: range, mix: $0) } }
     /// Whether the answer is to what's chosen now. If not, it's dimmed until the new one comes.
     var mixFresh: Bool { mixed != nil && !mixWaiting && mixedFor == question }
+    /// It doesn't hang on the weights, so it stays put through a drag.
+    var mixLuck: String? { mixedFor?.mix.strategy == split?.strategy && mixedFor?.tickers == question?.tickers ? mixed?.luck : nil }
     /// The answer, if it can be drawn over the comparison that's showing: same tickers, currency and range.
     var mixDrawn: Mixed? {
         guard mixShown, let mixed, let was = mixedFor, let reply, was.tickers == picks.map(\.ticker), was.currency == reply.currency, was.range == reply.range else { return nil }

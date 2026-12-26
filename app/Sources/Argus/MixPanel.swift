@@ -50,7 +50,7 @@ struct MixPanel: Explains {
                 }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(Pill()).fixedSize()
                     .help("One rule for all of them: when to hold, and how much").accessibilityLabel("Strategy").accessibilityValue(now)
             }
-            if split.strategy != "hold" { quiet("You're picking this strategy knowing how it did, too.\(c.mixFresh ? c.mixed?.luck.map { " " + $0 } ?? "" : "")") }
+            if split.strategy != "hold" { quiet("You're picking this strategy knowing how it did, too.\(c.mixLuck.map { " " + $0 } ?? "")") }
             Choices(all: [(true, "Reset every January"), (false, "Leave it alone")], now: split.reset,
                     label: { $0 == "Leave it alone" ? "Leave it alone: never touch the parts" : "Reset every January: put each part back to its weight" }) { c.use(reset: $0) }
                 .help("Put the weights back each January, or never touch them")
@@ -124,7 +124,7 @@ struct MixPanel: Explains {
                 }.accessibilityElement(children: .ignore).accessibilityLabel("\(t.ticker) just held: \(growth)\(yearly ? " a year" : " growth"), worst drop \(percent(t.drop))")
             }
         }.font(.system(size: 12)).monospacedDigit().lineLimit(1)
-            quiet("Counted at each day's open, so the last day's own move isn't in it. That can differ from the table by several points.")
+            quiet("Counted at each day's opening price. The table uses closing prices, so they can differ by several points.")
         }.padding(Space.figures).card(14)
     }
 }

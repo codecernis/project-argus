@@ -28,3 +28,28 @@ A role-played reviewer (a fresh subagent), word for word.
 **Not checked:** I didn't run VoiceOver, drive Argus, or test Tab order or Escape in the real window. I opened every kind of picture at 1280 and 418, not the other widths. I didn't run `argus compare`.
 
 **Side effect:** to test the arrow keys I ran my own small SwiftUI slider program (in `/private/tmp/claude-501/s/872361377458/scratchpad/review-beginner`). It made an off-screen window and activated itself, so it may have taken focus briefly. I changed nothing in the repo.
+
+## Second look, after the fixes
+
+**What I'd now take it to mean:** top card: how my split would have done. Sliders: my choice, starting even. Strategy: a buy-and-sell rule, picked with hindsight. Reset: still sounds like resetting the sliders until I open "?". Each just held: all the money in one. "Drifted to": where my split ended up, not advice.
+
+**My findings**
+1. "Today's weights": **fixed**.
+2. Starting split and "Choose Leave it alone": **fixed**.
+3. Arrow keys losing the split: **fixed**. Captures 93–95 return to 40/30/20/10, and my copy of the sum does too.
+4. VoiceOver announcement and labels: **fixed** in code, not heard.
+5. Differing worst drops: **partly** (below).
+6. Late-start note: **fixed**.
+7. Words behind "?" (Idea): **partly**. Reset is explained; "Worst drop" and the chosen strategy aren't.
+8. Old figures (Idea): **not**; in `IDEAS.md`.
+
+**"Buy this" or "split it like this":** none, in all visible strings in `MixPanel.swift`, `Mix.swift` and `mix.py`.
+
+**New**
+- **Should fix:** "so the last day's own move isn't in it" gives the wrong reason for the worst drops. NVDA's −61% against −59% comes from opening versus closing prices; its big fall wasn't on the last day. Use: "Counted at each day's opening price; the table uses closing prices. They can differ by several points."
+- **Idea:** "stood out from luck on 0 of 4" is hard to read. Use: "Its timing clearly beat random timing on 0 of these 4 tickers."
+- **Idea:** "Anything that fell before then" sounds like tickers. Use: "Any fall before then isn't counted."
+
+I changed nothing and opened no window.
+
+All three were fixed after this.

@@ -56,3 +56,7 @@ I tested commit 9ed1a49. The app files were being edited while I worked, so I al
 - The rate clean-up beyond copying its rule. It looks up to five days ahead to spot a mistake.
 
 I changed nothing in the repo and blocked the engine's network. Scripts are in `/private/tmp/claude-501/s/872361377458/scratchpad/review-sums4`: `mine.py` (the rebuild), `cmp.py`, `rules.py`, `awk.py`, `facts.py`, `last.py` and `neg.py`.
+
+## After the fixes
+
+The main session fixed all six faults and ran `cmp.py` again on the new code. All 480 mixes match. Only "worst drop" beside a gap moved, by 0.27 of a point at most, which is what the fix for hidden falls was meant to do. Ideas 8 and 10 are now said behind the **?**, and 7 is in `IDEAS.md`.

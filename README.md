@@ -30,6 +30,12 @@ This is the fifth Argus. The first was a Bitcoin bot with a Random Forest and bi
 6. **Buy a bit every month,** under the list, shows what the same amount each month would have come to.
 7. **Pick a date range** above the chart: this year, 1 year, 5 years or everything. The worst drop and the swing follow it. **Full chart** makes it fill the window, and Escape puts it back.
 
+8. **Press *Compare*** to put two to eight tickers side by side, in their own currencies and in yours. Up to four get everything: one chart, a table, how closely they move together, and the strategies. Five or six get a quick look. Seven or eight are ranked by how the strategies did against just holding.
+9. **Press *Mix*** to split money between two to four of them, and see what that would have done, reset every January or left alone.
+10. **Press *Save*** to keep the tickers, the currency and the mix as a watchlist on the first page.
+
+![NVIDIA, Maybank and an S&P 500 fund compared in ringgit, with a dashed line for a mix of the three and the sliders that set it](docs/compare.png)
+
 Each strategy starts two years after the price does, because it needs those to learn from. It starts with exactly one share's worth, so if its line ends above the price, it made more than holding.
 
 ## The Strategies
@@ -61,6 +67,7 @@ Before you quit your job: "probably not luck" means it beat 99% of 1,000 copies 
 What it can't do:
 
 - **Know your real costs.** They're guesses: 0.03% a trade for funds, 0.05% for shares, 0.15% for crypto.
+- **Know your tax, or what your bank charges to change money.** Comparisons and mixes leave both out.
 - **Earn interest on cash.** Strategies that sit in cash look a bit worse than they should.
 - **Check Yahoo against anyone else.** That goes for sales, profit, debt and dividends too.
 - **Handle futures properly.** `GC=F` jumps whenever one contract hands over to the next. For commodities, use a fund such as `GLD`.
@@ -96,7 +103,7 @@ That writes one file in `strategies/`. Edit it, run `uv run argus check`, then t
 | `scripts/test` | Runs the Python and Swift tests |
 | `scripts/build-app` | Builds the app into `dist/` |
 
-- `src/argus/` is the engine (Python). `app/` is the window (SwiftUI). Results pass between them as files in `~/Library/Application Support/Argus/tickers/`, and questions through `argus serve` (searches) and `argus try` (sliders), which close with the app.
+- `src/argus/` is the engine (Python). `app/` is the window (SwiftUI). Results pass between them as files in `~/Library/Application Support/Argus/tickers/`, and questions through `argus serve` (searches), `argus try` (sliders) and `argus compare` (comparisons and mixes), which close with the app.
 - [Engine design](docs/superpowers/specs/2026-12-23-walk-forward-design.md) · [Window design](docs/superpowers/specs/2026-12-23-search-and-price-design.md) · [Opening design](docs/superpowers/specs/2026-12-25-dry-opening-design.md) · [Status](docs/STATUS.md) · [Proof](PROOF.md) · [Decisions](DECISIONS.md) · [Checks](CHECKS.md) · [Ideas](IDEAS.md)
 
 ## Why "Argus"

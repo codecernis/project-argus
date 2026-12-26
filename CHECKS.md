@@ -89,7 +89,9 @@ Found on 2026-12-26 by three role-played reviewers a stage, by a separate check 
 | VoiceOver didn't say that the other sliders had moved | `theWordsForAnAnswer`. Not heard |
 | Choosing a strategy with hindsight had no warning | `aStrategySaysHowOftenItStoodOut`, `test_how_often_the_strategy_stood_out`. Driven |
 | A late start blamed "learning" on a mix that's just held, and didn't say a fall could be missing | `test_a_young_ticker_moves_the_start_and_is_named` |
-| "They can differ a little" was up to 8 points | It says the last day's move isn't in it, and by several points |
+| "They can differ a little" was up to 8 points. The first fix then blamed the last day's move, which was the wrong reason | It says one uses opening prices and the other closing, and by several points |
+| The luck sentence went away while each new answer came, so what's under it would jump in a drag | It stays while the strategy does. Driven, caught between two answers |
+| "Stood out from luck on 0 of 4" was hard to read, and didn't say it covers every tested year | `aStrategySaysHowOftenItStoodOut` |
 | A gap in one ticker hid another's fall in "Each just held" | `test_a_gap_in_one_cannot_hide_anothers_fall` |
 | A ticker with none of the money could stop the mix | `test_one_with_none_of_the_money_cannot_stop_the_rest` |
 | A mix that lost everything answered with NaN | `test_a_mix_that_lost_everything_has_no_shares_left` |

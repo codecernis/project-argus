@@ -4,14 +4,15 @@ Read this first.
 
 ## Now
 
-**Argus 5.7 is on `main` and in `~/Applications`**, installed from `~/developer/project/argus`. It's on GitHub too. A ticker is one page of plain questions, and a **Strategies** pill opens a panel that ranks nine strategies this year. Each has sliders with a live dashed line. There are line names on the chart, coloured pills, and a "Buy a bit every month" card. A win has to beat 99% of random timings. Results from 5.6 are tested again when opened, on the saved prices. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md).
+**Argus 5.8 is built and proven on `feat/compare`.** Press **Compare** on a ticker to put two to eight side by side in two currencies, save them as a watchlist, or split money between up to four and see what that mix would have done. [Handover](superpowers/specs/2026-12-26-compare-handover.md), [plan](superpowers/plans/2026-12-26-compare.md), [reviews](reviews/2026-12-compare/README.md).
+
+**5.7 is on GitHub.** A ticker is one page of plain questions, and a **Strategies** pill opens a panel that ranks nine strategies this year. Each has sliders with a live dashed line. There are line names on the chart, coloured pills, and a "Buy a bit every month" card. A win has to beat 99% of random timings. Results from 5.6 are tested again when opened, on the saved prices. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md).
 
 Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
 ## Next
 
-1. **5.8, comparing tickers:** two to eight side by side in two currencies, with watchlists and mixes. [Handover](superpowers/specs/2026-12-26-compare-handover.md), on the unmerged branch `feat/compare`. Kyle said yes on 26 December, including merging and installing what's proven, but not pushing. Being built by a team of Sonnets, with trader, design and beginner reviews after every stage. **Stages 1 to 3** (two to eight tickers, and watchlists) are built, reviewed and proven on the branch. **Stage 4** (mixes) is being built. Nothing is in `main` or installed. [Plan](superpowers/plans/2026-12-26-compare.md).
-2. **5.9, options** (was 5.8)**:** delta, theta and the rest, for US tickers only. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). Not started. Waits for his word.
+1. **5.9, options** (was 5.8)**:** delta, theta and the rest, for US tickers only. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). Not started. Waits for his word.
 
 ## Open
 
@@ -83,3 +84,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | Kyle asked for a handover to compare several tickers while he's out, and was interviewed for it: all three questions, two currencies, up to eight tickers, watchlists and mixes. It goes ahead of options. Nothing built |
 | 2026-12-26 | Kyle said yes to the handover ("do as you will") while he's out, and added: built by a team of Sonnets, with steady reviews of trader experience, design and beginner accessibility |
 | 2026-12-26 | 5.8 started on `feat/compare`. The builders stopped once on a Claude account error and were restarted. The engine for two to four tickers is done and checked against a separate rebuild |
+| 2026-12-26 | All four stages of 5.8 built by Sonnets and the main session: two to four tickers, five to eight, watchlists, mixes. Three reviewers after every stage, and a fresh Opus on the sums three times. No "blocks" left, and all 11 checks have evidence |

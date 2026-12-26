@@ -72,3 +72,5 @@ From stage 4's reviewers:
 - "· mix" on a watchlist's tile that has one.
 - "Old figure" said by VoiceOver while a new answer is on its way.
 - Take the first day's trading cost out of a mix that starts on a ticker's first tested day.
+- Say "earlier falls aren't counted" on the chart's own line, or "from Jun 2022" beside the mix's two main figures, for when the full reason is below the fold.
+- Keep the table's columns when the mix opens in a small window.
