@@ -16,7 +16,7 @@ from argus import data, store
 from argus.files import home, truth
 from tests.test_data import LATER, NOW, PRICES, Home, facts, made, put
 
-FIXED = {"source": "terms", "fetch": "ticker", "price": "close", "reply": "body"}
+FIXED = {"source": "terms", "fetch": "ticker", "price": "close", "reply": "form"}
 NEW = multiprocessing.get_context("spawn")      # a fresh Python, with this test's own folder
 
 
@@ -32,6 +32,26 @@ class Dies(sqlite3.Connection):
 def die(frame):
     with mock.patch.object(store.sqlite3, "connect", partial(sqlite3.connect, factory=Dies)):
         store.save_prices("SPY", frame, facts(), LATER)
+
+
+def die_beginning(spill):
+    """Killed once the tables are made, before they're kept."""
+    def begin(con, real=store.begin):
+        if spill:
+            con.execute("pragma cache_size=1")
+        real(con)
+        os.kill(os.getpid(), signal.SIGKILL)
+    with mock.patch.object(store, "begin", begin):
+        store.save_prices("SPY", made(60), facts(), NOW)
+
+
+def limited(pragma):
+    """Every connection the store makes, held back in one way."""
+    class Limited(sqlite3.Connection):
+        def __init__(self, *args, **kw):
+            super().__init__(*args, **kw)
+            self.execute(f"pragma {pragma}")
+    return mock.patch.object(store.sqlite3, "connect", partial(sqlite3.connect, factory=Limited))
 
 
 def save_many(which, start):
@@ -180,9 +200,14 @@ class Safe(Store):
         self.save(made(60))
         store.save_reply("SPY", {}, NOW)
         for table, column in FIXED.items():
-            for text in (f"update {table} set {column} = 1", f"delete from {table}"):
-                with self.subTest(text), self.assertRaises(sqlite3.IntegrityError):
+            held = self.sql(f"select * from {table}")
+            for text in (f"update {table} set {column} = 1", f"delete from {table}",
+                         f"replace into {table} select * from {table}", f"insert or replace into {table} select * from {table}"):
+                with self.subTest(text), self.assertRaisesRegex(sqlite3.IntegrityError, "only ever added"):
                     self.sql(text)
+            self.assertEqual(self.sql(f"select * from {table}"), held)
+        with self.assertRaises(sqlite3.OperationalError):       # no hidden row number to replace a source by
+            self.sql("select rowid from source")
 
     def test_killed_while_saving_leaves_nothing(self):
         old, new = made(), made(seed=2)
@@ -208,9 +233,66 @@ class Safe(Store):
         self.save(made())
         self.same(store.prices("SPY"), made())
 
+    def test_killed_while_the_file_is_made(self):
+        for spill in (False, True):         # with nothing in the file yet, and with some of the tables
+            with self.subTest(spill), mock.patch.dict(os.environ, ARGUS_STORE=str(home() / f"{spill}.db")):
+                child = NEW.Process(target=die_beginning, args=(spill,))
+                child.start()
+                child.join()
+                self.assertEqual(child.exitcode, -signal.SIGKILL)
+                self.assertEqual(truth().stat().st_size > 0, spill)
+                self.save(made(60))
+                self.same(store.prices("SPY"), made(60))
+                self.assertEqual((self.count("source"), self.count("fetch")), (1, 1))
+                self.assertEqual(self.sql("pragma integrity_check"), [("ok",)])
+
+    def test_an_empty_download_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.save(made(60).iloc[:0])
+        self.assertFalse(truth().exists())
+        self.save(made(60))
+        with self.assertRaises(ValueError):
+            self.save(made(60).iloc[:0], LATER)
+        self.assertEqual((self.count("fetch"), self.count("price")), (1, 60))
+
+    def refuses(self, words, *uses):
+        for use in uses:
+            with self.assertRaisesRegex(store.Damaged, words) as caught:
+                use()
+            self.assertNotIn("damaged", str(caught.exception))
+
+    def test_a_busy_file_is_said(self):
+        self.save(made(60))
+        other = sqlite3.connect(truth(), autocommit=True)
+        self.addCleanup(other.close)
+        other.execute("begin exclusive")
+        with mock.patch.object(store, "WAIT", 0.05):
+            self.refuses("busy", lambda: store.latest("SPY"), lambda: self.save(made(60)))
+        other.execute("rollback")
+        self.same(store.prices("SPY"), made(60))
+
+    def test_a_full_disk_is_said(self):
+        self.save(made(60))
+        with limited("max_page_count=20"):
+            self.refuses("full", lambda: self.save(made(seed=2), LATER))
+        self.same(store.prices("SPY"), made(60))
+
+    def test_no_permission_is_said(self):
+        self.save(made(60))
+        with limited("query_only=on"):          # the error a read-only file gives, which root never sees
+            self.refuses("permission", lambda: self.save(made(60)))
+        with mock.patch.object(Path, "stat", side_effect=PermissionError):
+            self.refuses("permission", lambda: store.latest("SPY"))
+        with mock.patch.object(Path, "mkdir", side_effect=PermissionError):
+            self.refuses("permission", lambda: self.save(made(60)))
+
+    def test_anything_else_is_said_too(self):
+        with mock.patch.dict(os.environ, ARGUS_STORE=str(Path(__file__) / "argus.db")):
+            self.refuses("couldn't be used", lambda: store.latest("SPY"), lambda: self.save(made(60)))
+
     def test_a_save_that_fails_leaves_nothing(self):
         twice = made(60)
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaisesRegex(store.Damaged, "couldn't be used"):
             self.save(pd.concat([twice, twice.iloc[-1:]]))
         self.assertIsNone(store.latest("SPY"))
         self.assertEqual(store.held(), [])

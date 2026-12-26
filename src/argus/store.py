@@ -1,4 +1,5 @@
 """The one file that holds every figure Argus collects. Rows are only ever added."""
+import errno
 import gzip
 import json
 import sqlite3
@@ -19,10 +20,14 @@ VERSION = 1
 NOISE = 1e-7            # Yahoo's prices carry rounding noise of about this size
 NEWEST = 2**63 - 1      # later than any fetch
 SYNCED = {"Mobile Documents": "iCloud", "Dropbox": "Dropbox", "OneDrive": "OneDrive"}
+WAIT = 60               # seconds, for another program to finish
+BUSY = (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+BARRED = (sqlite3.SQLITE_PERM, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_AUTH)
 BROKEN = (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+KEYS = {"source": ("name",), "fetch": ("id",), "price": ("ticker", "day", "fetch"), "reply": ("fetch",)}
 
 TABLES = """
-create table source(name text primary key, owns text not null, terms text not null, trust text not null);
+create table source(name text primary key, owns text not null, terms text not null, trust text not null) without rowid;
 create table fetch(id integer primary key, source text not null references source, what text not null, ticker text not null,
     at text not null, name text not null, kind text not null, currency text not null, timezone text not null,
     said text not null, argus text not null, yfinance text not null);
@@ -36,7 +41,9 @@ create table job(ticker text not null, what text not null, state text not null, 
 create table about(key text primary key, value text not null);
 """ + "".join(f"""
 create trigger {table}_no_{change} before {change} on {table} begin select raise(abort, 'rows are only ever added'); end;"""
-              for table in ("source", "fetch", "price", "reply") for change in ("update", "delete"))
+              for table in KEYS for change in ("update", "delete")) + "".join(f"""
+create trigger {table}_no_replace before insert on {table} when exists (select 1 from {table} where {" and ".join(f"{key} = new.{key}" for key in keys)})
+begin select raise(abort, 'rows are only ever added'); end;""" for table, keys in KEYS.items())      # "replace into" skips the delete triggers
 
 SOURCES = [("yahoo", "Prices, dividends, splits, exchange rates and company figures", "For personal use",
             "Unofficial. Old figures can change, and days can go missing")]
@@ -56,7 +63,7 @@ where gone = 0 group by ticker order by ticker"""
 
 
 class Damaged(Exception):
-    """The file can't be used. Its text is one plain sentence for Kyle."""
+    """The file can't be used, now or at all. Its text is one plain sentence for Kyle."""
 
 
 class Copy(Exception):
@@ -85,16 +92,34 @@ def place() -> Path:
     return path
 
 
+def trouble(error: Exception) -> str:
+    """What went wrong with the file, in plain words."""
+    kind = getattr(error, "sqlite_errorcode", 0) & 0xff         # the low byte is the kind, the rest is detail
+    if kind in BROKEN:
+        return f"The data file {truth()} is damaged, so put a backup back with argus backup --restore FILE."
+    if kind in BUSY:
+        return "Another program has kept Argus's data busy for over a minute, so try again soon."
+    if kind == sqlite3.SQLITE_FULL or getattr(error, "errno", None) == errno.ENOSPC:
+        return "The disk is full, so nothing was saved."
+    if kind in BARRED or isinstance(error, PermissionError):
+        return f"Argus couldn't open or save to {truth()}, so check the permissions of the file and its folder."
+    return f"The data file {truth()} couldn't be used ({error})."
+
+
+@contextmanager
+def plainly():
+    try:
+        yield
+    except (sqlite3.Error, OSError) as error:
+        raise Damaged(trouble(error)) from error
+
+
 @contextmanager
 def opened(path: Path, mode: str):
     """The file, for one call. Mode is SQLite's: rw, or rwc to make it if it isn't there."""
-    con = sqlite3.connect(f"{path.absolute().as_uri()}?mode={mode}", uri=True, timeout=60, autocommit=True)
+    con = sqlite3.connect(f"{path.absolute().as_uri()}?mode={mode}", uri=True, timeout=WAIT, autocommit=True)
     try:
         yield con
-    except sqlite3.DatabaseError as error:
-        if getattr(error, "sqlite_errorcode", 0) & 0xff in BROKEN:      # the low byte is the kind of error
-            raise Damaged(f"The data file {path} is damaged, so put a backup back with argus backup --restore FILE.") from error
-        raise
     finally:
         con.close()         # undoes anything not committed
 
@@ -119,9 +144,10 @@ def begin(con) -> None:
 @contextmanager
 def saving():
     """One transaction, kept whole or not at all. The first ever also makes the file."""
-    path = place()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with opened(path, "rwc") as con:
+    with plainly():
+        path = place()
+        path.parent.mkdir(parents=True, exist_ok=True)
+    with plainly(), opened(path, "rwc") as con:
         for setting in ("journal_mode=delete", "synchronous=full", "foreign_keys=on"):
             con.execute(f"pragma {setting}")
         con.execute("begin immediate")          # the others wait here, so what's held can't change under a save
@@ -135,10 +161,13 @@ def saving():
         con.execute("commit")
 
 
+@plainly()
 def ask(question: str, *values) -> list[tuple]:
     """Read rows. No file is the same as no rows, and none is made."""
     path = place()
-    if not path.exists():
+    try:
+        path.stat()             # exists() would call a folder Argus can't look in empty
+    except FileNotFoundError:
         return []
     with opened(path, "rw") as con:
         con.execute("pragma query_only=on")     # not mode=ro, which can't put right a save that was killed
@@ -171,6 +200,8 @@ def add_fetch(con, source: str, what: str, ticker: str, at: str, facts: dict, sa
 
 def save_prices(ticker: str, frame: pd.DataFrame, facts: dict, at: datetime, said=(), drop=True, source="yahoo") -> int:
     """Keep a download, writing only the days that changed. Days it lacks are marked gone, unless drop is off."""
+    if frame.empty:
+        raise ValueError("an empty download would mark every day gone")
     at, new = stamp(at), frame[COLUMNS].astype(float)
     with saving() as con:
         old = table(con.execute(PRICES, (ticker, 0, NEWEST, 1)).fetchall())
