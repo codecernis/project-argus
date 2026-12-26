@@ -198,11 +198,13 @@ extension Compared {
         let period = "from \(day(from)) to \(day(to))", starting = "F" + period.dropFirst()
         let holding = "Growth counts dividends. Strategies, and just holding beside them, trade at the next day's open, so they can differ a little from it."
 
+        // A close from days before the others, at the newest rate, would pass for today's.
+        let newest = (tickers.map(\.through) + rates.map(\.date)).max() ?? to
         var out = [row("Price", "price", tickers.map { t in
             guard let price = t.price else { return notKnown }
             let own = priceText(price, kind: t.kind, currency: t.currency)
             return t.priceIn.map { "\(own) | \(priceText($0, kind: t.kind, currency: currency))" } ?? own
-        }, help: ["The last close each one has, in its own currency." + (converted ? " The second figure is that in \(currency), at the newest rate." : ""), holding])]
+        }, help: ["The last close each one has, in its own currency." + (converted ? " The second figure is that in \(currency), at the newest rate." : ""), holding], notes: tickers.map { t in t.through < newest ? "On \(day(t.through))" : nil })]
 
         out.append(row("Growth, own currency", "growth in its own currency", tickers.map { $0.growth.map(percent) ?? notKnown },
                        help: ["\(starting), in the currency each one is priced in.", holding], aside: "Dividends included", best: best(tickers.map(\.growth))))

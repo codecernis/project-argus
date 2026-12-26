@@ -200,3 +200,12 @@ private func row(_ c: Compared, _ name: String) throws -> CompareRow { try #requ
     #expect(CompareView(2).left == nil && CompareView(5).left!.contains("four") && CompareView(7).left!.contains("six"))
     #expect(try example().scanned.map(\.name) == ["Price", "Growth, own currency", "Growth, in MYR", "Worst drop"])
 }
+
+@Test func aCloseFromBeforeTheOthersIsDated() throws {
+    var c = try example()
+    let newest = (c.tickers.map(\.through) + c.rates.map(\.date)).max()!
+    for i in c.tickers.indices { c.tickers[i].through = newest }
+    #expect(try row(c, "Price").notes.allSatisfy { $0 == nil })
+    c.tickers[1].through = "2026-12-18"
+    #expect(try row(c, "Price").notes[1] == "On 18 Dec 2026")
+}

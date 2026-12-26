@@ -24,6 +24,8 @@ From the reviews of 5.8's comparison (role-played reviewers):
 - Names in the ranking that open their pages, since "2 of 9" makes you ask which two.
 - Going from four tickers to five and back brings back the panel and the chosen strategy.
 - "Dividends included" said beside the growth wherever it's shown, or a dividends row.
+- The open list's name on the comparison, not only "Saved".
+- A list that also keeps its range.
 
 From planning the sidebar:
 

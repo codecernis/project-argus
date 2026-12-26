@@ -200,7 +200,8 @@ private func watchShots(_ home: Home, _ add: (String, Double, Double, Home, (Mod
         first("many", many, nil, nil, nil)
         first("rename", many, nil, "4", nil)
         first("delete", many, nil, nil, "4")
-        first("damaged", few, "The watchlists file was damaged, so it's kept as watchlists.damaged-2026-12-26-143005.json. The 3 sound lists were carried over.", nil, nil)
+        add("watch-taken-\(size)", w, h, home) { $0.watching.pretend(many, renaming: "4", tileRefusal: "You already have a watchlist called \"Chips and the companies that make them\".") }
+        first("damaged", few, "Your watchlists file was damaged, so Argus kept it as watchlists.damaged-2026-12-26-143005.json and started a new one with the 3 lists it could still read.", nil, nil)
         guard let reply else { continue }
         let names = reply.tickers.map { ($0.ticker, $0.name) }
         func card(_ name: String, _ list: Watchlist?, _ typed: String, _ refusal: String?) {
@@ -213,8 +214,8 @@ private func watchShots(_ home: Home, _ add: (String, Double, Double, Home, (Mod
             }
         }
         card("save", nil, "", nil)
-        card("refused", nil, "banks", "You already have a list called Banks.")
-        card("update", made("4", many[0].name, names.map(\.0)), "", nil)
+        card("refused", nil, "banks", "You already have a watchlist called \"Banks\".")
+        card("update", made("4", many[0].name, names.map(\.0) + ["TSLA"]), "", nil)
     }
 }
 

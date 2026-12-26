@@ -177,6 +177,10 @@ Calls made while building from the [handover](docs/superpowers/specs/2026-12-26-
 | "Stood out" in the ranking follows the same rule as the ticker's own page | Two counts under one name would disagree |
 | The ranking opens by saying how often holding did better, and that first isn't "best to own" | Two reviewers read the top row as the pick. The order is often holding's growth upside down |
 | Lines five and six are yellow and lavender, and the last two colours only ever mark names | They stay furthest apart for each common kind of colour blindness |
+| Only the engine writes `watchlists.json`, one change at a time | One writer can't lose another's change |
+| Opening a list uses its currency, without changing the one you last picked | A list for Singapore shouldn't move everything else |
+| The range isn't kept in a list | The handover lists the tickers, the currency and the mix |
+| Testing old tickers again keeps their old figures if it fails | Old figures with a date beat none |
 | The small program that clicks through the window isn't in the repo | It's a test tool with one user, and would need upkeep |
 
 For Kyle, from the reviewers: they'd like the comparison to start with where each ticker stands now. It's in [IDEAS.md](IDEAS.md), not built. The handover says the five-or-six view has "no explanations"; each row kept its **?**, because the beginner used them.
