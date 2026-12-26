@@ -12,7 +12,7 @@ Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md]
 
 ## Next
 
-1. **5.9, options** (was 5.8)**:** delta, theta and the rest, for US tickers only. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). Not started. Waits for his word.
+1. **5.9, a hunter's tool:** any AI agent can use Argus to breed and test strategies, while the app stays as it is. [Design](superpowers/specs/2026-12-26-hunter-design.md), waiting for Kyle's yes. Nothing built. Options is parked in [IDEAS.md](../IDEAS.md).
 
 ## Open
 
@@ -87,3 +87,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | All four stages of 5.8 built by Sonnets and the main session: two to four tickers, five to eight, watchlists, mixes. Three reviewers after every stage, and a fresh Opus on the sums three times. No "blocks" left, and all 11 checks have evidence |
 | 2026-12-26 | 5.8 merged into `main` and installed, as Kyle approved in the handover. Not pushed: waiting for him to try it |
 | 2026-12-26 | 5.8 pushed, as Kyle asked |
+| 2026-12-26 | Kyle called options nice to have, not very useful, so it's parked. He asked for Argus to be a tool an independent AI agent can hunt with, the same as now for people, with strategies that keep evolving. He picked one engine with two doors. Design written, waiting for his yes |

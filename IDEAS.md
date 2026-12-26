@@ -2,6 +2,8 @@
 
 Parked. Not promised.
 
+Options, once planned as 5.8 and then 5.9: delta, theta and the rest, for US tickers only. Kyle: "nice to have". [Design](docs/superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](docs/research/2026-12-26-options-and-strategies/README.md).
+
 From building Argus 5:
 
 - Futures prices joined up between contracts, so gold and oil can be tested without a fund.
