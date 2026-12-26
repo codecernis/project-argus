@@ -249,6 +249,7 @@ def build(ticker: str, raw: pd.DataFrame, info: dict, now: datetime) -> Prices:
     frame, widened = widen(frame)
     days = days_in_year(frame.index)
     if len(frame) < 5 * days:
+        wrong = wrong or (raw[PRICES] <= 0).any(axis=None)         # on a day left out, too
         raise (NoData if wrong else Young)(f"{ticker} needs 5 years of daily prices, and has {years(frame, days)}.")
     kind = info["kind"]
     leap = jump(frame, kind)

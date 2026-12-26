@@ -25,8 +25,8 @@ def yahoo(ticker: str) -> dict:
     """The whole reply. If it's cut short, the error has what came."""
     cut = []
 
-    def extra(ask, instead):
-        """A part worth having, but not worth losing the rest over. Only one that Yahoo lacks may be left out of a whole reply."""
+    def extra(ask, instead, needed=False):
+        """A part worth having, but not worth losing the rest over. Only one that Yahoo lacks may be left out of a whole reply, unless it's needed."""
         if cut and isinstance(cut[-1], data.Busy):
             return instead          # told to slow down, so no more is asked
         try:
@@ -36,6 +36,8 @@ def yahoo(ticker: str) -> dict:
             page = getattr(error, "response", None) is not None or isinstance(error, json.JSONDecodeError)      # an error page, not an answer
             if not isinstance(trouble, data.Garbled) or page and not absent(error):
                 cut.append(trouble)
+            elif needed:
+                raise
             return instead
     try:
         reply = asked(ticker, extra)
@@ -64,7 +66,7 @@ def asked(ticker: str, extra) -> dict:
     if info.get("quoteType") != "EQUITY":
         return {"info": info, "years": [], "holdings": extra(lambda: [
             {"name": row["Name"], "share": row["Holding Percent"]} for _, row in found.funds_data.top_holdings.iterrows()], [])}
-    table, spare, shares, latest, flows = found.income_stmt, *(extra(lambda n=n: getattr(found, n), pd.DataFrame()) for n in ("cashflow", "balance_sheet", "quarterly_income_stmt", "quarterly_cashflow"))
+    table, spare, shares, latest, flows = extra(lambda: found.income_stmt, pd.DataFrame(), needed=True), *(extra(lambda n=n: getattr(found, n), pd.DataFrame()) for n in ("cashflow", "balance_sheet", "quarterly_income_stmt", "quarterly_cashflow"))
     return {
         "info": info,
         "years": [{"end": str(end.date()), "spare": cell(spare, "Free Cash Flow", end), "shares": cell(shares, "Ordinary Shares Number", end)}

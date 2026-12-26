@@ -40,7 +40,7 @@ create table price(ticker text not null, day text not null, fetch integer not nu
     open real, high real, low real, close real, volume real, dividends real, splits real,
     primary key(ticker, day, fetch)) without rowid;
 create table reply(fetch integer primary key references fetch, form text not null, body blob not null);
-create table job(ticker text not null, what text not null, state text not null, asked text not null, tried text, said text,
+create table job(ticker text not null, what text not null, state text not null, asked text not null, named text, tried text, said text,
     primary key(ticker, what)) without rowid;
 create table about(key text primary key, value text not null);
 """ + "".join(f"""
@@ -419,19 +419,19 @@ class Job:
     state: str              # waiting, done or failed
     asked: datetime
     tried: datetime | None
-    said: str | None        # why it failed
+    said: str | None        # why it failed, or if it's waiting, that the last try couldn't reach Yahoo
 
 
-def queue(tickers: list[str], what: str, at: datetime, listed=False) -> None:
-    """Add to what's waiting. One already tried waits again. Listed says these finish the whole list, which happens once."""
+def queue(tickers: list[str], what: str, at: datetime, named=False, listed=False) -> None:
+    """Add to what's waiting. One already tried waits again. Named ones go to the front, for the next try. Listed says these finish the whole list, which happens once."""
     at = stamp(at)
     with saving() as con:
         if listed and not con.execute("insert or ignore into about values('listed_at', ?)", (at,)).rowcount:
             return
-        con.executemany("insert into job(ticker, what, state, asked) values(?, ?, 'waiting', ?) on conflict(ticker, what)"
-                        " do update set asked = excluded.asked, tried = iif(state = 'waiting', tried, null), state = 'waiting', said = null"
-                        " where state <> 'waiting' or tried is not null",
-                        [(ticker, what, at) for ticker in tickers])
+        con.executemany("insert into job(ticker, what, state, asked, named) values(?, ?, 'waiting', ?, ?) on conflict(ticker, what)"
+                        " do update set asked = iif(state = 'waiting' and tried is null, asked, excluded.asked),"
+                        " named = coalesce(named, excluded.named), said = iif(state = 'waiting', said, null), state = 'waiting'",
+                        [(ticker, what, at, at if named else None) for ticker in tickers])
 
 
 def listed() -> bool:
@@ -441,14 +441,15 @@ def listed() -> bool:
 def finish(ticker: str, what: str, state: str, said: str | None, at: datetime) -> None:
     """Say how a try went. Still waiting means it couldn't be made."""
     with saving() as con:
-        con.execute("update job set state = ?, said = ?, tried = ? where ticker = ? and what = ?", (state, said, stamp(at), ticker, what))
+        con.execute("update job set state = ?, said = ?, tried = ?, named = null where ticker = ? and what = ?", (state, said, stamp(at), ticker, what))
 
 
 def jobs(state: str | None = None) -> list[Job]:
-    """In the order they were asked for, with those tried last, so ones that can't be reached don't hold up the rest."""
+    """In the order they're done: named ones, ones never tried, ones that couldn't be reached, then by the last try. So all take turns, however early runs end."""
     return [Job(ticker, what, now, datetime.fromisoformat(asked), tried and datetime.fromisoformat(tried), said)
             for ticker, what, now, asked, tried, said in ask("select ticker, what, state, asked, tried, said from job"
-                                                             " where ?1 is null or state = ?1 order by tried is not null, tried, asked, what, ticker", state)]
+                                                             " where ?1 is null or state = ?1 order by named nulls last, tried is not null,"
+                                                             " state = 'waiting' and said is not null desc, tried, asked, what, ticker", state)]
 
 
 def fetched() -> list[tuple[str, datetime]]:
