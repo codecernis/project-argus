@@ -14,7 +14,7 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from argus import attempt, company, compare, data, move, rates, store
+from argus import attempt, collect, company, compare, data, move, rates, store
 from argus.files import home, truth, write_json
 from tests import test_report
 from tests.test_data import facts, made, put
@@ -442,6 +442,55 @@ class Checking(Old):
         shutil.copytree(home() / "tickers/SPY", home() / "tickers/SPY copy")
         self.check("SPY copy's old prices couldn't be read, so they weren't moved.", "SPY copy's old company figures couldn't be read, so they weren't moved.")
         self.assertEqual(len(self.moved()), 5)
+
+
+class Collecting(Old):
+    def collect(self, sent, *tickers):
+        """Collect them, and give what was downloaded."""
+        asked = []
+
+        def download(ticker):
+            self.assertEqual(self.moved()[:5], [("closes", "SGD=X"), ("prices", "MYR=X"), ("prices", "SPY"), ("reply", "SPY"), ("closes", "MYR=X")])
+            asked.append(ticker)
+            return sent.copy(), facts("INDEX")
+        collect.queue(tickers)
+        collect.run(download, company.nothing, None, lambda seconds: None, self.said.append)
+        return asked
+
+    def test_old_prices_move_first_and_are_compared_with_new_ones(self):
+        new = awkward()
+        new.iloc[10:13, new.columns.get_loc("Close")] *= 1.02
+        for sent, note, held in ((new, "Yahoo has changed 3 old closing prices, and the new ones are used.", new), (awkward().iloc[5:], "Yahoo sent fewer days than before", awkward())):
+            with self.subTest(note):
+                old_home()
+                self.assertEqual(self.collect(sent, "SPY"), ["SPY"])
+                fetch = store.latest("SPY")
+                self.assertEqual([job.state for job in store.jobs()], ["done"])
+                self.assertGreater(fetch.at, DAY)
+                self.assertIn(note, fetch.said[0])
+                self.same(store.prices("SPY"), held)
+                self.same(store.prices("SPY", store.moved_upto()), awkward())
+                self.check()
+                truth().unlink()
+
+    def test_moved_tickers_are_counted_and_collected(self):
+        old_home()
+        old_prices("ZZZ", made())
+        write_json(home() / "tickers/ZZZ/result.json", {"format": 1, "ticker": "ZZZ", "name": "Z", "through": "2026-02-27", "years": 6.0, "short": True, "strategies": []})
+        self.said.clear()
+        self.assertEqual(self.argus("data"), 0)
+        self.assertRegex(self.said[0], "^Prices for 3 tickers, in ")
+        self.assertEqual(self.said[1:], ["Newest download: ZZZ, 2 March 2026. Oldest: MYR=X, 21 February 2026."])
+        truth().unlink()
+        with mock.patch.object(collect.search, "find", side_effect=ConnectionError("no network")), mock.patch.object(collect.search, "quiet"):
+            collect.queue_all(lambda seconds: None, self.said.append)
+        queued = {job.ticker for job in store.jobs("waiting")}
+        self.assertEqual((len(queued), "ZZZ" in queued), (56, True))
+        self.assertEqual(len(store.prices("ZZZ")), 1400)
+
+    def test_checking_the_move_and_collecting_are_asked_for_apart(self):
+        with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+            self.argus("data", "--check-move", "--collect", "SPY")
 
 
 class Removing(Old):
