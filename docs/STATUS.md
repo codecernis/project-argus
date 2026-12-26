@@ -4,9 +4,9 @@ Read this first.
 
 ## Now
 
-**Argus 5.8 is built and proven on `feat/compare`.** Press **Compare** on a ticker to put two to eight side by side in two currencies, save them as a watchlist, or split money between up to four and see what that mix would have done. [Handover](superpowers/specs/2026-12-26-compare-handover.md), [plan](superpowers/plans/2026-12-26-compare.md), [reviews](reviews/2026-12-compare/README.md).
+**Argus 5.8 is on `main` on this Mac and in `~/Applications`**, installed from `~/developer/project/argus`. It isn't pushed, because Kyle chose to look first. Press **Compare** on a ticker to put two to eight side by side in two currencies, save them as a watchlist, or split money between up to four and see what that mix would have done. [Handover](superpowers/specs/2026-12-26-compare-handover.md), [plan](superpowers/plans/2026-12-26-compare.md), [reviews](reviews/2026-12-compare/README.md).
 
-**5.7 is on GitHub.** A ticker is one page of plain questions, and a **Strategies** pill opens a panel that ranks nine strategies this year. Each has sliders with a live dashed line. There are line names on the chart, coloured pills, and a "Buy a bit every month" card. A win has to beat 99% of random timings. Results from 5.6 are tested again when opened, on the saved prices. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md).
+**GitHub still has 5.7.** A ticker is one page of plain questions, and a **Strategies** pill opens a panel that ranks nine strategies this year. Each has sliders with a live dashed line. There are line names on the chart, coloured pills, and a "Buy a bit every month" card. A win has to beat 99% of random timings. Results from 5.6 are tested again when opened, on the saved prices. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md).
 
 Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
@@ -85,3 +85,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | Kyle said yes to the handover ("do as you will") while he's out, and added: built by a team of Sonnets, with steady reviews of trader experience, design and beginner accessibility |
 | 2026-12-26 | 5.8 started on `feat/compare`. The builders stopped once on a Claude account error and were restarted. The engine for two to four tickers is done and checked against a separate rebuild |
 | 2026-12-26 | All four stages of 5.8 built by Sonnets and the main session: two to four tickers, five to eight, watchlists, mixes. Three reviewers after every stage, and a fresh Opus on the sums three times. No "blocks" left, and all 11 checks have evidence |
+| 2026-12-26 | 5.8 merged into `main` and installed, as Kyle approved in the handover. Not pushed: waiting for him to try it |
