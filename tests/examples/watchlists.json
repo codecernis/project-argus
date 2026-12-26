@@ -1,0 +1,1 @@
+{"lists":[{"id":"3f9c2a1b","name":"Banks","tickers":["1155.KL","U11.SI"],"currency":"MYR","mix":null},{"id":"8d04e7c5","name":"Maybe","tickers":["NVDA","1155.KL","SPY"],"currency":"MYR","mix":{"weights":[40,30,30],"strategy":"hold","reset":true}}]}
