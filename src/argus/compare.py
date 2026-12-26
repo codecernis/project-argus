@@ -320,8 +320,8 @@ def rank(books: list[Book], currency: str, name: str) -> dict:
     }
 
 
-def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
-    money = Money(books, currency, rates)
+def window(books: list[Book], money: Money, name: str) -> tuple[np.datetime64, np.ndarray, list[np.ndarray], dict]:
+    """The range's last day as wanted, then the shared days, closes and rates."""
     end = min(b.days[-1] for b in books)
     start = max(usual(b.days, end, name) for b in books) if all(b.days[0] <= end for b in books) else end
     days, closes, at = money.window(books, start, end)
@@ -329,6 +329,12 @@ def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
         if len(shared([(b.days, b.close) for b in books], start, end)[0]) > 1:
             raise Trouble("Argus has no exchange rates for these days. Try a longer range, or connect to the internet and try again.")
         raise Trouble("These tickers share too few days to compare.")
+    return end, days, closes, at
+
+
+def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
+    money = Money(books, currency, rates)
+    end, days, closes, at = window(books, money, name)
     notes = [shortened(books, money, name, days[0], end), ending(books, money, end, days[-1]), skipped(books, money, days)]
     if money.unknown:
         notes.append(f"Yahoo doesn't say what currency {' and '.join(money.unknown)} is in, so everything is in its own currency.")
@@ -350,8 +356,6 @@ def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
 
 
 def asked(question: dict, books: Books, rates: Rates) -> dict:
-    if "mix" in question:
-        raise Trouble("Mixes aren't ready yet.")
     tickers, currency, name = question.get("tickers"), question.get("currency"), question.get("range")
     if not isinstance(tickers, list) or len(tickers) < 2:
         raise Trouble("Comparing needs two tickers or more.")
@@ -364,9 +368,14 @@ def asked(question: dict, books: Books, rates: Rates) -> dict:
         raise Trouble("Argus can't compare in that currency.")
     if name not in RANGES:
         raise Trouble("Argus doesn't have that range.")
+    if "mix" in question:
+        from argus import mix      # here, because mix is built from this module
+        mix.check(question["mix"], len(tickers))
     got = [books.get(t) for t in tickers]
     if untested := [t for t, book in zip(tickers, got) if book is None]:
         return {"untested": untested}
+    if "mix" in question:
+        return {"mix": mix.answer(got, currency, name, rates, question["mix"])}
     return full(got, currency, name, rates) if len(got) <= SCAN else rank(got, currency, name)
 
 
