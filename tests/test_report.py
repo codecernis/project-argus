@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -28,9 +29,10 @@ class Home(unittest.TestCase):
             made = tempfile.TemporaryDirectory()
             self.addCleanup(made.cleanup)
             setattr(self, name, Path(made.name))
-        old = os.environ.get("ARGUS_HOME")
-        os.environ["ARGUS_HOME"] = str(self.home)
-        self.addCleanup(lambda: os.environ.pop("ARGUS_HOME") if old is None else os.environ.update(ARGUS_HOME=old))
+        patched = mock.patch.dict(os.environ, ARGUS_HOME=str(self.home))
+        patched.start()
+        self.addCleanup(patched.stop)
+        os.environ.pop("ARGUS_STORE", None)         # it would win, and may be the real file
         for name in CHEAP:
             shutil.copy(strategy.FOLDER / name, self.folder)
         self.said = []

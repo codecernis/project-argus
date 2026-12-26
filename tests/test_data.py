@@ -44,6 +44,7 @@ class Home(unittest.TestCase):
         patched = mock.patch.dict(os.environ, ARGUS_HOME=folder.name)
         patched.start()
         self.addCleanup(patched.stop)
+        os.environ.pop("ARGUS_STORE", None)         # it would win, and may be the real file
         self.calls = 0
 
     def get(self, feed, now=NOW, ticker="SPY", **kw):

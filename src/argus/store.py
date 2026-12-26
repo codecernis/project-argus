@@ -3,6 +3,7 @@ import errno
 import gzip
 import json
 import sqlite3
+import zlib
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -17,9 +18,10 @@ from argus.files import truth
 
 COLUMNS = ["Open", "High", "Low", "Close", "Volume", "Dividends", "Splits"]     # as in data.py, which will import this file
 VERSION = 1
-NOISE = 1e-7            # Yahoo's prices carry rounding noise of about this size
+NOISE = np.array([1e-7] * 4 + [0] * 3)      # the four prices carry rounding noise of about this size, the rest don't
+FACTS = ("name", "kind", "currency", "timezone")
 NEWEST = 2**63 - 1      # later than any fetch
-SYNCED = {"Mobile Documents": "iCloud", "Dropbox": "Dropbox", "OneDrive": "OneDrive"}
+SYNCED = {"Mobile Documents": "iCloud", "Dropbox": "Dropbox", "OneDrive": "OneDrive"}      # how each one's folder starts
 WAIT = 60               # seconds, for another program to finish
 BUSY = (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 BARRED = (sqlite3.SQLITE_PERM, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_AUTH)
@@ -66,6 +68,10 @@ class Damaged(Exception):
     """The file can't be used, now or at all. Its text is one plain sentence for Kyle."""
 
 
+class Late(Exception):
+    """A newer download is already saved. Its text is one plain sentence for Kyle."""
+
+
 class Copy(Exception):
     """Tried to save to a copy, which only the real file may be."""
 
@@ -86,9 +92,10 @@ class Fetch:
 def place() -> Path:
     """Where the file is, if it's somewhere safe."""
     path = truth()
-    for folder, name in SYNCED.items():
-        if folder in f"{path} {path.resolve()}":
-            raise Damaged(f"Argus can't keep its data in {name}, because syncing can damage it.")
+    folders = {*path.parent.parts, *path.resolve().parent.parts}
+    names = [name for start, name in SYNCED.items() if any(folder.startswith(start) for folder in folders)]
+    if names or "CloudStorage" in folders:          # where macOS puts Google Drive and others
+        raise Damaged(f"Argus can't keep its data in {names[0] if names else 'a synced folder'}, because syncing can damage it.")
     return path
 
 
@@ -148,6 +155,7 @@ def saving():
         path = place()
         path.parent.mkdir(parents=True, exist_ok=True)
     with plainly(), opened(path, "rwc") as con:
+        begun(con)          # refuses a file that isn't ours before a setting can change it
         for setting in ("journal_mode=delete", "synchronous=full", "foreign_keys=on"):
             con.execute(f"pragma {setting}")
         con.execute("begin immediate")          # the others wait here, so what's held can't change under a save
@@ -192,16 +200,31 @@ def table(rows: list[tuple]) -> pd.DataFrame:
 
 
 def add_fetch(con, source: str, what: str, ticker: str, at: str, facts: dict, said) -> int:
+    """Fetches go in by date, or an older download would pass for the newest."""
+    last = con.execute("select max(at) from fetch where ticker = ? and what = ?", (ticker, what)).fetchone()[0]
+    if last and at < last:
+        when = datetime.fromisoformat(last)
+        raise Late(f"Argus already has a newer download for {ticker}, from {when.day} {when:%B %Y}, so this one wasn't saved.")
     return con.execute(
         "insert into fetch(source, what, ticker, at, name, kind, currency, timezone, said, argus, yfinance) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (source, what, ticker, at, *(facts[key] for key in ("name", "kind", "currency", "timezone")),
+        (source, what, ticker, at, *(facts[key] for key in FACTS),
          json.dumps(list(said), ensure_ascii=False), *versions())).lastrowid
+
+
+def check(frame: pd.DataFrame, facts: dict) -> None:
+    """Mistakes in the code that's saving, caught before the file is opened."""
+    days = frame.index
+    if frame.empty:
+        raise ValueError("an empty download would mark every day gone")
+    if not isinstance(days, pd.DatetimeIndex) or days.tz or days.hasnans or not days.is_unique or (days != days.normalize()).any():
+        raise ValueError("days must be dates at midnight, each there once, with no time zone")
+    if not all(isinstance(facts.get(key), str) for key in FACTS):
+        raise ValueError(f"facts must have text for {', '.join(FACTS)}")
 
 
 def save_prices(ticker: str, frame: pd.DataFrame, facts: dict, at: datetime, said=(), drop=True, source="yahoo") -> int:
     """Keep a download, writing only the days that changed. Days it lacks are marked gone, unless drop is off."""
-    if frame.empty:
-        raise ValueError("an empty download would mark every day gone")
+    check(frame, facts)
     at, new = stamp(at), frame[COLUMNS].astype(float)
     with saving() as con:
         old = table(con.execute(PRICES, (ticker, 0, NEWEST, 1)).fetchall())
@@ -215,10 +238,10 @@ def save_prices(ticker: str, frame: pd.DataFrame, facts: dict, at: datetime, sai
 
 
 def save_reply(ticker: str, reply: dict, at: datetime, form="yahoo", source="yahoo") -> int:
-    """Keep a company reply as it was sent."""
+    """Keep a company reply as it was sent, except that JSON turns every key into text."""
     at, body = stamp(at), gzip.compress(json.dumps(reply, ensure_ascii=False, separators=(",", ":")).encode())
     with saving() as con:
-        fetch = add_fetch(con, source, "reply", ticker, at, dict.fromkeys(("name", "kind", "currency", "timezone"), ""), ())
+        fetch = add_fetch(con, source, "reply", ticker, at, dict.fromkeys(FACTS, ""), ())
         con.execute("insert into reply values(?, ?, ?)", (fetch, form, body))
     return fetch
 
@@ -244,7 +267,10 @@ def reply(ticker: str, upto: int | None = None) -> tuple[Fetch, str, dict] | Non
     if fetch is None:
         return None
     form, body = ask("select form, body from reply where fetch = ?", fetch.id)[0]
-    return fetch, form, json.loads(gzip.decompress(body))
+    try:
+        return fetch, form, json.loads(gzip.decompress(body))
+    except (OSError, EOFError, ValueError, zlib.error) as error:
+        raise Damaged(f"The company reply saved for {ticker} is damaged, so put a backup back with argus backup --restore FILE.") from error
 
 
 def as_of(ticker: str, day: date, what="prices") -> int | None:
