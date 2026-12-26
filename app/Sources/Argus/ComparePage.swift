@@ -55,14 +55,16 @@ struct ComparePage: Explains {
     /// Where there's no room beside the page, the panel goes over it, as on a ticker's page.
     @ViewBuilder private var over: some View {
         Theme.base.opacity(0.6).contentShape(.rect).onTapGesture { (c.panel, c.strategy, c.mixing) = (false, nil, false) }
-            .padding(.horizontal, -Space.edge).padding(.bottom, -Space.cards).accessibilityHidden(true).transition(.opacity)
+            .padding(.horizontal, -Space.edge).padding(.bottom, -Space.cards).accessibilityHidden(true).transition(.opacity).zIndex(1)
         if let r = c.reply {
             Group {
                 if c.mixShown { MixPanel(m: m, c: c, r: r).padding([.top, .horizontal], Space.figures) }
                 else { turning { ScrollView { ComparePanel(m: m, c: c, r: r, width: panelWidth(inside) - Space.figures * 2).padding(Space.figures) } } }
             }
-                .background(Theme.base).clipShape(.rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.surface)).shadow(color: .black.opacity(0.45), radius: 24, y: 8)
-                .frame(width: panelWidth(inside)).padding(.top, fade).transition(slide)
+                .clipShape(.rect(cornerRadius: 14))
+                // The shadow is the background's alone. On the whole panel it turns the sliders' knobs grey.
+                .background { RoundedRectangle(cornerRadius: 14).fill(Theme.base).shadow(color: .black.opacity(0.45), radius: 24, y: 8) }.overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.surface))
+                .frame(width: panelWidth(inside)).padding(.top, fade).transition(slide).zIndex(2)      // or it closes behind the page's cards
         }
     }
 

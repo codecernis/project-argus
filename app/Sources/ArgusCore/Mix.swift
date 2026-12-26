@@ -95,7 +95,7 @@ extension Mixed {
         let paid = (cost * 100).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US")))
         let january = !reset ? "Left alone: after the start the parts are never touched, so a winner takes up more and more of the mix."
             : resets == 0 ? "No January reset has come up in these days, so nothing has been paid for one."
-            : "At the first close of each new year, every part goes back to its weight. Each amount moved pays that ticker's usual trading cost: \(resets) reset\(resets == 1 ? "" : "s") took \(paid)% of the money in all."
+            : "On the first day of each year when all their markets are open, every part goes back to its weight. Each amount moved pays that ticker's usual trading cost: \(resets) reset\(resets == 1 ? "" : "s") took \(paid)% of the money in all."
         return [
             converted ? "Everything is worked out in \(currency), each day at that day's own exchange rate." : "Each ticker is in its own currency, which is the same for all of them.",
             "Money a strategy keeps in cash stays in the ticker's own currency and earns nothing.",

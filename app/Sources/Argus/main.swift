@@ -9,7 +9,7 @@ func hosting(_ model: Model) -> NSView {
     return view
 }
 
-/// `Argus --time TICKER,TICKER,...`: asks the real engine from cold, then three other ranges and three currencies, prints how long each answer took, and quits.
+/// `Argus --time TICKER,TICKER,...`: asks the real engine from cold, then three other ranges, three currencies and a mix, prints how long each answer took, and quits.
 func timeComparing(_ tickers: [String]) {
     let c = Comparing(home: .standard)
     Task {
@@ -22,13 +22,18 @@ func timeComparing(_ tickers: [String]) {
             }
             let spent = ContinuousClock.now - from
             let ms = Int(spent.components.seconds) * 1000 + Int(spent.components.attoseconds / 1_000_000_000_000_000)
-            print("\(what): \(ms) ms\(c.trouble.map { ", trouble: \($0)" } ?? "")")
+            print("\(what): \(ms) ms\((c.trouble ?? c.mixTrouble).map { ", trouble: \($0)" } ?? "")")
             for left in c.leftOut { print("  \(left)") }
         }
         c.goLive(remembering: false)
         await timed("first answer") { c.begin(tickers) }
         for range in ["1Y", "YTD", "Max"] { await timed("range \(range)") { c.show(range: range) } }
         for currency in ["USD", "SGD", "EUR"] { await timed("currency \(currency)") { c.use(currency: currency) } }
+        if c.canMix {
+            await timed("mix opened") { c.toggleMix() }
+            for share in [80.0, 25, 60] { await timed("mix weight \(Int(share))%") { c.drag(0, to: share) } }
+            await timed("mix left alone") { c.use(reset: false) }
+        }
         c.quit()
         exit(0)
     }

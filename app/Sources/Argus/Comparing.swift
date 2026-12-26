@@ -308,11 +308,13 @@ final class Comparing: ObservableObject {
         guard let answer = got.mix else { return failMix("The mix's answer couldn't be read.") }
         (mixed, mixedFor, mixWaiting) = (answer, askingFor, false)
         if !sliding { say(answer.spoken) }
+        answered()
     }
 
     private func failMix(_ why: String) {
         (mixed, mixWaiting, mixTrouble) = (nil, false, why)
         say(why, first: true)
+        answered()
     }
 
     /// No answer is awaited any more.

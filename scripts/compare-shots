@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Asks the real engine for the answers `Argus --shots FOLDER compare` draws, since pictures run no engine. Saves them in ARGUS_HOME/compare-shots, so point that at a copy.
+"""Asks the real engine for the answers `Argus --shots FOLDER compare` and `mix` draw, since pictures run no engine. Saves them in ARGUS_HOME/compare-shots, so point that at a copy.
 
     ARGUS_HOME=<a copy of the data> scripts/compare-shots"""
 import json
@@ -15,14 +15,23 @@ SETS = {
     "6": {"tickers": ["NVDA", "1155.KL", "SPY", "MU", "AAPL", "U11.SI"]},
     "8": {"tickers": ["NVDA", "1155.KL", "SPY", "MU", "AAPL", "U11.SI", "TSLA", "MP"]},
 }
+mix = lambda *weights, strategy="hold", reset=True: {"mix": {"weights": weights, "strategy": strategy, "reset": reset}}
+SETS |= {
+    "mix-2": SETS["2"] | mix(60, 40),
+    "mix-alone": SETS["2"] | mix(60, 40, reset=False),
+    "mix-3": SETS["3"] | mix(35, 35, 30),
+    "mix-4": SETS["4"] | mix(40, 30, 20, 10),
+    "mix-late": SETS["4"] | mix(40, 30, 20, 10, strategy="momentum"),
+}
 (HOME / "compare-shots").mkdir(exist_ok=True)
 engine = subprocess.Popen([ROOT / ".venv/bin/argus", "compare"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 for name, question in SETS.items():
     print(json.dumps({"id": 1, "currency": "MYR", "range": "5Y"} | question), file=engine.stdin, flush=True)
     line = engine.stdout.readline()
     got = json.loads(line)
-    if got["trouble"] or got["untested"]:
+    if got["trouble"] or got.get("untested"):
         raise SystemExit(f"{name}: {got}")
     (HOME / f"compare-shots/{name}.json").write_text(line)
-    print(name, len(line) // 1024, "kB", got["from"], got["to"], got["notes"])
+    got = got.get("mix", got)
+    print(name, len(line) // 1024, "kB", got["from"], got["to"], got.get("notes", got.get("note")))
 engine.stdin.close()

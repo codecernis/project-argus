@@ -58,3 +58,7 @@ From the design team, not built:
 - A range for your worst fall that you're 80% sure of, checked over ten runs.
 - An "I think I know this one" button, for when you recognise the years.
 - Making "when I'm down 10%" a real rule, with a way back in.
+
+From 5.8's build:
+
+- 5.7's "Your version" sliders have grey knobs in a narrow window, because the panel's shadow covers them. `Detail.swift`'s `over` needs what `ComparePage.swift`'s got.
