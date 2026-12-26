@@ -1,0 +1,292 @@
+import multiprocessing
+import os
+import signal
+import sqlite3
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from functools import partial
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+import pandas as pd
+from pandas.testing import assert_frame_equal
+
+from argus import data, store
+from argus.files import home, truth
+from tests.test_data import LATER, NOW, PRICES, Home, facts, made, put
+
+FIXED = {"source": "terms", "fetch": "ticker", "price": "close", "reply": "body"}
+NEW = multiprocessing.get_context("spawn")      # a fresh Python, with this test's own folder
+
+
+class Dies(sqlite3.Connection):
+    """Killed halfway through the prices, with some of them already in the file."""
+    def executemany(self, sql, rows):
+        rows = list(rows)
+        self.execute("pragma cache_size=5")
+        super().executemany(sql, rows[:len(rows) // 2])
+        os.kill(os.getpid(), signal.SIGKILL)
+
+
+def die(frame):
+    with mock.patch.object(store.sqlite3, "connect", partial(sqlite3.connect, factory=Dies)):
+        store.save_prices("SPY", frame, facts(), LATER)
+
+
+def save_many(which, start):
+    start.wait()
+    for turn in range(25):
+        store.save_prices(f"T{(which + turn) % 5}", made(60, seed=100 * which + turn), facts(), NOW)
+
+
+class Store(Home):
+    def save(self, frame, at=NOW, **kw):
+        return store.save_prices("SPY", frame, facts(), at, **kw)
+
+    def sql(self, text, *values):
+        con = sqlite3.connect(truth(), autocommit=True)
+        try:
+            return con.execute(text, values).fetchall()
+        finally:
+            con.close()
+
+    def count(self, table):
+        return self.sql(f"select count(*) from {table}")[0][0]
+
+    def same(self, got, frame):
+        assert_frame_equal(got, frame, check_exact=True, check_freq=False)
+
+
+class Prices(Store):
+    def test_what_goes_in_comes_out(self):
+        frame = made()
+        put(frame, 700, "Close", np.nan)
+        put(frame, 900, "Dividends", 0.1 + 0.2)
+        self.save(frame)
+        got = store.prices("SPY")
+        self.same(got, frame)
+        data.save("SPY", frame, facts() | {"checked": NOW, "said": []})
+        self.assertEqual(got.index.dtype, data.load("SPY")[0].index.dtype)
+
+    def test_the_same_again_adds_a_fetch_and_no_prices(self):
+        frame = made()
+        put(frame, 700, "Close", np.nan)
+        first, second = self.save(frame), self.save(frame, LATER)
+        self.assertGreater(second, first)
+        self.assertEqual((self.count("fetch"), self.count("price")), (2, 1400))
+
+    def test_a_change_and_a_lost_day_add_two_rows(self):
+        old = made()
+        first = self.save(old)
+        new = old.drop(old.index[50])
+        put(new, 100, "Close", 123.0)
+        self.save(new, LATER)
+        self.assertEqual(self.count("price"), 1402)
+        self.same(store.prices("SPY"), new)
+        self.same(store.prices("SPY", upto=first), old)
+
+    def test_a_lost_day_can_be_kept(self):
+        old = made()
+        new = old.drop(old.index[50])
+        self.save(old)
+        self.save(new, LATER, drop=False)
+        self.assertEqual(self.count("price"), 1400)
+        self.same(store.prices("SPY"), old)
+        self.save(new, LATER)
+        self.same(store.prices("SPY"), new)
+        self.same(store.prices("SPY", gone=True), old)
+
+    def test_a_day_that_comes_back(self):
+        old = made()
+        for frame in (old, old.drop(old.index[50]), old):
+            self.save(frame)
+            self.same(store.prices("SPY"), frame)
+        self.assertEqual(self.count("price"), 1402)
+
+    def test_rounding_noise_is_not_a_change(self):
+        frame = made()
+        self.save(frame)
+        for times, rows in ((1 + 5e-8, 1400), (1 + 1e-6, 2800)):
+            moved = frame.copy()
+            moved[PRICES] *= times
+            self.save(moved, LATER)
+            self.assertEqual(self.count("price"), rows)
+
+    def test_a_missing_price_that_is_filled_in_later(self):
+        frame = made(60)
+        gap = frame.copy()
+        put(gap, 59, "Close", np.nan)
+        self.save(gap)
+        self.save(frame, LATER)
+        self.assertEqual(self.count("price"), 61)
+        self.same(store.prices("SPY"), frame)
+
+    def test_a_ticker_never_fetched_has_no_prices(self):
+        self.save(made(60))
+        got = store.prices("QQQ")
+        self.same(got, made(60).iloc[:0])
+
+
+class Fetches(Store):
+    def test_a_fetch_says_what_and_when(self):
+        there = NOW.astimezone(timezone(timedelta(hours=8)))
+        found = self.save(made(60), there, said=["Yahoo hiccuped."])
+        self.assertEqual(store.latest("SPY"), store.Fetch(
+            found, "SPY", "prices", NOW, "Made Up Inc", "EQUITY", "USD", "America/New_York", ["Yahoo hiccuped."]))
+        self.assertEqual(self.sql("select source, at from fetch"), [("yahoo", "2030-01-01T12:00:00.000000+00:00")])
+        self.assertTrue(all(self.sql("select argus, yfinance from fetch")[0]))
+        self.assertIsNone(store.latest("SPY", "reply"))
+
+    def test_a_time_without_a_zone_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.save(made(60), datetime(2030, 1, 1))
+        self.assertFalse(truth().exists())
+
+    def test_as_of_a_day(self):
+        first = self.save(made(60), NOW)
+        second = self.save(made(60), NOW.replace(hour=23, minute=59, second=59, microsecond=999999))
+        third = self.save(made(60), LATER.replace(hour=0))
+        self.assertLess(first, second)
+        self.assertEqual([store.as_of("SPY", date(*day)) for day in ((2029, 12, 31), (2030, 1, 1), (2030, 1, 2), (2031, 1, 1))],
+                         [None, second, third, third])
+
+    def test_replies_are_kept_whole(self):
+        old, new = {"info": {"name": "Čez", "pe": 12.5, "none": None}, "years": []}, {"info": {}}
+        first = store.save_reply("SPY", old, NOW)
+        second = store.save_reply("SPY", new, LATER, form="facts")
+        fetch, form, got = store.reply("SPY", first)
+        self.assertEqual((fetch.id, fetch.what, fetch.at, form, got), (first, "reply", NOW, "yahoo", old))
+        fetch, form, got = store.reply("SPY")
+        self.assertEqual((fetch.id, form, got), (second, "facts", new))
+        self.assertIsNone(store.reply("QQQ"))
+        self.assertIsNone(store.latest("SPY"))
+
+    def test_what_is_held(self):
+        self.assertEqual(store.held(), [])
+        frame = made(60)
+        self.save(frame)
+        self.save(frame.iloc[1:], LATER)
+        store.save_prices("AAA", frame, facts("ETF") | {"name": "A Fund"}, NOW)
+        store.save_reply("SPY", {}, LATER + timedelta(days=1))
+        first, second, last = (day.date() for day in frame.index[[0, 1, -1]])
+        self.assertEqual(store.held(), [
+            {"ticker": "AAA", "first": first, "last": last, "days": 60, "fetched": NOW, "name": "A Fund", "kind": "ETF", "currency": "USD"},
+            {"ticker": "SPY", "first": second, "last": last, "days": 59, "fetched": LATER, "name": "Made Up Inc", "kind": "EQUITY", "currency": "USD"}])
+
+
+class Safe(Store):
+    def test_nothing_can_be_edited_or_deleted(self):
+        self.save(made(60))
+        store.save_reply("SPY", {}, NOW)
+        for table, column in FIXED.items():
+            for text in (f"update {table} set {column} = 1", f"delete from {table}"):
+                with self.subTest(text), self.assertRaises(sqlite3.IntegrityError):
+                    self.sql(text)
+
+    def test_killed_while_saving_leaves_nothing(self):
+        old, new = made(), made(seed=2)
+        self.save(old)
+        whole = truth().read_bytes()
+        child = NEW.Process(target=die, args=(new,))
+        child.start()
+        child.join()
+        self.assertEqual(child.exitcode, -signal.SIGKILL)
+        self.assertTrue(Path(f"{truth()}-journal").exists())
+        self.assertNotEqual(truth().read_bytes(), whole)
+        self.same(store.prices("SPY"), old)         # the first to look puts the file right
+        self.assertEqual((self.count("fetch"), self.count("price")), (1, 1400))
+        self.save(new, LATER)
+        self.same(store.prices("SPY"), new)
+
+    def test_killed_during_the_first_save_leaves_nothing(self):
+        child = NEW.Process(target=die, args=(made(),))
+        child.start()
+        child.join()
+        self.assertEqual(child.exitcode, -signal.SIGKILL)
+        self.assertIsNone(store.latest("SPY"))
+        self.save(made())
+        self.same(store.prices("SPY"), made())
+
+    def test_a_save_that_fails_leaves_nothing(self):
+        twice = made(60)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.save(pd.concat([twice, twice.iloc[-1:]]))
+        self.assertIsNone(store.latest("SPY"))
+        self.assertEqual(store.held(), [])
+        self.save(twice)
+        self.assertEqual(self.count("fetch"), 1)
+
+    def test_four_programs_at_once_lose_nothing(self):
+        start = NEW.Barrier(4)
+        children = [NEW.Process(target=save_many, args=(which, start)) for which in range(4)]
+        for child in children:
+            child.start()
+        for child in children:
+            child.join()
+        self.assertEqual([child.exitcode for child in children], [0] * 4)
+        self.assertEqual((self.count("fetch"), self.count("source")), (100, 1))
+        self.assertEqual(self.sql("pragma integrity_check"), [("ok",)])
+
+    def test_a_damaged_file_is_said_and_left_alone(self):
+        self.save(made())
+        whole = truth().read_bytes()
+        for bad in (b"rubbish", b"rubbish" * 9999, bytes(5000), whole[:len(whole) // 2]):
+            truth().write_bytes(bad)
+            for use in (lambda: store.latest("SPY"), lambda: store.prices("SPY"), lambda: self.save(made())):
+                with self.subTest(bad[:10]), self.assertRaisesRegex(store.Damaged, "argus backup --restore"):
+                    use()
+            self.assertEqual(truth().read_bytes(), bad)
+
+    def test_a_file_that_is_not_ours_is_refused(self):
+        self.sql("create table other(x)")
+        for use in (lambda: store.latest("SPY"), lambda: self.save(made(60))):
+            with self.assertRaises(store.Damaged):
+                use()
+
+    def test_a_newer_file_is_refused(self):
+        self.save(made(60))
+        self.sql("pragma user_version=2")
+        for use in (lambda: store.latest("SPY"), lambda: self.save(made(60))):
+            with self.assertRaisesRegex(store.Damaged, "newer"):
+                use()
+
+    def test_a_synced_folder_is_refused(self):
+        for name in ("Mobile Documents", "Dropbox", "OneDrive"):
+            place = home() / name / "argus.db"
+            link = home() / f"link to {name[:3]}"
+            place.parent.mkdir()
+            link.symlink_to(place.parent)
+            for path in (place, link / "argus.db"):
+                with self.subTest(path), mock.patch.dict(os.environ, ARGUS_STORE=str(path)):
+                    for use in (lambda: store.latest("SPY"), lambda: self.save(made(60))):
+                        with self.assertRaisesRegex(store.Damaged, "iCloud" if "Mobile" in name else name):
+                            use()
+            self.assertEqual(list(place.parent.iterdir()), [])
+
+    def test_a_copy_reads_but_never_saves(self):
+        self.save(made(60))
+        self.sql("insert into about values('copied_at', ?)", NOW.isoformat())
+        self.same(store.prices("SPY"), made(60))
+        for use in (lambda: self.save(made(60)), lambda: store.save_reply("SPY", {}, NOW)):
+            with self.assertRaisesRegex(store.Copy, "1 January 2030"):
+                use()
+        self.assertEqual(self.count("fetch"), 1)
+
+    def test_one_file(self):
+        self.save(made(60))
+        store.prices("SPY")
+        self.assertEqual([path.name for path in home().iterdir()], ["argus.db"])
+
+    def test_reading_makes_nothing(self):
+        for place in (home() / "argus.db", home() / "not yet" / "argus.db"):
+            with mock.patch.dict(os.environ, ARGUS_STORE=str(place)):
+                self.assertIsNone(store.latest("SPY"))
+                self.assertIsNone(store.reply("SPY"))
+                self.assertIsNone(store.as_of("SPY", date(2030, 1, 1)))
+                self.assertTrue(store.prices("SPY").empty)
+        self.assertEqual(list(home().iterdir()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
