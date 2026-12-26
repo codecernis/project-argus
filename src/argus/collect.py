@@ -34,12 +34,15 @@ def usable(ticker: str) -> bool:
 
 
 def others(have: list[str], sleep) -> list[str]:
-    """The biggest share not yet in the list from each exchange in turn, until it's full."""
-    found, shares = dict.fromkeys(have), []
+    """The biggest share not yet in the list from each exchange in turn, until it's full. Not full, and with an exchange that gave nothing, raises."""
+    found, shares, empty = dict.fromkeys(have), [], []
     for exchange in search.EXCHANGES:
         if shares:
             sleep(PAUSE)
-        shares.append(iter([r["ticker"] for r in search.find("", exchange, "Shares") if usable(r["ticker"])]))
+        some = [r["ticker"] for r in search.find("", exchange, "Shares") if usable(r["ticker"])]
+        shares.append(iter(some))
+        if not some:
+            empty.append(exchange)
     while shares and len(found) < SIZE:
         for one in list(shares):
             ticker = next((ticker for ticker in one if ticker not in found), None)
@@ -47,26 +50,27 @@ def others(have: list[str], sleep) -> list[str]:
                 shares.remove(one)
             elif len(found) < SIZE:
                 found[ticker] = None
+    if empty and len(found) < SIZE:
+        raise LookupError(f"nothing from {', '.join(empty)}")
     return list(found)[len(have):]
 
 
 def queue_all(sleep=time.sleep, say=print) -> None:
     """Queue the whole list: the basket, every ticker with a result, and everything queued before. The rest is worked out once."""
-    have = list(dict.fromkeys([*basket.OPEN, *basket.RESERVED, *basket.CONTEXT, *(row["ticker"] for row, _ in report.results()),
-                               *(job.ticker for job in store.jobs() if job.what == "prices")]))
-    queue(have)
+    jobs, held = [job for job in store.jobs() if job.what == "prices"], {ticker for ticker, _ in store.fetched()}
+    have = list(dict.fromkeys([*basket.OPEN, *basket.RESERVED, *basket.CONTEXT, *(row["ticker"] for row, _ in report.results()), *(job.ticker for job in jobs)]))
+    unknown = {job.ticker for job in jobs if job.state == "failed" and job.said == str(data.unknown(job.ticker))} - held
+    queue([ticker for ticker in have if ticker not in unknown])         # those are asked again only by name
     if store.listed():
         return
     say("Choosing the rest of the list")
     try:
         search.quiet()
-        rest = others(have, sleep)
-    except Exception:
-        rest = []
-    if rest or len(have) >= SIZE:
-        store.queue(rest, "prices", clock(), listed=True)
+        rest = others(have, sleep) if len(have) < SIZE else []
+    except Exception as error:
+        say(f"Couldn't get the rest of the list from Yahoo, so Argus will try next time ({error}).")
     else:
-        say("Couldn't get the rest of the list from Yahoo, so Argus will try next time.")
+        store.queue(rest, "prices", clock(), listed=True)
 
 
 def fresh(ticker: str, what: str, now: datetime) -> bool:
@@ -105,7 +109,7 @@ def get_reply(ticker: str, figures, now: datetime) -> None:
     if held is None:
         raise data.NoData(f"Argus needs prices for {ticker} before its company figures.")
     if held.kind not in company.KINDS or not company.keep(ticker, figures(ticker), now):
-        raise data.NoData(f"Yahoo has no company figures for {ticker}.")
+        raise company.none(ticker)
 
 
 @contextmanager
@@ -131,6 +135,8 @@ def outcome(job: store.Job, download, figures, now: datetime) -> tuple[str, str 
             get_prices(job.ticker, download, now)
         else:
             get_reply(job.ticker, figures, now)
+    except data.Garbled as error:
+        return "failed", f"Yahoo's answer for {job.ticker} couldn't be used. {error}"
     except (data.Offline, store.Damaged, store.Copy):
         raise
     except store.Late as error:         # fine if another program just saved it, but not if a wrong clock did
@@ -144,52 +150,73 @@ def outcome(job: store.Job, download, figures, now: datetime) -> tuple[str, str 
     return "done", None
 
 
-def run(download, figures, now: datetime | None = None, sleep=time.sleep, say=print) -> dict:
-    """Do what's waiting, unless another collector is. Gives how many are done, failed and still waiting."""
-    with alone() as free:
-        if free:
-            counts = work(download, figures, now, sleep, say)
-        else:
-            say("Argus is already collecting, and will get to these too.")
-            counts = {"done": 0, "failed": 0}
-    return counts | {"waiting": len(store.jobs("waiting"))}
+def lacking(ticker: str, now: datetime) -> bool:
+    """Whether Yahoo said within the week that it has no company figures."""
+    return any(job.ticker == ticker and job.what == "reply" and job.said == str(company.none(ticker)) and abs(now - job.tried) < OLD["reply"]
+               for job in store.jobs("failed"))
 
 
-def work(download, figures, now, sleep, say) -> dict:
-    counts, tried, waits, lost, pause = {"done": 0, "failed": 0}, set(), iter(WAITS), 0, 0
-    # Asked again each time, so what's queued meanwhile is done too. Each is tried once.
-    while job := next((job for job in store.jobs("waiting") if (job.ticker, job.what) not in tried), None):
+class Collector:
+    """One run. Its waits and pauses carry on if it lets go of the lock and takes it again."""
+    def __init__(self, download, figures, now, sleep, say):
+        self.download, self.figures, self.now, self.sleep, self.say = download, figures, now, sleep, say
+        self.counts, self.tried, self.waits = {"done": 0, "failed": 0}, set(), iter(WAITS)
+        self.lost, self.pause, self.stopped = 0, 0, False
+
+    def clock(self) -> datetime:
+        return self.now or clock()
+
+    def next(self) -> store.Job | None:
+        """Looked up each time, so what's queued meanwhile is done too. A job is tried once each time it's asked for."""
+        return None if self.stopped else next((job for job in store.jobs("waiting") if (job.ticker, job.what, job.asked) not in self.tried), None)
+
+    def stop(self, why: str) -> None:
+        self.stopped = True
+        self.say(f"{why}, so the rest will wait until next time.")
+
+    def do(self, job: store.Job) -> None:
         ticker, what = job.ticker, job.what
         state, said = "done", None
-        if not fresh(ticker, what, now or clock()):
-            if pause:
-                sleep(pause)
-            pause, at = PAUSE, now or clock()
-            say(f"Getting {'prices' if what == 'prices' else 'company figures'} for {ticker}")
+        if not fresh(ticker, what, self.clock()):
+            if self.pause:
+                self.sleep(self.pause)
+            self.pause = PAUSE
+            self.say(f"Getting {'prices' if what == 'prices' else 'company figures'} for {ticker}")
             try:
-                state, said = outcome(job, download, figures, at)
-                lost = 0
+                state, said = outcome(job, self.download, self.figures, self.clock())
+                self.lost = 0
             except data.Busy:
-                wait, lost = next(waits, None), 0
-                if wait is None:
-                    say("Yahoo keeps asking Argus to slow down, so the rest will wait until next time.")
-                    break
-                say(f"Yahoo asked Argus to slow down, so it's waiting {wait // 60} minute{'s' * (wait > 60)}.")
-                sleep(wait)
-                pause = 0
-                continue
+                self.lost = 0
+                if wait := next(self.waits, None):
+                    self.say(f"Yahoo asked Argus to slow down, so it's waiting {wait // 60} minute{'s' * (wait > 60)}.")
+                    self.sleep(wait)
+                    self.pause = 0
+                    return
+                state = "waiting"
+                self.stop("Yahoo keeps asking Argus to slow down")
             except data.Offline:
-                state, lost = "waiting", lost + 1
-        tried.add((ticker, what))
+                state, self.lost = "waiting", self.lost + 1
+        self.tried.add((ticker, what, job.asked))
         held = store.latest(ticker) if what == "prices" and state != "waiting" else None
-        if held and held.kind in company.KINDS and not fresh(ticker, "reply", now or clock()):
+        if held and held.kind in company.KINDS and not fresh(ticker, "reply", self.clock()) and not lacking(ticker, self.clock()):
             queue([ticker], "reply")        # before the prices are ticked off, or a stop in between would lose it
+        store.finish(ticker, what, state, said, self.clock())
         if state != "waiting":
-            store.finish(ticker, what, state, said, now or clock())
-            counts[state] += 1
+            self.counts[state] += 1
         if said:
-            say(said)
-        if lost == LOST:
-            say("Couldn't reach Yahoo, so the rest will wait until next time. Is the network on?")
+            self.say(said)
+        if self.lost == LOST:
+            self.stop("Argus couldn't reach Yahoo over the network")
+
+
+def run(download, figures, now: datetime | None = None, sleep=time.sleep, say=print) -> dict:
+    """Do what's waiting, unless another collector is. Gives how many are done, failed and still waiting."""
+    one = Collector(download, figures, now, sleep, say)
+    while one.next():       # again once the lock is let go, as something queued just before that was told this run would get to it
+        with alone() as free:
+            while free and (job := one.next()):
+                one.do(job)
+        if not free:
+            say("Argus is already collecting, and will get to these too.")
             break
-    return counts
+    return one.counts | {"waiting": len(store.jobs("waiting"))}

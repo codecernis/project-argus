@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
@@ -128,7 +129,7 @@ class Run(Home):
                 with open(log) as file:
                     self.assertEqual(file.read().split(), begun)
                 done = 3 if deadly == "downloading" else 2
-                self.assertEqual([j.state for j in store.jobs()], ["done"] * done + ["waiting"] * (10 - done))
+                self.assertEqual({j.ticker for j in store.jobs("done")}, set(TEN[:done]))
                 yahoo = Yahoo()
                 self.assertEqual(self.run_all(yahoo, NOW + timedelta(hours=1)), self.counts(done=10 - done))
                 self.assertEqual(yahoo.asked, TEN[3:])
@@ -155,6 +156,82 @@ class Run(Home):
         yahoo = Yahoo(T0=lost, T1=lost, T3=lost, T4=lost)
         self.assertEqual(self.collect(yahoo, *TEN), self.counts(done=6, waiting=4))
         self.assertEqual(yahoo.asked, TEN)
+
+    def test_lost_connections_are_counted_again_after_a_slow_down(self):
+        lost = data.Offline("no network")
+        yahoo = Yahoo(A=lost, B=lost, C=[data.Busy("slow down"), lost], D=lost)
+        self.assertEqual(self.collect(yahoo, "A", "B", "C", "D", "E"), self.counts(done=1, waiting=4))
+        self.assertEqual(yahoo.asked, ["A", "B", "C", "C", "D", "E"])
+
+    def test_lost_ones_go_behind_the_untried(self):
+        yahoo = Yahoo(**dict.fromkeys(TEN[:3], data.Offline("no network")))
+        self.collect(yahoo, *TEN)
+        self.assertEqual([j.ticker for j in store.jobs()], TEN[3:] + TEN[:3])
+        self.assertEqual(self.collect(yahoo, *TEN, now=LATER), self.counts(done=7, waiting=3))
+        self.assertEqual(yahoo.asked, TEN[:3] + TEN[3:] + TEN[:3])
+
+    def test_three_that_always_fail_do_not_stop_the_rest(self):
+        for error, left in ((data.Garbled("ValueError: odd"), "failed"), (data.Offline("no network"), "waiting")):
+            with self.subTest(left), tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, ARGUS_HOME=folder):
+                yahoo = Yahoo(**dict.fromkeys(TEN[:3], error))
+                for day in (NOW, LATER):
+                    self.collect(yahoo, *TEN, now=day)
+                self.assertEqual({t for t, _ in store.fetched()}, set(TEN[3:]))
+                self.assertEqual({j.state for j in store.jobs() if j.ticker in TEN[:3]}, {left})
+                self.assertEqual({store.latest(t).at for t in TEN[3:]}, {LATER})
+        self.assertIn("network", self.said[-1])
+
+    def test_an_answer_that_cannot_be_used_says_why(self):
+        self.collect(Yahoo(A=data.Garbled("ValueError: odd")), "A")
+        self.assertEqual(self.job("A").said, "Yahoo's answer for A couldn't be used. ValueError: odd")
+
+    def test_a_reply_cut_short_is_not_kept(self):
+        for error in (data.Offline("timed out"), data.Busy("slow down")):
+            error.came = REPLY
+            yahoo = Yahoo("EQUITY")
+            yahoo.figures = mock.Mock(side_effect=error)
+            self.collect(yahoo, "A")
+            self.assertEqual((self.job("A", "reply").state, store.latest("A", "reply")), ("waiting", None))
+
+    def test_figures_yahoo_lacks_are_asked_for_weekly(self):
+        yahoo = Yahoo("EQUITY")
+        with mock.patch.dict(REPLY, info={}):
+            for day in (0, 1, 6, 8):
+                self.collect(yahoo, "A", now=NOW + timedelta(days=day))
+            self.assertEqual((len(yahoo.asked), len(yahoo.figured)), (4, 2))
+            collect.queue(["A"], "reply")
+            self.run_all(yahoo, NOW + timedelta(days=9))
+        self.assertEqual(len(yahoo.figured), 3)
+
+    def test_figures_that_failed_otherwise_are_asked_for_daily(self):
+        yahoo = Yahoo("EQUITY")
+        yahoo.figures = mock.Mock(side_effect=data.Garbled("HTTPError: HTTP Error 500"))
+        for day in range(3):
+            self.collect(yahoo, "A", now=NOW + timedelta(days=day))
+        self.assertEqual(yahoo.figures.call_count, 3)
+
+    def test_a_copy_blames_no_ticker(self):
+        collect.queue(["A"])
+        con = sqlite3.connect(truth(), autocommit=True)
+        con.execute("insert into about values('copied_at', ?)", (NOW.isoformat(),))
+        con.close()
+        with self.assertRaisesRegex(store.Copy, "This is a copy of the data from 1 January 2030"):
+            self.run_all(Yahoo())
+        self.assertEqual((self.job("A").state, self.job("A").said), ("waiting", None))
+
+    def test_one_queued_as_it_finishes_does_not_wait(self):
+        yahoo, real = Yahoo(A=data.unknown("A"), B=data.Offline("no network")), collect.alone
+        late = [["A", "C"], ["B"], []]      # one that failed and a new one, then one that's still waiting
+
+        @contextmanager
+        def alone():
+            with real() as free:
+                yield free
+                if late:                    # after the last look, before the lock goes
+                    collect.queue(late.pop(0))
+        with mock.patch.object(collect, "alone", alone):
+            self.assertEqual(self.collect(yahoo, "A", "B"), self.counts(done=1, failed=2, waiting=1))
+        self.assertEqual(yahoo.asked, ["A", "B", "A", "C", "B"])
 
     def refused(self, sent, reason, ticker="A"):
         """A held ticker's download fails for a reason, and what's held stays."""
@@ -186,6 +263,10 @@ class Run(Home):
             zero = made(days)
             put(zero, 100 if days == 300 else 1000, "Close", 0.0)
             self.assertEqual(self.collect(Yahoo(A=zero), "A"), self.counts(failed=1))
+            self.assertIsNone(store.latest("A"))
+        gap = made(300)
+        put(gap, 50, "Close", 0.0)
+        self.assertEqual(self.collect(Yahoo(A=gap.drop(gap.index[100:115])), "A"), self.counts(failed=1))
         self.assertIsNone(store.latest("A"))
 
     def test_a_young_ticker_is_kept_but_not_tested(self):
@@ -340,9 +421,35 @@ class WholeList(Home):
     def test_no_network_leaves_the_rest_for_next_time(self):
         self.down = True
         self.assertEqual(len(self.queue_all()), 55)
-        self.assertIn("next time", self.said[-1])
+        self.assertIn("next time (no network)", self.said[-1])
         self.down = False
         self.assertEqual(len(self.queue_all()), 200)
+
+    def test_an_exchange_that_gave_nothing_leaves_it_unfinished(self):
+        shares = self.shares
+        self.shares = {exchange: names[:2] if exchange != "Korea" else [] for exchange, names in shares.items()}
+        self.assertEqual(len(self.queue_all()), 55)
+        self.assertIn("nothing from Korea", self.said[-1])
+        self.shares["Korea"] = shares["Korea"][:2]
+        self.assertEqual(len(self.queue_all()), 55 + 46)
+        self.shares = shares
+        self.assertEqual(len(self.queue_all()), 55 + 46)
+
+    def test_a_full_list_needs_no_more_exchanges(self):
+        self.shares["Korea"] = []
+        self.assertEqual(len(self.queue_all()), 200)
+        self.assertTrue(store.listed())
+
+    def test_one_yahoo_does_not_know_is_not_asked_again(self):
+        self.queue_all()
+        odd, spy, gone = store.jobs()[0].ticker, "SPY", "QQQ"
+        store.save_prices(gone, made(), facts(), NOW)
+        for ticker, said in ((odd, str(data.unknown(odd))), (spy, "Argus hit a fault."), (gone, str(data.unknown(gone)))):
+            store.finish(ticker, "prices", "failed", said, NOW)
+        self.queue_all()
+        self.assertEqual([j.ticker for j in store.jobs("failed")], [odd])
+        collect.queue([odd])
+        self.assertEqual(store.jobs("failed"), [])
 
     def test_everything_waits_again_the_next_day(self):
         self.queue_all()

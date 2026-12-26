@@ -1,4 +1,5 @@
 """What Yahoo says about a company or fund: size, profit, debt, dividend and next results. None of it is checked elsewhere."""
+import json
 import math
 import re
 import threading
@@ -21,17 +22,43 @@ def nothing(ticker: str) -> dict:
 
 
 def yahoo(ticker: str) -> dict:
-    """The reply, or Offline or Busy."""
-    from yfinance.exceptions import YFRateLimitError
+    """The whole reply. If it's cut short, the error has what came."""
+    cut = []
+
+    def extra(ask, instead):
+        """A part worth having, but not worth losing the rest over. Only one that Yahoo lacks may be left out of a whole reply."""
+        if cut and isinstance(cut[-1], data.Busy):
+            return instead          # told to slow down, so no more is asked
+        try:
+            return ask()
+        except Exception as error:
+            trouble = data.trouble(error)
+            page = getattr(error, "response", None) is not None or isinstance(error, json.JSONDecodeError)      # an error page, not an answer
+            if not isinstance(trouble, data.Garbled) or page and not absent(error):
+                cut.append(trouble)
+            return instead
     try:
-        return asked(ticker)
-    except YFRateLimitError as error:
-        raise data.Busy(str(error)) from error
+        reply = asked(ticker, extra)
     except Exception as error:
-        raise data.Offline(str(error)) from error
+        if absent(error):
+            raise none(ticker) from error
+        raise data.trouble(error) from error
+    if cut:
+        cut[-1].came = reply
+        raise cut[-1]
+    return reply
 
 
-def asked(ticker: str) -> dict:
+def absent(error: Exception) -> bool:
+    """Whether Yahoo said it has nothing, in yfinance's words."""
+    return bool(re.match(r"(HTTP Error )?404\b|Empty fundamentals", str(error)))
+
+
+def none(ticker: str) -> data.NoData:
+    return data.NoData(f"Yahoo has no company figures for {ticker}.")
+
+
+def asked(ticker: str, extra) -> dict:
     found = data.quiet_yahoo().Ticker(ticker)
     info = found.info
     if info.get("quoteType") != "EQUITY":
@@ -45,17 +72,6 @@ def asked(ticker: str) -> dict:
         "quarters": [{"end": str(end.date()), "sales": cell(latest, ROWS["sales"], end)} for end in latest.columns],
         "flows": [{"end": str(end.date()), "spare": cell(flows, "Free Cash Flow", end)} for end in flows.columns],
     }
-
-
-def extra(ask, instead):
-    """An answer worth having, but not worth losing the rest over. Told to slow down, the rest would all go missing, so that isn't passed over."""
-    from yfinance.exceptions import YFRateLimitError
-    try:
-        return ask()
-    except YFRateLimitError:
-        raise
-    except Exception:
-        return instead
 
 
 def cell(table: pd.DataFrame, row: str, end):
@@ -212,13 +228,13 @@ def get(ticker: str, kind: str, prices: pd.DataFrame, now: datetime | None = Non
     """The figures, or the last saved ones, or None. Nothing that goes wrong here may stop a test."""
     if kind not in KINDS:
         return None
-    now, answer = (now or datetime.now(timezone.utc)).astimezone(timezone.utc), []
+    now, answer, came = (now or datetime.now(timezone.utc)).astimezone(timezone.utc), [], []
 
     def ask():
         try:
             answer.append(fetch(ticker))
-        except Exception:
-            pass
+        except Exception as error:
+            came.append(getattr(error, "came", None))
     asking = threading.Thread(target=ask, daemon=True)      # a hung one is left behind, and ends with Argus
     asking.start()
     asking.join(wait)
@@ -228,6 +244,9 @@ def get(ticker: str, kind: str, prices: pd.DataFrame, now: datetime | None = Non
     except Exception:
         pass        # not saved or not readable, so what's held has to do
     try:
-        return held(ticker, prices)
-    except store.Damaged:
+        if (last := held(ticker, prices)) is not None:
+            return last
+        cut = came and came[0]          # not saved, as it would pass for a whole one
+        return tidy(plain(cut), prices, now) if cut and cut["info"].get("currency") else None
+    except Exception:
         return None

@@ -164,6 +164,36 @@ class Yahoo(Home):
             with self.assertRaises(data.Busy):
                 self.ask(**parts)
 
+    def test_a_part_cut_short_gives_what_came(self):
+        from yfinance.exceptions import YFRateLimitError
+        info = {"quoteType": "EQUITY", "currency": "USD"}
+        for error, kind in ((YFRateLimitError(), data.Busy), (TimeoutError(), data.Offline)):
+            with self.assertRaises(kind) as caught:
+                self.ask(info=info, balance_sheet=error)
+            self.assertEqual(caught.exception.came["info"], info)
+
+    def test_an_error_page_is_not_a_part_yahoo_lacks(self):
+        from curl_cffi.requests.exceptions import HTTPError
+        info = {"quoteType": "ETF", "currency": "USD"}
+        for error in (HTTPError("HTTP Error 503: ", 0, mock.Mock(status_code=503)), json.JSONDecodeError("not json", "<html>", 0)):
+            with self.assertRaises(data.Garbled) as caught:
+                self.ask(info=info, funds_data=error)
+            self.assertEqual(caught.exception.came["info"], info)
+        self.assertEqual(self.ask(info=info, funds_data=HTTPError("HTTP Error 404: ", 0, mock.Mock(status_code=404)))["holdings"], [])
+
+    def test_once_told_to_slow_down_no_more_is_asked(self):
+        from yfinance.exceptions import YFRateLimitError
+        with self.assertRaises(data.Busy):
+            self.ask(info={"quoteType": "EQUITY"}, cashflow=YFRateLimitError(), balance_sheet=TimeoutError())
+
+    def test_what_yahoo_lacks_is_not_a_lost_connection(self):
+        from yfinance.exceptions import YFException
+        for parts in ({"info": RuntimeError("HTTP Error 404: ")}, {"info": {"quoteType": "EQUITY"}, "income_stmt": YFException("Empty fundamentals-timeseries result")}):
+            with self.assertRaisesRegex(data.NoData, "no company figures for AAA"):
+                self.ask(**parts)
+        with self.assertRaises(data.Garbled):
+            self.ask(info=RuntimeError("HTTP Error 401: "))
+
     def test_a_part_that_fails_loses_only_itself(self):
         self.assertEqual(self.ask(info={"quoteType": "EQUITY"}, cashflow=KeyError("no")), {"info": {"quoteType": "EQUITY"}, "years": [], "quarters": [], "flows": []})
 
@@ -179,6 +209,19 @@ class Get(Home):
         good = self.get(lambda t: raw())
         self.assertEqual(self.get(self.broken, now=NOW + timedelta(days=9)), good)
         self.assertEqual(self.get(lambda t: {"info": []}, now=NOW + timedelta(days=9)), good)
+
+    def test_a_reply_cut_short_is_shown_but_never_kept(self):
+        for error in (data.Busy(), data.Offline()):
+            error.came = raw(marketCap=np.float64(7.0)) | {"flows": []}
+
+            def cut(ticker):
+                raise error
+            self.assertEqual(self.get(cut)["size"], 7.0)
+            self.assertIsNone(store.latest("AAA", "reply"))
+        good = self.get(lambda t: raw())
+        self.assertEqual(self.get(cut, now=NOW + timedelta(days=9)), good)
+        error.came = {"info": {}, "years": []}
+        self.assertIsNone(company.get("NEW", "EQUITY", frame(), NOW, cut))
 
     def test_a_reply_reads_back_the_same(self):
         answer = raw(marketCap=np.int64(5 * 10**12), trailingPE=np.float64(38.5), totalDebt=NAN, totalCash=np.float32(0.5), dividendYield=float("inf"),

@@ -423,13 +423,14 @@ class Job:
 
 
 def queue(tickers: list[str], what: str, at: datetime, listed=False) -> None:
-    """Add to what's waiting. One that's done or failed waits again. Listed says these finish the whole list, which happens once."""
+    """Add to what's waiting. One already tried waits again. Listed says these finish the whole list, which happens once."""
     at = stamp(at)
     with saving() as con:
         if listed and not con.execute("insert or ignore into about values('listed_at', ?)", (at,)).rowcount:
             return
         con.executemany("insert into job(ticker, what, state, asked) values(?, ?, 'waiting', ?) on conflict(ticker, what)"
-                        " do update set state = 'waiting', asked = excluded.asked, said = null where state <> 'waiting'",
+                        " do update set asked = excluded.asked, tried = iif(state = 'waiting', tried, null), state = 'waiting', said = null"
+                        " where state <> 'waiting' or tried is not null",
                         [(ticker, what, at) for ticker in tickers])
 
 
@@ -438,15 +439,16 @@ def listed() -> bool:
 
 
 def finish(ticker: str, what: str, state: str, said: str | None, at: datetime) -> None:
+    """Say how a try went. Still waiting means it couldn't be made."""
     with saving() as con:
         con.execute("update job set state = ?, said = ?, tried = ? where ticker = ? and what = ?", (state, said, stamp(at), ticker, what))
 
 
 def jobs(state: str | None = None) -> list[Job]:
-    """In the order they were asked for."""
+    """In the order they were asked for, with those tried last, so ones that can't be reached don't hold up the rest."""
     return [Job(ticker, what, now, datetime.fromisoformat(asked), tried and datetime.fromisoformat(tried), said)
             for ticker, what, now, asked, tried, said in ask("select ticker, what, state, asked, tried, said from job"
-                                                             " where ?1 is null or state = ?1 order by asked, what, ticker", state)]
+                                                             " where ?1 is null or state = ?1 order by tried is not null, tried, asked, what, ticker", state)]
 
 
 def fetched() -> list[tuple[str, datetime]]:
