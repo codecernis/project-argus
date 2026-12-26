@@ -93,7 +93,7 @@ class Saved(Home):
         self.now += timedelta(hours=2)
         self.get()
         self.assertEqual(self.feed.asked, ["MYR=X"] * 2)
-        self.assertEqual(sorted(p.name for p in self.home.iterdir()), ["argus.db", "argus.lock"])
+        self.assertEqual(sorted(p.name for p in self.home.iterdir()), ["argus.db", "argus.db.lock"])
 
     def test_today_is_not_finished(self):
         self.now = datetime(2026, 12, 2, 23, 30, tzinfo=timezone.utc)

@@ -140,7 +140,7 @@ class Moving(Old):
         self.check()
         store.save_prices("SPY", made(), facts(), DAY + timedelta(days=1))
         self.assertEqual(files(), before)
-        self.assertEqual(sorted(p.name for p in home().iterdir()), ["argus.db", "argus.lock", "rates", "tickers"])
+        self.assertEqual(sorted(p.name for p in home().iterdir()), ["argus.db", "argus.db.lock", "rates", "tickers"])
 
     def test_one_damaged_ticker_does_not_stop_the_rest(self):
         old_home()

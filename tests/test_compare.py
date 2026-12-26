@@ -281,7 +281,7 @@ class Rates(Saved):
         before = {p: p.stat().st_mtime_ns for p in self.home.rglob("*") if p.is_file()}
         self.ask("AAA", "MMM", currency="SGD")
         after = {p: p.stat().st_mtime_ns for p in self.home.rglob("*") if p.is_file()}
-        self.assertEqual({p.relative_to(self.home).as_posix() for p in set(after) - set(before)}, {"argus.db", "argus.lock"})
+        self.assertEqual({p.relative_to(self.home).as_posix() for p in set(after) - set(before)}, {"argus.db", "argus.db.lock"})
         self.assertEqual({p: after[p] for p in before}, before)
 
 

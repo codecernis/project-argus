@@ -45,10 +45,10 @@ class Backup(Commands):
         for day in range(2):
             self.fill()
             self.argus("backup", now=NOW + timedelta(days=day))
-        first, second = sorted((home() / "backups").iterdir())
+        first, second = store.backups(truth())
         self.argus("backup", "--restore", str(first))
         self.assertEqual(len(self.said), 2)
-        aside = next(path for path in (home() / "backups").iterdir() if ".kept-" in path.name)
+        aside = store.backups(truth(), store.ASIDE)[0]
         self.assertEqual(self.said[0], f"{second.name} has more downloads than {first.name}, so it's now called {aside.name}, and is never cleared away.")
 
     def test_a_copy(self):
@@ -62,7 +62,7 @@ class Backup(Commands):
     def test_the_daily_run_backs_up(self):
         self.fill()
         self.assertEqual(self.argus("daily"), 0)
-        self.assertEqual(len(list((home() / "backups").iterdir())), 1)
+        self.assertEqual(len(store.backups(truth())), 1)
         self.assertTrue(self.said[-1].startswith("Backed up"))
         truth().write_bytes(b"")
         self.assertEqual(self.argus("daily", now=NOW + timedelta(days=1)), 1)

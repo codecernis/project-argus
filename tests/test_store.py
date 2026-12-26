@@ -1,7 +1,9 @@
+import errno
 import gzip
 import multiprocessing
 import os
 import shlex
+import shutil
 import signal
 import sqlite3
 import threading
@@ -559,7 +561,7 @@ class Safe(Store):
     def test_one_file_and_its_lock(self):
         self.save(made(60))
         store.prices("SPY")
-        self.assertEqual(sorted(path.name for path in home().iterdir()), ["argus.db", "argus.lock"])
+        self.assertEqual(sorted(path.name for path in home().iterdir()), ["argus.db", "argus.db.lock"])
 
     def test_a_first_save_between_two_questions(self):
         """Tables must never be seen without their version, or Argus would refuse its own file."""
@@ -592,11 +594,11 @@ class Backups(Store):
             self.save(made(60))
 
     def names(self, folder=None):
-        return sorted(path.name for path in (folder or home() / "backups").iterdir())
+        return sorted(path.name for path in (folder or home() / "backups").iterdir() if path.name != ".lock")
 
     def refused(self, words, use, error=store.Damaged):
         """Said plainly, with every file left as it was."""
-        files = lambda: {path: path.read_bytes() for path in home().rglob("*") if path.is_file() and path.suffix != ".lock"}
+        files = lambda: {path: path.read_bytes() for path in home().rglob("*") if path.is_file() and not path.name.endswith(".lock")}
         before = files()
         with self.assertRaisesRegex(error, words):
             use()
@@ -835,7 +837,7 @@ class Backups(Store):
         store.restore(home() / "backups" / "argus-2030-01-01.db", NOW)
         for day in range(3, 12):
             store.backup(date(2030, 1, day))
-        aside = [path for path in (home() / "backups").iterdir() if ".kept-" in path.name]
+        aside = store.backups(truth(), store.ASIDE)
         self.assertEqual(sorted((path.name[:16], store.fetches(path)) for path in aside), [("argus-2030-01-02", 2), ("argus-2030-01-03", 3)])
         self.assertEqual(len(self.names()), 9)
 
@@ -876,7 +878,7 @@ class Backups(Store):
         for day in range(5, 14):
             self.fill()
             store.backup(date(2030, 1, day))
-        self.assertEqual(max(store.fetches(path) for path in (home() / "backups").iterdir()), 16)
+        self.assertEqual(max(store.fetches(path) for path in store.backups(truth())), 16)
 
     def test_the_backup_to_put_back_is_one_that_works(self):
         self.fill()
@@ -994,7 +996,7 @@ class Backups(Store):
         saved = store.backup(date(2030, 1, 1))
         for use in (lambda: store.backup(date(2030, 1, 2)), lambda: store.restore(saved, NOW)):
             other = threading.Thread(target=use)
-            with store.turn(truth()):
+            with store.turn(store.lock(truth())):
                 other.start()
                 other.join(0.3)
                 self.assertTrue(other.is_alive())
@@ -1011,12 +1013,90 @@ class Backups(Store):
             except store.Damaged as error:
                 said.append(str(error))
         other = threading.Thread(target=late)
-        with store.turn(truth()):
+        with store.turn(store.lock(truth())):
             other.start()
             other.join(0.3)
             saved.unlink()
         other.join(30)
         self.assertEqual(said, [f"There's no file {saved}."])
+
+    def test_a_backup_keeps_nobody_waiting(self):
+        self.fill()
+        def meanwhile(*paths, real=os.replace):
+            with mock.patch.object(store, "WAIT", 0.05):
+                self.same(store.prices("SPY"), made(60))
+                self.fill()
+                for use in (lambda: store.backup(date(2030, 1, 2)), lambda: store.restore(truth(), NOW)):
+                    with self.assertRaisesRegex(store.Damaged, "busy"):       # but there's one at a time, and no restore
+                        use()
+            real(*paths)
+        with mock.patch.object(store.os, "replace", meanwhile):
+            saved = store.backup(date(2030, 1, 1))
+        self.assertEqual((store.fetches(saved), self.count("fetch"), self.names()), (1, 2, [saved.name]))
+
+    def test_saves_wait_only_for_the_copying(self):
+        """Not for the check of it, and nor does a read that comes after such a save."""
+        self.fill()
+        class Checks(sqlite3.Connection):
+            def execute(con, sql, *values):
+                if "integrity_check" in sql:
+                    other = sqlite3.connect(truth(), autocommit=True, timeout=0)
+                    other.execute("begin exclusive")
+                    other.close()
+                return super().execute(sql, *values)
+        with mock.patch.object(store.sqlite3, "connect", partial(sqlite3.connect, factory=Checks)):
+            store.backup(date(2030, 1, 1))
+
+    def test_a_file_beside_it_with_another_ending_can_be_restored(self):
+        for name in ("argus.bak", "argus.old", "argus", "argus.db.bak"):
+            self.fill()
+            shutil.copy(truth(), home() / name)
+            with self.subTest(name), mock.patch.object(store, "WAIT", 0.05):
+                store.restore(home() / name, NOW)
+
+    def test_restoring_where_there_are_no_hard_links(self):
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        with mock.patch.object(store.os, "link", side_effect=OSError(45, "Operation not supported")):
+            self.refused("couldn't be used", lambda: store.restore(saved, NOW))      # the old one couldn't be kept safely
+            truth().unlink()
+            self.assertIsNone(store.restore(saved, NOW))
+        self.same(store.prices("SPY"), made(60))
+
+    def test_a_reader_that_found_no_lock_file_is_waited_for(self):
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        store.lock(truth()).unlink()
+        with store.opened(truth(), "rw"), mock.patch.object(store, "WAIT", 0.05):
+            self.refused("busy", lambda: store.restore(saved, NOW))
+
+    def test_a_read_works_where_no_lock_file_can_be_made(self):
+        self.fill()
+        store.lock(truth()).unlink()
+        for code in (errno.EROFS, errno.EACCES):
+            def barred(path, flags, *rest, real=os.open):
+                if flags & os.O_CREAT and str(path).endswith(".lock"):
+                    raise OSError(code, "No")
+                return real(path, flags, *rest)
+            with self.subTest(code), mock.patch.object(store.os, "open", barred):
+                self.same(store.prices("SPY"), made(60))
+        self.assertFalse(store.lock(truth()).exists())
+
+    def test_a_lock_file_that_cannot_be_opened_is_named(self):
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        def barred(path, *rest, real=os.open):
+            if path == store.lock(truth()):
+                raise PermissionError(errno.EACCES, "Permission denied")
+            return real(path, *rest)
+        with mock.patch.object(store.os, "open", barred):
+            for use in (store.held, self.fill, lambda: store.backup(date(2030, 1, 2)), lambda: store.restore(saved, NOW)):
+                self.refused(r"argus.db.lock \(Permission denied\)", use)
+
+    def test_reading_a_backup_leaves_no_lock_beside_it(self):
+        self.fill()
+        store.fetches(store.backup(date(2030, 1, 1)))
+        self.assertEqual(sorted(path.name for path in (home() / "backups").iterdir()), [".lock", "argus-2030-01-01.db"])
 
     def test_a_name_whose_journal_is_there_is_not_used(self):
         """SQLite would play that journal into what's moved there."""

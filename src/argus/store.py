@@ -167,35 +167,56 @@ def plainly(path: Path | None = None):
 
 
 def lock(path: Path) -> Path:
-    return path.resolve().with_suffix(".lock")
+    path = path.resolve()
+    return path.with_name(f"{path.name}.lock")
+
+
+def handle(file: Path, alone: bool, make: bool) -> int | None:
+    """A lock file, opened. None if it isn't there, and either isn't wanted or can't be made for a read. Nothing can be restored there either."""
+    try:
+        try:
+            return os.open(file, os.O_RDONLY)
+        except FileNotFoundError:
+            if not make:
+                return None
+        try:
+            return os.open(file, os.O_RDONLY | os.O_CREAT, 0o644)
+        except OSError as error:
+            if not alone and error.errno in (errno.EROFS, errno.EACCES, errno.EPERM):
+                return None
+            raise
+    except OSError as error:
+        raise Damaged(f"Argus couldn't open its lock file {file} ({error.strerror}), so check its permissions and its folder's.") from error
 
 
 @contextmanager
-def turn(path: Path, alone=True):
-    """Anyone may use a data file at once, but a backup or a restore has it alone.
+def turn(file: Path, alone=True, make=True):
+    """Hold a lock file, with others or alone. Everyone who uses the data file holds its lock, and a restore holds it alone.
 
     SQLite's own lock can't do this. A program that opened the file just before a restore swapped it
     would take the new file's journal for its own, play it into the old file and delete it."""
-    if not alone and not lock(path).exists():       # a copy, or a backup. Only saving, backing up and restoring make one
-        yield
-        return
-    with open(lock(path), "a" if alone else "r") as file:
+    got = handle(file, alone, make)
+    try:
         until = time.monotonic() + WAIT
-        while True:
+        while got is not None:
             try:
-                fcntl.flock(file, (fcntl.LOCK_EX if alone else fcntl.LOCK_SH) | fcntl.LOCK_NB)      # let go when it's closed, or the program is killed
+                fcntl.flock(got, (fcntl.LOCK_EX if alone else fcntl.LOCK_SH) | fcntl.LOCK_NB)       # let go when it's closed, or the program is killed
                 break
             except BlockingIOError:
                 if time.monotonic() > until:
                     raise Damaged(ENGAGED) from None
                 time.sleep(0.02)
         yield
+    finally:
+        if got is not None:
+            fcntl.flock(got, fcntl.LOCK_UN)         # closing isn't enough if a child was forked meanwhile
+            os.close(got)
 
 
 @contextmanager
 def opened(path: Path, mode: str, alone=False):
     """The file, for one call. Mode is SQLite's: rw, or rwc to make it if it isn't there. `alone` is for a caller that already has it to itself."""
-    with nullcontext() if alone else turn(path, alone=False):
+    with nullcontext() if alone else turn(lock(path), alone=False, make=path.resolve() == truth().resolve()):      # no lock files beside backups and copies
         con = sqlite3.connect(f"{path.absolute().as_uri()}?mode={mode}", uri=True, timeout=WAIT, autocommit=True)
         try:
             yield con
@@ -304,7 +325,6 @@ def saving():
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists():
             check_lost(path)        # before opening makes an empty one
-        lock(path).touch()
     with plainly(), opened(path, "rwc") as con:
         begun(con)          # refuses a file that isn't ours before a setting can change it
         for setting in ("journal_mode=delete", "synchronous=full", "foreign_keys=on"):
@@ -622,18 +642,19 @@ def existing(use: str) -> Path:
 
 
 @contextmanager
-def duplicate(path: Path, folder: Path, alone=False):
+def duplicate(path: Path, folder: Path):
     """A checked copy of a data file under a temporary name, to be renamed once the caller is happy with it too."""
     with plainly(folder):
         handle, name = tempfile.mkstemp(dir=folder, prefix=".argus.", suffix=".tmp")
         os.close(handle)
     try:
-        with plainly(path), opened(path, "rw", alone) as old, opened(Path(name), "rw") as new:
+        with plainly(path), opened(path, "rw") as old, opened(Path(name), "rw") as new:
             old.execute("pragma query_only=on")
             old.execute("begin")
             if not begun(old):          # its first look takes the lock, which backup() would wait for without end
                 raise Damaged(f"{path} is empty, so it wasn't used.")
             old.backup(new)
+        with plainly(path), opened(Path(name), "rw") as new:        # after letting go of the old one, so nobody waits for this
             if new.execute("pragma integrity_check(1)").fetchall() != [("ok",)]:
                 raise Damaged(broken(path))
         yield Path(name)
@@ -663,11 +684,14 @@ def backup(day: date) -> Path:
     path = existing("back up")
     folder = path.parent / "backups"
     target = folder / f"{path.stem}-{day:%Y-%m-%d}.db"
-    with plainly(folder), turn(path):
-        held = sound(path)
+    with plainly(folder):
+        backups(path)           # says so if the folder isn't one
         folder.mkdir(exist_ok=True)
+    # With the first, nothing is restored meanwhile, though others can read and save. The second is for one backup at a time.
+    with plainly(folder), turn(lock(path), alone=False), turn(folder / ".lock"):
         tidy(folder)
-        with duplicate(path, folder, alone=True) as new:
+        held = sound(path)
+        with duplicate(path, folder) as new:
             holds, copied = glance(new)
             refuse_copy([(copied,)] if copied else [], "This", "it isn't backed up")
             last, most = [*held.items()][-1] if held else (None, 0)
@@ -685,7 +709,7 @@ def restore(path: Path, now: datetime, say=lambda text: None) -> Path | None:
     with plainly():
         real = place().resolve()
         real.parent.mkdir(parents=True, exist_ok=True)
-    with plainly(), turn(real):
+    with plainly(), turn(lock(real)):
         if not path.is_file():
             raise Damaged(f"There's no file {path}.")
         if real.exists() and path.samefile(real):
@@ -727,7 +751,12 @@ def swap(new: Path, real: Path, old: Path | None, now: datetime) -> dict[Path, P
         if old:
             os.replace(new, real)
         else:
-            os.link(new, real)      # fails if another program has just made one
+            try:
+                os.link(new, real)          # fails if another program has just made one
+            except FileExistsError:
+                raise
+            except OSError:         # some disks have no hard links
+                os.replace(new, real)
     except Exception as error:
         for file, to in (moved | aside).items():
             to.rename(file)
