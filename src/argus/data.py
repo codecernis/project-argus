@@ -20,6 +20,7 @@ COLUMNS = store.COLUMNS
 COSTS = {"ETF": 3.0, "MUTUALFUND": 3.0, "EQUITY": 5.0, "CRYPTOCURRENCY": 15.0,
          "FUTURE": 3.0, "CURRENCY": 3.0, "INDEX": 3.0}
 STOPPED = pd.Timedelta(days=15)     # longer than any holiday
+SHAKY = "Only {} years of prices, so these results are shaky."
 SETTLING = 5              # the newest days, which Yahoo may still correct
 TRIES = 5                 # at saving, when another program keeps saving first
 
@@ -257,7 +258,7 @@ def build(ticker: str, raw: pd.DataFrame, info: dict, now: datetime, least: int 
     got = Prices(ticker, info["name"], kind, info["currency"], frame,
                  [note for note in (cut, missing, fakes, huge(frame, leap), widened, repeated(frame)) if note], Market(days, COSTS.get(kind, 5.0)), leap, info.get("version"))
     if got.short:
-        got.notes.append(f"Only {got.years} years of prices, so these results are shaky.")
+        got.notes.append(SHAKY.format(got.years))
     if pd.Timestamp(now.date()) - frame.index[-1] > STOPPED:
         got.notes.append(f"The newest price is from {day(frame.index[-1])}, so the latest decision is out of date.")
     if kind == "INDEX":

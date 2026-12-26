@@ -1,6 +1,7 @@
 import io
 import json
 import re
+import sqlite3
 import unittest
 from datetime import timedelta
 from pathlib import Path
@@ -10,9 +11,9 @@ import numpy as np
 import pandas as pd
 from pandas.testing import assert_frame_equal
 
-from argus import basket, cli, data, door, stock, store
+from argus import basket, cli, collect, data, door, stock, store
 from argus.files import home
-from tests import test_company, test_report
+from tests import test_collect, test_company, test_report
 from tests.test_data import LATER, NOW, PRICES, facts, made, put
 
 LONG = 25 * 252
@@ -38,13 +39,14 @@ def places(schema):
     """An input for each part of a schema that takes a ticker, given the ticker."""
     for key, part in schema["properties"].items():
         if key in ("ticker", "with", "tickers"):
-            yield lambda ticker, key=key, many=part["type"] == "array": {"ticker": "AAPL", key: ["GLD", ticker] if many else ticker}
+            yield lambda ticker, key=key, many=part["type"] == "array": ({"ticker": "AAPL"} if "ticker" in schema["properties"] else {}) | {key: ["GLD", ticker] if many else ticker}
 
 
 class Door(test_report.Home):
     def setUp(self):
         super().setUp()
-        for patched in (mock.patch.object(door, "clock", lambda: LATER), mock.patch.object(data, "yahoo", side_effect=AssertionError("the door downloaded"))):
+        self.started = mock.Mock()
+        for patched in (mock.patch.object(door, "clock", lambda: LATER), mock.patch.object(collect, "start", self.started), mock.patch.object(door, "WAIT", 0), mock.patch.object(data, "yahoo", side_effect=AssertionError("the door downloaded"))):
             patched.start()
             self.addCleanup(patched.stop)
 
@@ -101,8 +103,10 @@ class Reserved(Door):
                             self.assertIn("kept for judging", answer["trouble"])
                             self.assertFalse(self.named(answer))
                             said.add(answer["trouble"])
-        self.assertEqual(taking, 3)
-        self.assertEqual(len(said), 2)          # one for each place it can be, so none says which ticker it is
+        self.assertEqual(taking, 5)
+        self.assertEqual(store.jobs(), [])
+        self.started.assert_not_called()
+        self.assertEqual(len(said), 3)          # one for each place it can be, so none says which ticker it is
 
     def named(self, answer):
         text = json.dumps(answer)
@@ -275,10 +279,17 @@ class Reading(Door):
         self.keep("KO", frame, currency="GBp")
         for tool, asked in (("read_data", {}), ("read_data", {"adjusted": True}), ("describe_data", {})):
             said = self.ask(tool, ticker="KO", **asked)["warnings"]
+            self.assertFalse([w for w in said if "shaky" in w or "Only" in w])
             for words in ("Argus can't test KO yet. It needs 5 years of daily prices, and has 1.1.", "Left out 1 day with a missing price.",
                           "Widened the high or low on 1 day to fit the open and close."):
                 self.assertIn(words, said)
             self.assertTrue(any("hundredths" in w for w in said))
+
+    def test_a_very_young_ticker_is_counted_in_days(self):
+        for days, words in ((1, "1 day"), (20, "20 days")):
+            self.keep("KO", self.recent(days), at=NOW + timedelta(minutes=days))
+            for tool in ("read_data", "describe_data"):
+                self.assertIn(f"Argus can't test KO yet. It needs 5 years of daily prices, and has {words}.", self.ask(tool, ticker="KO")["warnings"])
 
     def test_prices_no_test_could_use(self):
         frame = self.recent(300)
@@ -402,7 +413,7 @@ class Describing(Door):
         swing = ride.pop("swing")
         self.assertEqual((got["worst_fall"], got["swing"]), (ride, swing))
         self.assertEqual((got["version"], got["days"], got["years"], got["from"], got["to"]), (version, 1500, 5.9, str(frame.index[0].date()), "2029-12-31"))
-        self.assertEqual(got["warnings"], p.notes)
+        self.assertEqual(got["warnings"], [p.notes[0], "Only 5.9 years of prices, which is short to judge by."])
         self.assertEqual((got["others"], got["pairs"]), ([], []))
 
     def test_a_jump_inside_the_fall_is_named(self):
@@ -474,7 +485,8 @@ class Mistakes(Door):
              ("read_data", {"ticker": "AAPL", "from": "2029-02-02", "to": "2029-02-01"}, "after"), ("read_data", {"ticker": "AAPL", "from": "2029-12-29", "to": "2029-12-30"}, "no prices"),
              ("read_data", {"ticker": "AAPL", "symbol": "x"}, "`symbol`"), ("read_data", {"ticker": "A/B"}, "isn't a ticker"), ("read_data", {"ticker": "AAPL", "page": 1, "file": True}, "don't go together"), ("read_data", {"ticker": "MSFT"}, "no prices for MSFT"),
              ("describe_data", {"ticker": "AAPL", "with": ["A"] * 8}, "7"), ("describe_data", {"ticker": "MSFT"}, "no prices for MSFT"), ("catalogue", {"kind": "bonds"}, "shares"),
-             ("catalogue", {"page": 2}, "1 page")]
+             ("catalogue", {"page": 2}, "1 page"), ("collect", {}, "needs `tickers`"), ("collect", {"tickers": "AAPL"}, "list"), ("collect", {"tickers": []}, "empty"),
+             ("collect", {"tickers": ["AAPL"] * 51}, "50"), ("collect", {"tickers": ["AAPL", "A/B"]}, "isn't a ticker"), ("job", {"tickers": ["AAPL"], "cancel": "yes"}, "true or false")]
 
     def test_every_mistake_comes_with_an_example(self):
         for held in (False, True):
@@ -496,7 +508,7 @@ class Mistakes(Door):
 
     def test_a_damaged_store_is_said(self):
         (home() / "argus.db").write_bytes(b"not a database" * 100)
-        for tool, asked in (("catalogue", {}), ("read_data", {"ticker": "AAPL"}), ("describe_data", {"ticker": "AAPL"})):
+        for tool, asked in (("catalogue", {}), ("read_data", {"ticker": "AAPL"}), ("describe_data", {"ticker": "AAPL"}), ("collect", {"tickers": ["AAPL"]}), ("job", {"tickers": ["AAPL"]})):
             self.assertIn("damaged", self.refused(tool, asked))
 
     def test_a_fault_is_said_without_its_words(self):
@@ -585,7 +597,7 @@ class Answers(Door):
         for topic in door.GUIDE:
             text = self.ask("guide", topic=topic)["text"]
             self.assertLess(len(text), 5000)
-            for word in re.findall(r"`([a-z]+_[a-z]+|collect|job|guide|catalogue)`", text):
+            for word in re.findall(r"`([a-z]+_[a-z]+)`", text):
                 self.assertIn(word, {*door.TOOLS, "as_of", "worst_fall", "reports_in"})
         self.assertEqual(self.ask("guide")["topic"], "start")
 
@@ -617,13 +629,121 @@ class Answers(Door):
                 door.call(name, asked)
         self.ask("read_data", ticker="AAPL", file=True)
         after = files()
-        self.assertEqual({k: v for k, v in after.items() if not k.startswith("exports/")}, before)
-        self.assertEqual(len(after), len(before) + 1)
+        made = {name for name in after if name not in before}
+        self.assertEqual(({name.split("/")[0] for name in made}, len(made)), ({"exports"}, 1))
+        self.assertEqual({name for name in before if after[name] != before[name]}, {"argus.db"})        # what's waiting is in it
+        self.assertEqual({t: len(store.prices(t)) for t in ("AAPL", "SPY")}, {"AAPL": 1600, "SPY": 1600})
 
     def test_nothing_is_made_when_nothing_is_held(self):
         self.assertEqual(self.ask("catalogue")["tickers"], [])
         self.refused("read_data", {"ticker": "AAPL", "file": True})
+        self.ask("job", tickers=["AAPL"], cancel=False)
         self.assertEqual(list(self.home.iterdir()), [])
+
+
+class Collecting(Door):
+    def pretend(self, yahoo):
+        """The starter runs a collector here and now, on a pretend Yahoo."""
+        self.started.side_effect = lambda: collect.run(yahoo, yahoo.figures, NOW, lambda seconds: None, lambda text: None)
+        return yahoo
+
+    def test_the_same_question_twice_queues_once(self):
+        first = self.ask("collect", tickers=["aapl", "AAPL ", "GLD"])
+        asked = [job.asked for job in store.jobs()]
+        self.assertEqual(self.ask("collect", tickers=["AAPL", "GLD"]), first)
+        self.assertEqual([(job.ticker, job.what, job.asked) for job in store.jobs()], [("AAPL", "prices", asked[0]), ("GLD", "prices", asked[1])])
+        self.assertEqual([(t["ticker"], t["prices"], t["fetched"]) for t in first["tickers"]], [("AAPL", "waiting", None), ("GLD", "waiting", None)])
+        self.assertIn("job", first["next"])
+
+    def test_done_or_failed_and_why(self):
+        yahoo = self.pretend(test_collect.Yahoo("EQUITY", BAD=data.unknown("BAD"), ODD=data.Garbled(SHY + "z" * 10**5), LOST=data.Offline("no network")))
+        got = self.ask("collect", tickers=["AAPL", "BAD", "ODD", "LOST"])
+        self.assertEqual([(t["ticker"], t["prices"], t["company"]) for t in got["tickers"]],
+                         [("AAPL", "done", "done"), ("BAD", "failed", None), ("ODD", "failed", None), ("LOST", "waiting", None)])
+        self.assertEqual((got["done"], got["waiting"], got["failed"]), (1, 1, 2))
+        self.assertEqual(got["tickers"][0]["fetched"], "2030-01-01")
+        self.assertIn("no daily prices for BAD", got["tickers"][1]["why"])
+        self.assertIn(SHY, got["tickers"][2]["why"])
+        self.assertIn("couldn't reach Yahoo", got["tickers"][3]["why"])
+        for answer in (got, self.ask("job", tickers=["AAPL", "BAD", "ODD", "LOST"])):
+            self.assertEqual(answer["tickers"], got["tickers"])
+            self.assertNotIn(SHY, json.dumps([answer["next"], answer["warnings"], answer["trouble"]]))
+        self.assertEqual(self.ask("read_data", ticker="AAPL", fields=["close"])["total"], 1400)
+        self.assertEqual(yahoo.asked.count("AAPL"), 1)
+
+    def test_prices_without_company_figures_are_still_done(self):
+        yahoo = self.pretend(test_collect.Yahoo("ETF"))
+        yahoo.figures = lambda ticker: {"info": {}}
+        got = self.ask("collect", tickers=["SPY"])["tickers"][0]
+        self.assertEqual((got["prices"], got["company"]), ("done", "failed"))
+        self.assertIn("company figures", got["why"])
+
+    def test_it_waits_for_these_and_no_longer(self):
+        seconds = []
+
+        def sleep(s):
+            seconds.append(s)
+            if len(seconds) == 3:
+                store.finish("AAPL", "prices", "done", None, NOW)
+        store.queue(["GLD"], "prices", NOW)
+        with mock.patch.object(door, "WAIT", 30), mock.patch("time.sleep", sleep), mock.patch("time.monotonic", lambda: sum(seconds)):
+            self.assertEqual(self.ask("collect", tickers=["AAPL"])["done"], 1)
+            self.assertEqual(len(seconds), 3)
+            seconds.clear()
+            self.assertEqual(self.ask("collect", tickers=["KO"])["waiting"], 1)
+            self.assertAlmostEqual(sum(seconds), 30, delta=1)
+            seconds.clear()
+            self.pretend(test_collect.Yahoo(XOM=data.Offline("no network")))
+            collect.clock, real = lambda: NOW - timedelta(hours=1), collect.clock
+            self.addCleanup(setattr, collect, "clock", real)
+            self.ask("collect", tickers=["XOM"])            # tried and not reached, so there's nothing to wait for
+            self.assertEqual(seconds, [])
+
+    def test_job(self):
+        self.keep("GLD")
+        collect.queue(["AAPL", "KO"])
+        store.queue(["SPY"], "prices", NOW)
+        got = self.ask("job", tickers=["AAPL", "SPY", "GLD", "MSFT"])
+        self.assertEqual([t["prices"] for t in got["tickers"]], ["waiting", "waiting", "not asked for", "not asked for"])
+        self.assertEqual([t["fetched"] for t in got["tickers"]], [None, None, "2030-01-01", None])
+        store.finish("KO", "prices", "done", None, NOW)
+        got = self.ask("job", tickers=["AAPL", "SPY", "KO", "MSFT"], cancel=True)
+        self.assertEqual([t["prices"] for t in got["tickers"]], ["cancelled", "waiting", "done", "not asked for"])
+        self.assertEqual(got["warnings"], ["SPY is on Argus's own daily list, which can't be cancelled, so it's still waiting.",
+                                           "It was too late to cancel KO, which was already over or being downloaded."])
+        self.assertEqual({job.ticker for job in store.jobs()}, {"SPY", "KO"})
+        self.assertEqual(self.ask("job", tickers=["AAPL"])["tickers"][0]["prices"], "not asked for")
+        self.started.assert_not_called()
+
+    def test_cancelling_company_figures_only(self):
+        yahoo = self.pretend(test_collect.Yahoo("EQUITY"))
+        yahoo.figures = mock.Mock(side_effect=data.Offline("no network"))
+        self.ask("collect", tickers=["AAPL"])
+        got = self.ask("job", tickers=["AAPL"], cancel=True)
+        self.assertEqual((got["tickers"][0]["prices"], got["tickers"][0]["company"]), ("done", "cancelled"))
+        self.assertEqual(got["warnings"], ["It was too late to cancel AAPL's prices, but its company figures were cancelled."])
+
+    def test_a_copy_says_so(self):
+        self.keep()
+        con = sqlite3.connect(home() / "argus.db", autocommit=True)
+        con.execute("insert into about values('copied_at', ?)", (NOW.isoformat(),))
+        con.close()
+        for tool, asked in (("collect", {}), ("job", {"cancel": True})):
+            self.assertIn("This is a copy of the data from 1 January 2030", self.refused(tool, {"tickers": ["GLD"]} | asked))
+        self.started.assert_not_called()
+        self.ask("job", tickers=["GLD"])
+
+    def test_a_collector_that_cannot_start(self):
+        self.started.side_effect = OSError(SHY)
+        answer = door.call("collect", {"tickers": ["AAPL"]})
+        self.assertIn("couldn't be started", answer["trouble"])
+        self.assertNotIn(SHY, json.dumps(answer))
+        self.assertEqual(len(store.jobs()), 1)
+
+    def test_fifty_failures_fit(self):
+        tickers = [f"T{n}" for n in range(50)]
+        self.pretend(test_collect.Yahoo(**dict.fromkeys(tickers, data.Garbled("é" * 10**4))))
+        self.assertEqual(self.ask("collect", tickers=tickers)["failed"], 50)
 
 
 class Command(Door):
