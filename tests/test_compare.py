@@ -335,7 +335,9 @@ class Rank(Saved):
         got = self.ask(*close, range="1Y", currency="MYR")
         rank, ends = got["rank"], (got["from"], got["to"])
         self.assertEqual(ends, (str(close["LATE"].index[505].date()), "2026-12-24"))
-        self.assertEqual(got["notes"], ["Starts December 2019, when LATE's strategies do. Without it they'd start December 2016, and the order could change."])
+        self.assertEqual(got["notes"], ["Starts December 2019, when LATE's strategies do. Without it they'd start December 2016."])
+        self.book("MORE", walk(seed=41, start="2015-01-01"))      # eight without one is still a ranking
+        self.assertIn("2016, and the order could change.", self.ask(*close, "MORE")["notes"][0])
         years = (pd.Timestamp(ends[1]) - pd.Timestamp(ends[0])).days / 365.25
         self.assertAlmostEqual(rank["years"], years)
         for i, c in enumerate(close.values()):

@@ -1,5 +1,14 @@
 # Proof
 
+## 5.8: comparing tickers
+
+Being built on `feat/compare`. The reviewers are role-played by fresh Sonnet agents, so they stand in for Kyle and don't replace him. What they wrote is in [docs/reviews/2026-12-compare](docs/reviews/2026-12-compare/README.md).
+
+| Stage | Trader | Design | Beginner | The sums (a fresh Opus) | Second look |
+|---|---|---|---|---|---|
+| 1. Two to four | 1 blocks, 3 should fix, 1 idea | 1 blocks, 6 should fix, 3 ideas | 6 should fix, 4 ideas | 6 faults. 15,528 figures over 288 comparisons match | No blocks left. Later findings fixed too |
+| 2. Five to eight | 4 should fix, 2 ideas | 4 should fix, 2 ideas, 1 for Kyle | 1 blocks, 4 should fix, 2 ideas | 6 faults, all in words and notes. 400 random rankings and 20,016 figures for six match exactly | No blocks left. Later findings fixed too |
+
 ## 5.7: sliders, four more strategies, and colour
 
 Evidence for the 5.7 half of the [design](docs/superpowers/specs/2026-12-26-sliders-and-options-design.md), gathered on 26 December 2026.
