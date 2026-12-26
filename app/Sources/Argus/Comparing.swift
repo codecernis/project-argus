@@ -4,8 +4,9 @@ import SwiftUI
 
 /// Tickers side by side: which ones, in what currency and range, and the engine's answer. Kept apart from `Model`, so opening one and coming back finds it as it was.
 final class Comparing: ObservableObject {
-    /// Four is the most for now.
-    static let most = 4
+    static let most = CompareView.most
+    /// Yellow and lavender, since the ticker page's fifth and sixth look like others here to some colour-blind eyes. The last two draw no line.
+    static let colors = Theme.lines.prefix(4) + [Theme.lines[8], Theme.lavender, Theme.lines[6], Theme.lines[7]]
     static let currencies = ["MYR", "USD", "SGD", "EUR", "GBP", "JPY", "AUD", "HKD", "CNY"]
     static let ranges = ["YTD", "1Y", "5Y", "Max"]
 
@@ -14,7 +15,7 @@ final class Comparing: ObservableObject {
         let ticker, name: String
         let slot: Int
         var id: String { ticker }
-        var color: Color { slot < 5 ? Theme.lines[slot] : Theme.text }
+        var color: Color { Comparing.colors[slot] }
     }
     /// The test that's running before there's an answer.
     struct Running { var ticker: String, at: Int, of: Int, line: String }
@@ -31,6 +32,8 @@ final class Comparing: ObservableObject {
     /// The strategies beside the page, and the one it explains.
     @Published var panel = false
     @Published var strategy: String?
+    /// The strategy the ranking goes by, or nil for the typical one.
+    @Published var rankedBy: String?
 
     // Adding one
     @Published private(set) var adding = false

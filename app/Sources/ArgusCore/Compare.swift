@@ -13,10 +13,22 @@ public struct CompareHead: Decodable, Sendable {
     public let untested: [String]?
 }
 
-/// A part of the answer that isn't drawn yet.
-public struct Unmodelled: Decodable, Sendable { public init(from _: any Decoder) throws {} }
+/// How much of a comparison there's room for.
+public enum CompareView: Sendable {
+    case full, scan, rank
+    public static let most = 8
+    public init(_ tickers: Int) { self = tickers <= 4 ? .full : tickers <= 6 ? .scan : .rank }
+    /// What went, and how to get it back.
+    public var left: String? {
+        switch self {
+        case .full: nil
+        case .scan: "Five or six get a quick look. Take it down to four for company figures, how they move together, and strategies."
+        case .rank: "Seven or eight are ranked by how the strategies did. Take it down to six for the chart and prices."
+        }
+    }
+}
 
-/// Two to six tickers side by side. Every sum is the engine's, and a figure it doesn't have is nil.
+/// Two to eight tickers side by side. Every sum is the engine's, and a figure it doesn't have is nil.
 public struct Compared: Decodable, Sendable {
     public struct Rate: Decodable, Sendable {
         public let currency: String
@@ -42,6 +54,21 @@ public struct Compared: Decodable, Sendable {
     }
     public struct Pair: Decodable, Sendable { public let a, b: String; public let weeks: Int; public let together: Double? }
     public struct Pairs: Decodable, Sendable { public let from: String; public let all: [Pair] }
+    /// Which ticker the strategies did best on. The lists go in the tickers' order.
+    public struct Rank: Decodable, Sendable {
+        public struct Strategy: Decodable, Sendable, Identifiable {
+            public var id, name: String
+            /// Yearly growth above just holding, nil where it couldn't be tested.
+            public var above: [Double?]
+        }
+        public var years: Double
+        public var hold, typical: [Double?]
+        public var strategies: [Strategy]
+        public var wins, tested: [Int]
+        public var tries: Int
+        public var expected: Double
+        public var lucky: Int
+    }
     public struct Grid: Decodable, Sendable {
         public struct Strategy: Decodable, Sendable, Identifiable {
             public var id, name, description: String
@@ -67,7 +94,7 @@ public struct Compared: Decodable, Sendable {
     public var tickers: [Ticker]
     public var pairs: Pairs?
     public var grid: Grid?
-    public var rank: Unmodelled?
+    public var rank: Rank?
 }
 
 // MARK: In words
@@ -229,6 +256,53 @@ extension Compared {
             guard let p = t.page, let growth = t.growth, let drop = t.drop, percent(p.growth) != percent(growth) || percent(p.drop) != percent(drop) else { return nil }
             return "\(t.ticker)'s own page says \(percent(p.growth)) and \(percent(p.drop)), because it covers \(day(p.from)) to \(day(p.to))."
         }
+    }
+}
+
+// MARK: The ranking
+
+/// One ticker in the ranking.
+public struct RankRow: Sendable, Identifiable {
+    public let id: Int
+    public let ticker, name, above, hold, stood: String
+}
+
+extension Compared {
+    /// The rows a quick look keeps.
+    public var scanned: [CompareRow] { rows.filter { $0.name == "Price" || $0.name.hasPrefix("Growth") || $0.name == "Worst drop" } }
+
+    /// Best first by one strategy, or by the typical one. Those that weren't tested come last.
+    public func ranked(by strategy: String?) -> [RankRow] {
+        guard let rank else { return [] }
+        let above = rank.strategies.first { $0.id == strategy }?.above ?? rank.typical
+        let order = tickers.indices.sorted { a, b in
+            switch (above[a], above[b]) {
+            case let (x?, y?): x == y ? a < b : x > y
+            case (_?, nil): true
+            case (nil, _?): false
+            case (nil, nil): a < b
+            }
+        }
+        return order.map { i in
+            RankRow(id: i, ticker: tickers[i].ticker, name: tickers[i].name, above: above[i].map(points) ?? "Not tested", hold: rank.hold[i].map(percent) ?? "Not known",
+                    stood: rank.tested[i] == 0 ? "Not tested" : "\(rank.wins[i]) of \(rank.tested[i])")
+        }
+    }
+}
+
+/// 0.044 becomes "+4.4 points".
+private func points(_ v: Double) -> String {
+    let shown = (v * 1000).rounded() / 10
+    return "\(shown > 0 ? "+" : shown < 0 ? "−" : "")\(abs(shown).formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US")))) points"
+}
+
+extension Compared.Rank {
+    /// How many would stand out by chance.
+    public var luck: String {
+        let number = { (n: Int) in ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].indices.contains(n) ? ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] : "\(n)" }
+        let each = Set(tested), said = "\(number(tested.count)) tickers", tried = each.count == 1 && each.first! > 0 ? "\(said) and \(number(each.first!)) strategies is \(tries) tries" : "\(said) got \(tries) tries between them"
+        let chance = expected.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US")))
+        return "\(tried.prefix(1).uppercased() + tried.dropFirst()), so luck alone would make about \(chance) stand out. \(lucky == 0 ? "None" : "\(number(lucky).prefix(1).uppercased() + number(lucky).dropFirst())") did."
     }
 }
 

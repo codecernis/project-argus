@@ -12,6 +12,8 @@ SETS = {
     "2": {"tickers": ["NVDA", "1155.KL"]},
     "3": {"tickers": ["NVDA", "1155.KL", "SPY"]},
     "4": {"tickers": ["MP", "HOGS.L", "U11.SI", "ZS=F"], "range": "Max"},
+    "6": {"tickers": ["NVDA", "1155.KL", "SPY", "MU", "AAPL", "U11.SI"]},
+    "8": {"tickers": ["NVDA", "1155.KL", "SPY", "MU", "AAPL", "U11.SI", "TSLA", "MP"]},
 }
 (HOME / "compare-shots").mkdir(exist_ok=True)
 engine = subprocess.Popen([ROOT / ".venv/bin/argus", "compare"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)

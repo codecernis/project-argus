@@ -7,7 +7,7 @@ private struct AddSpot: PreferenceKey {
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }
 
-/// Two to four tickers side by side. The names stay put, the page scrolls under them, and the strategies open beside it.
+/// Two to eight tickers side by side. The names stay put, the page scrolls under them, and the strategies open beside it.
 struct ComparePage: Explains {
     @ObservedObject var m: Model
     @ObservedObject var c: Comparing
@@ -105,7 +105,7 @@ struct ComparePage: Explains {
             Button { if c.adding { c.close() } else { c.open() } } label: { Label("Add", systemImage: "plus") }.buttonStyle(Pill())
                 .help("Add a ticker").accessibilityLabel("Add a ticker").anchorPreference(key: AddSpot.self, value: .bounds) { $0 }
         } else {
-            Text("Four at most").font(.system(size: 12)).foregroundStyle(Theme.subtext).lineLimit(1).fixedSize().frame(height: 28)
+            Text("Eight at most").font(.system(size: 12)).foregroundStyle(Theme.subtext).lineLimit(1).fixedSize().frame(height: 28)
         }
     }
 
@@ -136,14 +136,17 @@ struct ComparePage: Explains {
                     Chips { menu; ranging(c) }
                 }
                 if c.picks.count < 2 {
-                    plainly(c.picks.isEmpty ? "Add a ticker to compare." : "Add another to compare it with.", "Up to \(Comparing.most), side by side.")
+                    plainly(c.picks.isEmpty ? "Add a ticker to compare." : "Add another to compare it with.", "Up to eight, side by side.")
                 } else if let r = c.reply {
                     VStack(alignment: .leading, spacing: Space.cards) {
-                        money(r)
-                        CompareChart(c: c, r: r, height: chartHeight(window: window.height), width: content - Space.inside * 2)
-                        CompareTable(m: m, c: c, r: r, width: content - Space.inside * 2)
-                        if r.pairs != nil { ComparePairs(m: m, c: c, r: r) }
-                        quiet("Past prices, not advice. Adjusted for splits and dividends. Equal height is equal % gain. Company figures are Yahoo's, unchecked.")
+                        if let left = CompareView(r.tickers.count).left { quiet(left) }
+                        if r.rank != nil { CompareRank(m: m, c: c, r: r, width: content - Space.inside * 2) } else {
+                            money(r)
+                            CompareChart(c: c, r: r, height: chartHeight(window: window.height), width: content - Space.inside * 2)
+                            CompareTable(m: m, c: c, r: r, width: content - Space.inside * 2)
+                            if r.pairs != nil { ComparePairs(m: m, c: c, r: r) }
+                        }
+                        quiet(r.rank != nil ? "Past results, not advice." : "Past prices, not advice. Adjusted for splits and dividends. Equal height is equal % gain.\(r.grid == nil ? "" : " Company figures are Yahoo's, unchecked.")")
                     }
                     // The old answer stays while a new one is on its way.
                     .opacity(c.loading || c.testing != nil ? 0.55 : 1).animation(Motion.fade, value: c.loading)
@@ -352,7 +355,7 @@ private struct CompareTable: Explains {
                     }
                 }
             }
-            ForEach(r.rows, id: \.name) { row in
+            ForEach(r.grid == nil && r.tickers.count > 4 ? r.scanned : r.rows, id: \.name) { row in
                 let key = "help/compare-\(row.name)"
                 Divider().overlay(Theme.surface)
                 VStack(alignment: .leading, spacing: 8) {
