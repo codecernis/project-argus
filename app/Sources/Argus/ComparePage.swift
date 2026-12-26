@@ -38,6 +38,7 @@ struct ComparePage: Explains {
         .overlayPreferenceValue(AddSpot.self) { spot in
             GeometryReader { space in if c.adding, let spot { adder(under: space[spot], in: space.size) } }
         }
+        .saveCard(m.watching, c)
     }
 
     private var glides: Bool { twoColumns(pageWidth(inside, panel: true)) == twoColumns(pageWidth(inside, panel: false)) }
@@ -68,14 +69,21 @@ struct ComparePage: Explains {
 
     private var header: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { title; chips; add; Spacer(minLength: 8); strategies }
+            HStack(spacing: 12) { title; chips; add; Spacer(minLength: 8); save; strategies }
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) { title; Spacer(minLength: 8); save; strategies }
+                Chips { chips; add }
+            }
+            // Narrower still, Save joins the names.
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) { title; Spacer(minLength: 8); strategies }
-                Chips { chips; add }
+                Chips { chips; add; save }
             }
         }
         .frame(maxWidth: content + (beside ? Space.cards + panelWidth(inside) : 0)).frame(maxWidth: .infinity)
     }
+
+    private var save: some View { SavePill(w: m.watching, c: c) }
 
     @ViewBuilder private var title: some View {
         Button { m.back() } label: { Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 30, height: 30).background(Theme.surface, in: .circle).contentShape(.circle) }

@@ -32,6 +32,8 @@ final class Comparing: ObservableObject {
     /// The strategies beside the page, and the one it explains.
     @Published var panel = false
     @Published var strategy: String?
+    /// The watchlist it was opened from, or last saved as.
+    @Published var list: String?
     /// The strategy the ranking goes by, or nil for the typical one.
     @Published var rankedBy: String? {
         didSet { if rankedBy != oldValue, let first = reply?.ranked(by: rankedBy).first { say("Ranked again. First is \(first.ticker), \(first.above) a year against just holding.") } }
@@ -56,6 +58,8 @@ final class Comparing: ObservableObject {
     private let talker = Talker("compare"), finder = Talker("serve")
     private var live = false, remembers = false
     private var asked = 0, searched = 0
+    /// The currency last picked in the menu, which a watchlist's own doesn't change.
+    private var preferred = "MYR"
     private var work: Task<Void, Never>?, waiting: Task<Void, Never>?
     private var engine: Engine?
     /// Still to be tested, and already tested this time round.
@@ -66,7 +70,7 @@ final class Comparing: ObservableObject {
     /// Lets it run the engine. Pictures never call this. Only the real window remembers the currency.
     func goLive(remembering: Bool = true) {
         (live, remembers) = (true, remembering)
-        if remembering, let told = UserDefaults.standard.string(forKey: "compare.currency"), Self.currencies.contains(told) { currency = told }
+        if remembering, let told = UserDefaults.standard.string(forKey: "compare.currency"), Self.currencies.contains(told) { (currency, preferred) = (told, told) }
     }
 
     /// Not tested yet, so it has no page to open.
@@ -88,8 +92,18 @@ final class Comparing: ObservableObject {
     func start(_ ticker: String, _ name: String) {
         leave()
         (picks, reply, trouble, leftOut, panel, strategy, range) = ([Pick(ticker: ticker, name: name, slot: 0)], nil, nil, [], false, nil, "5Y")
-        rankedBy = nil
+        (rankedBy, list, currency) = (nil, nil, preferred)
         open()
+        ask()
+    }
+
+    /// A saved watchlist: its tickers, in its currency.
+    func load(_ saved: Watchlist) {
+        leave()
+        let named = (try? home.index())?.tickers ?? []
+        picks = saved.tickers.prefix(Self.most).enumerated().map { slot, t in Pick(ticker: t, name: named.first { $0.ticker == t }?.name ?? t, slot: slot) }
+        (reply, trouble, leftOut, panel, strategy, range) = (nil, nil, [], false, nil, "5Y")
+        (rankedBy, list, currency, ran) = (nil, saved.id, saved.currency, [])
         ask()
     }
 
@@ -133,9 +147,10 @@ final class Comparing: ObservableObject {
     }
 
     func use(currency: String) {
+        preferred = currency
+        if remembers { UserDefaults.standard.set(currency, forKey: "compare.currency") }
         guard currency != self.currency else { return }
         self.currency = currency
-        if remembers { UserDefaults.standard.set(currency, forKey: "compare.currency") }
         ask()
     }
 
@@ -257,7 +272,7 @@ final class Comparing: ObservableObject {
 
     func quit() { halt(); talker.stop(); finder.stop() }
 
-    private func explain(_ error: any Error) -> String {
+    func explain(_ error: any Error) -> String {
         guard let missing = error as? Engine.Missing else { return "The engine couldn't start: \(error.localizedDescription)" }
         return "The engine isn't \(missing.path.isEmpty ? "set" : "at \(missing.path)"). Build Argus again with scripts/build-app."
     }
