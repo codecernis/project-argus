@@ -4,12 +4,14 @@ import SwiftUI
 /// A slider with its name and value above it.
 struct Drag: View {
     let name, value: String, now, low, high, step: Double, tint: Color, move: @MainActor @Sendable (Double) -> Void
+    /// Taken hold of, or let go.
+    var held: (Bool) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) { quiet(name); Spacer(minLength: 8); Text(value).fontWeight(.semibold).monospacedDigit() }.accessibilityHidden(true)
             // Given a step, macOS draws a tick for every one.
-            Slider(value: Binding(get: { now }, set: move), in: low...max(high, low + step)).controlSize(.small).tint(tint).labelsHidden()
+            Slider(value: Binding(get: { now }, set: move), in: low...max(high, low + step), onEditingChanged: held).controlSize(.small).tint(tint).labelsHidden()
                 .accessibilityLabel(name).accessibilityValue(value)
                 .accessibilityAdjustableAction { move(min(high, max(low, now + ($0 == .increment ? step : -step)))) }
         }

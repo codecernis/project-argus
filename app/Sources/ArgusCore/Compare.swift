@@ -22,8 +22,8 @@ public enum CompareView: Sendable {
     public var left: String? {
         switch self {
         case .full: nil
-        case .scan: "Five or six get a quick look. Take it down to four for company figures, how they move together, and strategies."
-        case .rank: "Seven or eight are ranked by how the strategies did. Take it down to six for the chart and prices."
+        case .scan: "Five or six get a quick look. Take it down to four for company figures, how they move together, strategies and mixes."
+        case .rank: "Seven or eight are ranked by how the strategies did. Take it down to six for the chart and prices, or four for mixes."
         }
     }
 }

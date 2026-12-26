@@ -2,6 +2,9 @@ import Accessibility
 import ArgusCore
 import SwiftUI
 
+/// Everything a mix's answer depends on.
+private struct MixQuestion: Equatable { let tickers: [String], currency, range: String, mix: Watchlist.Mix }
+
 /// Tickers side by side: which ones, in what currency and range, and the engine's answer. Kept apart from `Model`, so opening one and coming back finds it as it was.
 final class Comparing: ObservableObject {
     static let most = CompareView.most
@@ -20,7 +23,7 @@ final class Comparing: ObservableObject {
     /// The test that's running before there's an answer.
     struct Running { var ticker: String, at: Int, of: Int, line: String }
 
-    @Published private(set) var picks: [Pick] = []
+    @Published private(set) var picks: [Pick] = [] { didSet { if picks.map(\.ticker) != oldValue.map(\.ticker) { resplit() } } }
     @Published private(set) var currency = "MYR"
     @Published private(set) var range = "5Y"
     @Published private(set) var reply: Compared?
@@ -31,8 +34,8 @@ final class Comparing: ObservableObject {
     /// The same ones, to try again.
     @Published private(set) var dropped: [Found] = []
     @Published private(set) var testing: Running?
-    /// The strategies beside the page, and the one it explains.
-    @Published var panel = false
+    /// The strategies beside the page, and the one it explains. Only one panel is open at a time.
+    @Published var panel = false { didSet { if panel { mixing = false } } }
     @Published var strategy: String?
     /// The watchlist it was opened from, or last saved as.
     @Published var list: String?
@@ -40,6 +43,21 @@ final class Comparing: ObservableObject {
     @Published var rankedBy: String? {
         didSet { if rankedBy != oldValue, let first = reply?.ranked(by: rankedBy).first { say("Ranked again. First is \(first.ticker), \(first.above) a year against just holding.") } }
     }
+
+    // The mix
+    @Published var mixing = false
+    /// How it's split, once the panel has been opened for these tickers.
+    @Published private(set) var split: Watchlist.Mix?
+    /// The newest answer, which may be to an older question. `mixFresh` says.
+    @Published private(set) var mixed: Mixed?
+    @Published private(set) var mixWaiting = false
+    @Published private(set) var mixTrouble: String?
+    /// The question `mixed` answers.
+    private var mixedFor: MixQuestion?, askingFor: MixQuestion?
+    private var mixAsked = 0
+    /// Where a slider's drag began, so every step of it is worked out from there.
+    private var began: (moving: Int, weights: [Int])?
+    private var sliding = false
 
     // Adding one
     @Published private(set) var adding = false
@@ -96,6 +114,7 @@ final class Comparing: ObservableObject {
     func start(_ ticker: String, _ name: String) {
         leave()
         (picks, reply, trouble, leftOut, panel, strategy, range) = ([Pick(ticker: ticker, name: name, slot: 0)], nil, nil, [], false, nil, "5Y")
+        (mixing, split, mixed) = (false, nil, nil)
         (rankedBy, list, currency, dropped) = (nil, nil, preferred, [])
         open()
         ask()
@@ -108,11 +127,15 @@ final class Comparing: ObservableObject {
         picks = saved.tickers.prefix(Self.most).enumerated().map { slot, t in Pick(ticker: t, name: named.first { $0.ticker == t }?.name ?? t, slot: slot) }
         (reply, trouble, leftOut, panel, strategy, range) = (nil, nil, [], false, nil, "5Y")
         (rankedBy, list, currency, ran, dropped) = (nil, saved.id, saved.currency, [], [])
+        // Saved with a mix, so it opens with it.
+        let kept = saved.mix.flatMap { $0.weights.count == picks.count && (2...4).contains(picks.count) ? $0 : nil }
+        (mixing, split, mixed, mixTrouble) = (kept != nil, kept, nil, nil)
         ask()
     }
 
     /// Several at once and one question, for `--time`.
     func begin(_ tickers: [String]) {
+        (mixing, split, mixed) = (false, nil, nil)
         picks = tickers.prefix(Self.most).enumerated().map { Pick(ticker: $1, name: $1, slot: $0) }
         ask()
     }
@@ -174,18 +197,23 @@ final class Comparing: ObservableObject {
         asked += 1      // at once, so an answer to what was there before can't pass for this one
         guard picks.count > 1 else {
             (reply, loading, trouble, panel, strategy) = (nil, false, nil, false, nil)
+            dropMix()
             return
         }
         // While a test runs, it's asked once that's done.
         guard live, work == nil else { return }
         (loading, trouble) = (true, nil)
-        do {
-            try talker.start { [self] line in heard(line) } ended: { [self] in
-                guard loading else { return }
-                fail("The comparison stopped before it answered.")
-            }
-        } catch { return fail(explain(error)) }
+        dropMix()       // the answer asks for it again
+        do { try listen() } catch { return fail(explain(error)) }
         talker.ask(CompareAsk(id: asked, tickers: picks.map(\.ticker), currency: currency, range: range))
+    }
+
+    /// One engine answers both the comparison and the mix.
+    private func listen() throws {
+        try talker.start { [self] line in heard(line) } ended: { [self] in
+            if mixWaiting { failMix("The mix stopped before it answered.") }
+            if loading { fail("The comparison stopped before it answered.") }
+        }
     }
 
     /// The old answer goes too, or it would sit under choices it doesn't match.
@@ -197,7 +225,10 @@ final class Comparing: ObservableObject {
 
     private func heard(_ line: Data) {
         let read = JSONDecoder()
-        guard let head = try? read.decode(CompareHead.self, from: line), head.id == asked else { return }      // an older question's answer
+        guard let head = try? read.decode(CompareHead.self, from: line) else { return }
+        // A mix's questions are numbered below nothing, so the two can't be taken for each other.
+        if head.id < 0 { return heardMix(line) }
+        guard head.id == asked else { return }      // an older question's answer
         if let why = head.trouble { return fail(why) }
         if let untested = head.untested, !untested.isEmpty {
             loading = false
@@ -212,8 +243,90 @@ final class Comparing: ObservableObject {
         (reply, loading) = (got, false)
         say("Compared \(got.tickers.map(\.ticker).joined(separator: ", ")).\(changed ? new.left.map { " " + $0 } ?? "" : "")")
         if let strategy, got.grid?.strategies.contains(where: { $0.id == strategy }) != true { self.strategy = nil }
-        if got.grid == nil { panel = false }
+        if got.grid == nil { panel = false; mixing = false }
+        // The figures it was counted from may be newer than the mix's.
+        if mixShown { askMix() } else { mixed = nil }
         answered()
+    }
+
+    // MARK: The mix
+
+    /// Two to four, with an answer to put it beside.
+    var canMix: Bool { (2...4).contains(picks.count) && reply?.grid != nil }
+    var mixShown: Bool { mixing && canMix }
+    /// What a question about the mix would say now.
+    private var question: MixQuestion? { split.map { MixQuestion(tickers: picks.map(\.ticker), currency: currency, range: range, mix: $0) } }
+    /// Whether the answer is to what's chosen now. If not, it's dimmed until the new one comes.
+    var mixFresh: Bool { mixed != nil && !mixWaiting && mixedFor == question }
+    /// The answer, if it can be drawn over the comparison that's showing: same tickers, currency and range.
+    var mixDrawn: Mixed? {
+        guard mixShown, let mixed, let was = mixedFor, let reply, was.tickers == picks.map(\.ticker), was.currency == reply.currency, was.range == reply.range else { return nil }
+        return mixed
+    }
+
+    func toggleMix() {
+        guard !mixing else { return mixing = false }
+        (panel, strategy, mixing) = (false, nil, true)
+        if split == nil { split = Watchlist.Mix(weights: equally(picks.count), strategy: "hold", reset: true) }
+        if !mixFresh { askMix() }
+    }
+
+    /// A slider was taken hold of, or let go.
+    func slide(_ moving: Int, _ held: Bool) {
+        sliding = held
+        began = held ? split.map { (moving, $0.weights) } : nil
+    }
+
+    func drag(_ i: Int, to value: Double) {
+        guard let now = split else { return }
+        let from = began.flatMap { $0.moving == i ? $0.weights : nil } ?? now.weights
+        set(Watchlist.Mix(weights: sharing(from, moving: i, to: Int(value.rounded())), strategy: now.strategy, reset: now.reset))
+    }
+
+    func use(strategy: String) { if let now = split { set(Watchlist.Mix(weights: now.weights, strategy: strategy, reset: now.reset)) } }
+    func use(reset: Bool) { if let now = split { set(Watchlist.Mix(weights: now.weights, strategy: now.strategy, reset: reset)) } }
+
+    private func set(_ next: Watchlist.Mix) {
+        guard next != split else { return }
+        split = next
+        askMix()
+    }
+
+    /// The newest question wins. While the comparison is on its way, its answer asks.
+    private func askMix() {
+        guard live, !loading, work == nil, mixShown, let question, question.tickers.allSatisfy({ t in reply?.tickers.contains { $0.ticker == t } == true }) else { return }
+        mixAsked += 1
+        (mixWaiting, mixTrouble, askingFor) = (true, nil, question)
+        do { try listen() } catch { return failMix(explain(error)) }
+        talker.ask(MixAsk(id: -mixAsked, tickers: question.tickers, currency: question.currency, range: question.range, mix: question.mix))
+    }
+
+    private func heardMix(_ line: Data) {
+        guard mixWaiting, let got = try? JSONDecoder().decode(MixReply.self, from: line), got.id == -mixAsked else { return }
+        if let why = got.trouble { return failMix(why) }
+        if let untested = got.untested, !untested.isEmpty { return failMix("\(untested.joined(separator: ", ")) \(untested.count == 1 ? "isn't" : "aren't") tested any more. Try again to test.") }
+        guard let answer = got.mix else { return failMix("The mix's answer couldn't be read.") }
+        (mixed, mixedFor, mixWaiting) = (answer, askingFor, false)
+        if !sliding { say(answer.spoken) }
+    }
+
+    private func failMix(_ why: String) {
+        (mixed, mixWaiting, mixTrouble) = (nil, false, why)
+        say(why, first: true)
+    }
+
+    /// No answer is awaited any more.
+    private func dropMix() {
+        mixAsked += 1
+        (mixWaiting, mixTrouble) = (false, nil)
+    }
+
+    /// Other tickers start equal again. Above four, or under two, there's no mix.
+    private func resplit() {
+        dropMix()
+        (mixed, began, sliding) = (nil, nil, false)
+        if !(2...4).contains(picks.count) { (mixing, split) = (false, nil) }
+        else { split = mixing ? Watchlist.Mix(weights: equally(picks.count), strategy: split?.strategy ?? "hold", reset: split?.reset ?? true) : nil }
     }
 
     private func drop(_ ticker: String, because why: String) {
@@ -287,7 +400,8 @@ final class Comparing: ObservableObject {
     func leave() {
         halt()
         asked += 1
-        (adding, loading) = (false, false)
+        dropMix()
+        (adding, loading, began, sliding) = (false, false, nil, false)
     }
 
     /// Back on the page: a result may have changed meanwhile.
@@ -361,4 +475,8 @@ final class Comparing: ObservableObject {
         if let reply { (range, currency) = (reply.range, reply.currency) }
     }
     func pretend(found: [Found]) { self.found = found }
+    func pretend(mix: Watchlist.Mix, answer: Mixed? = nil, waiting: Bool = false, trouble: String? = nil) {
+        (mixing, split, mixed, mixWaiting, mixTrouble) = (true, mix, answer, waiting, trouble)
+        mixedFor = answer == nil ? nil : question
+    }
 }
