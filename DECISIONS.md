@@ -181,6 +181,9 @@ Calls made while building from the [handover](docs/superpowers/specs/2026-12-26-
 | Opening a list uses its currency, without changing the one you last picked | A list for Singapore shouldn't move everything else |
 | The range isn't kept in a list | The handover lists the tickers, the currency and the mix |
 | Testing old tickers again keeps their old figures if it fails | Old figures with a date beat none |
+| A mix resets on the first day of the year when every market in it is open | Nobody can trade in a closed one |
+| A mix has to be in one currency, so without rates it's refused | Adding up growth in different money isn't a mix anyone could hold |
+| Each ticker beside a mix is just held, even when the mix uses a strategy | That's the plain choice it has to beat |
 | The small program that clicks through the window isn't in the repo | It's a test tool with one user, and would need upkeep |
 
 For Kyle, from the reviewers: they'd like the comparison to start with where each ticker stands now. It's in [IDEAS.md](IDEAS.md), not built. The handover says the five-or-six view has "no explanations"; each row kept its **?**, because the beginner used them.
