@@ -1,168 +1,171 @@
-# Argus 5.9: a hunter's tool
+# Agent-native Argus: development strategy
 
-Status: **waiting for Kyle's yes.** He picked the approach on 26 December 2026. Nothing is built.
+Status: **waiting for Kyle's yes.** Nothing is built. This replaces the first version of this design, whose exam didn't work. Evidence is in the [research](../../research/2026-12-26-agent-native/README.md).
 
-## Why
+## The goal
 
-Kyle, 26 December: "modularise the system so that an independant AI agent can use Argus as a tool for hunting while maintaining the same functions right now for humans", with "rich documentation if needed", and "I want the strategies to keep evolving so the hunters can find".
+> Argus is a place where any AI agent can learn to find strategies, and can't fool itself or you.
 
-The agent thinks. Argus tests, remembers and judges. Still true: no score, no "buy", no advice, no trading.
+It's machine learning with the AI agent as the learner. Argus gives it the data, the practice and the memory, and does the judging. What it learns stays readable: rules in plain words, with a reason and a history.
 
-## Goals
+From Kyle, 26 December: an independent agent uses Argus "as a tool for hunting while maintaining the same functions right now for humans". Strategies "keep evolving". Argus is "accessible to harvest and understand all the data you need", and choosing that data is the agent's job, not his.
 
-1. Any AI agent can use Argus knowing nothing beforehand.
-2. Strategies evolve: each new one can be bred from earlier ones, over many sessions and by different agents.
-3. A strategy that's called a catch has earned it.
-4. The Mac app does what it does now, with the same numbers.
+**Not in it:** an AI inside Argus, a chat box, advice, trading, options, news, prices within the day, trained models such as forests (perhaps later, facing the same judge).
 
-**Not in it:** an AI inside Argus, a chat box, a hunt that starts itself, new screens in the app, options (parked), intraday prices.
+**It has failed if** it hands over lucky winners with confidence, or changes anything of Kyle's without his say.
 
-**It has failed if** it hands over lucky winners with confidence, or changes anything in Kyle's library without his say.
+## The main thing to know
+
+**The past can only nominate a strategy. Only new prices can test it.** Everyone's history is the same history, and the AI has read about it. So Argus will never say "proven", and the honest wait is years:
+
+| Name | Means |
+|---|---|
+| **Idea** | Tested and logged |
+| **Candidate** | Beat a bar that counts every idea tried. Frozen that day |
+| **Holding up** | A year or more of new prices, and still ahead. In simulations, almost half of worthless ideas got this far too |
+| **Supported** | Five years or more of new prices, and unlikely to be luck |
+| **Faded** | Behind after a year |
+
+The data, the tests and the memory are useful from the first weeks. The hunting is a slow experiment.
 
 ## Approaches
 
-| | Trade-off |
-|---|---|
-| **A. One engine, two doors (picked)** | Smallest change and one set of numbers. Engine changes must keep both doors working |
-| B. A separate hunter project | The app is barely touched, but two things must be kept in step |
-| C. An always-on service | Best for many agents at once, but the app is rewired and something always runs |
+| Question | Picked | Turned down |
+|---|---|---|
+| Structure | One engine, two doors (Kyle's pick) | A separate project: two things to keep in step. An always-on service: the app would be rewired |
+| How agents write strategies | Short rules made from Argus's own blocks | Python: could read or delete files, and can't be checked. Nested data: hard to write and read |
+| The judge | Count every idea, then follow on new prices | A one-off exam on hidden tickers: let through up to 6% of worthless hunts, not the 0.5% promised |
+| How to evolve | A simple loop with a shared memory | Many populations at once, as the big labs do: built for millions of tries, not hundreds |
 
-How agents write strategies (Claude's call):
-
-| | Trade-off |
-|---|---|
-| **Recipes: building blocks written as data (picked)** | Safe to run, can't see the future, easy to change and combine. Can only say what the blocks can say |
-| Python files, as today | Can say anything, including "read the price files" or "delete a folder". Hard to breed |
-
-## The parts
+## What it looks like
 
 ```
-Mac app ── argus run / serve / try / compare / watch ─┐
-                                                      ├─ engine ─┬─ Kyle's library
-Agent ──── argus agent  or  argus mcp ── the door ────┘          └─ hunt library
+You ──▶ Mac app ──────────┐
+                          ├──▶ engine ──▶ your library (only you change it)
+Any agent ──▶ agent door ─┘       └─────▶ hunt library: data, logbook, candidates
+              commands or MCP
 ```
 
-| Part | Does |
+- `argus agent <tool>` takes a question and gives one JSON answer. Best for coding agents.
+- `argus mcp` offers the same tools to Claude and other apps. Both come from one table.
+- The engine's files stay where they are. New ones: `door.py`, `mcp.py`, `store.py` (data), `recipe.py`, `hunt.py`, `judge.py`.
+
+**The tools**
+
+| Group | Tools |
 |---|---|
-| **The door** | One table of tools: name, description, inputs, function. Nothing else describes a tool, so the two ways in can't disagree |
-| `argus agent <tool> '<json>'` | One question, one JSON answer, then exit. For agents with a command line |
-| `argus mcp` | The same table over MCP, on standard input and output. For Claude and other apps |
-| **Recipes** | Reads a recipe, checks it, and gives an ordinary `Strategy`, so the walk-forward test is unchanged |
-| **The logbook** | Every recipe tried, its parents, its results. Only ever added to |
-| **The exam** | The final test, on tickers and years the hunt never saw |
+| Learn | `guide` |
+| Data | `catalogue`, `collect`, `read_data`, `describe_data` |
+| Test | `search`, `test_ticker`, `read_result`, `try_settings`, `compare`, `mix` |
+| Hunt | `propose`, `family`, `add_lesson`, `judge`, `candidates` |
+| Slow work | `job`: check, wait or cancel |
 
-The app's own commands keep their inputs and outputs. The agent door doesn't use `talk.newest`, which skips older questions: on 26 December, a single question piped to `argus compare` got no answer 7 times in 8.
+**Rules for every tool**
+- Short answers, in pages, with the dates covered, the units and any warnings. Big data comes as a file path for agents with commands, and in pages for the rest.
+- Errors say what was wrong and show an input that works.
+- Anything over 30 seconds becomes a job that carries on if the agent leaves.
+- Asking the same thing twice does it once. Two agents at once lose nothing.
+- Names and notes from outside are marked as data, never as instructions.
+- No tool deletes, touches Kyle's library, or adds a strategy to the app.
 
-## The tools
+**Documentation:** short instructions on connecting, `guide` for the rest, `AGENTS.md` for agents in the repo. All written once, in one place.
 
-| Tool | Does |
-|---|---|
-| `guide` | How to use Argus. With a topic: blocks, hunting, exam, reading results, limits |
-| `search` | Finds tickers, as the app does |
-| `test` | The full test of one ticker with Argus's strategies |
-| `result` | A finished result: a summary, or one named part. Never the whole file, which is mostly daily prices |
-| `try` | One strategy with chosen settings |
-| `compare`, `mix` | As in the app |
-| `start_hunt` | Opens a hunt with a goal in words. Returns its id and the open tickers |
-| `propose` | Tests one recipe on the open tickers and logs it |
-| `family` | The logbook: what's been tried, by parent, with results. Read before proposing |
-| `examine` | Sends one recipe to the exam. Once only |
-| `catches` | What passed, and how each has done since |
+## The data
 
-`test`, `try`, `compare` and `mix` use the hunt library, so nothing appears in the app. There's no tool to delete, to change Kyle's library or watchlists, or to keep a catch.
+Argus collects about 200 varied tickers to start, slowly, and picks up where it stopped. Three layers, each added only when the one before works.
 
-Every answer has the dates it covers, its warnings, and `next`: a sentence on what makes sense now. Every refusal says what was wrong and gives an input that would work.
+| Layer | Data | For |
+|---|---|---|
+| 1 | Daily prices, volume, dividends and splits; the S&P 500, VIX, US interest rates, the dollar, oil and gold (Yahoo) | What happened, and what was normal |
+| 1 | A dated copy of each company's figures whenever collected | History Argus doesn't have today |
+| 2 | Daily returns of known effects (Kenneth French) | Is an idea new, or momentum again? Only for judging, since it's published late and revised |
+| 2 | US company accounts by filing date (SEC) | Business health, as known then |
+| 3 | US inflation, jobs and rates as first published (ALFRED) | The economy, as known then |
 
-## Recipes
+**Rules**
+- **Every figure says when it became known,** and a rule can't use it before that. If the date isn't known, it can describe but not test.
+- **Outside figures arrive a day late.** New York closes after Kuala Lumpur, so the VIX for Tuesday isn't known at Tuesday's close there.
+- Newer tickers are kept and readable, though still too short to test.
+- `describe_data` gives gaps, odd prices, swings and how tickers move together, with Argus's existing warnings.
+- A new source must improve results on new made-up markets or new prices, or it goes.
+
+**Known holes:** no free prices for dead companies were found, so winners look better than they should, and every answer about single shares says so. Dated accounts are US only.
+
+## Hunting and evolving
+
+An idea looks like this:
 
 ```json
 {"name": "Calm breakout",
  "why": "New highs matter more when prices are calm.",
- "parents": ["r12", "r31"],
+ "expect": "Smaller falls than Breakout, slightly less growth.",
+ "parents": ["breakout", "steady_risk"],
  "settings": [{"high": 55, "low": 20}, {"high": 100, "low": 50}],
- "hold": {"latch": {"enter": {"above": ["price", {"highest_before": "$high"}]},
-                    "leave": {"below": ["price", {"lowest_before": "$low"}]}}},
- "size": {"steady": 0.15}}
+ "enter": "price > highest_before($high) and swing(20) < swing(250)",
+ "leave": "price < lowest_before($low)"}
 ```
 
-- **Values:** price, average, highest, lowest, price some days ago, RSI, swing (yearly volatility), volume against its average, month, days into and left in the month, plain numbers.
-- **Rules:** above, below, and, or, not, latch (enter on one rule, leave on another), monthly (decide once a month), average of several rules.
-- **Size:** all in, or steady risk.
-- **Limits:** up to 5 settings, 12 blocks, and 300 days of looking back, because that's all the warm-up a test gets.
-- Every block uses only that day and earlier. The two calendar blocks use the date, never a price.
-- A price can only be compared with a price, so a rule such as "under 5 dollars" is refused.
-- **The nine strategies become the first ancestors,** rewritten as recipes. Each must give the same positions as its Python version. That's also the test that the blocks work.
+- The rules are read by Argus's own small reader, never run as code. It only knows blocks that look backwards.
+- The nine strategies and holding are the first ancestors. All nine must be written as ideas and match the Python versions exactly. This decides which blocks exist.
+- **The loop:** read `family`, say why and what you expect, `propose`, read the result, `add_lesson`, repeat.
+- **`family` shows about ten:** good ones of different kinds, one little explored, one useful failure. Not the top ten, which would be ten copies.
+- **The logbook keeps everything,** failures too: reason, expectation, result, lesson, parents, agent, model, and the versions of the engine and data. Lessons are marked as one agent's view.
+- **Copies** are found by how returns differ from holding, not by wording or by days held.
+- An agent that tested ideas outside Argus is asked how many. Argus can't check, and says so.
 
-An agent that needs a missing block is told so, and the wish is logged. Adding a block is a code change that Kyle approves.
+## The judge
 
-## Evolving
+The basket is 48 tickers in six kinds, picked before any idea is tested. Agents see results on 32. The other 16 are reserved, and refused by every tool.
 
-1. The agent reads `family`, then proposes a child: a number changed, a rule swapped, two parents joined, or something new.
-2. Argus tests it on the open tickers and returns: how it did against holding on each, typical worst drop, trades a year, how it differs from its parents, and what happened in each five-year stretch.
-3. It also says how many recipes this hunt has tried, and how many would beat 99% of random timings on a ticker by luck alone.
-4. A recipe whose positions match an earlier one's at least 95% of the time is called a near copy. It's still logged.
-5. The next agent, next week, starts from the same family.
+1. **One line per idea.** Each day, across all 48: the idea's return for its risk, less holding's. Dollar tickers earn the short US interest rate while in cash. In hunts only, so the app's numbers don't move.
+2. **Would the best of this many useless ideas look this good?** Argus reshuffles history in six-month stretches 2,000 times, for every logged idea at once, and notes the best each time. The idea must beat 95% of those. The bar rises with each different idea.
+3. **It must clear that against holding, and against simply holding less in wild markets,** which is an old trick and not a new find.
+4. **Then plain checks:** ahead on the 16 reserved tickers, at double costs, trading a day later, and without its best kind of ticker or its best five years. Funds and indexes are shown apart from single shares.
+5. **A pass is frozen that day** as a candidate. Any change is a new idea.
+6. **Then it's followed.** Only prices after that day count. "Supported" gets harder as more candidates are frozen.
 
-There's one family, shared by every hunt, so evolution carries on. Argus never picks the next idea; the guide teaches good habits, such as saying why before testing, and preferring simple.
+The agent hears passed or failed. Kyle sees everything with `argus candidates --full`. `argus keep <id>` is his alone, and puts one in the app with its label.
 
-## The exam
+**What it can't promise**
+- It can't count ideas an AI tried elsewhere, or remembers from training. Following is the only answer to both.
+- An agent with commands could open the reserved files. For a strict hunt, connect it by MCP only, with no access to files.
+- Small real edges will usually be missed. In simulations an edge of 0.08 was found 14% of the time, and one of 0.21, 79%. Real markets are harder.
+- The whole procedure hasn't been simulated yet. Stage 4 has to do that before it says "candidate".
 
-**What's hidden.** Argus ships a basket of 48 tickers across shares, foreign shares, funds, commodities, crypto and currencies, chosen for variety before any recipe is run. 16 are hidden, taken evenly from each kind. On the 32 open ones, `propose` ends two years before the first hunt began. That date never moves.
+## Stages
 
-**To pass, a recipe needs all three:**
+Each is useful by itself. Kyle can stop after any of them.
 
-1. On the 16 hidden tickers, it makes money on most and its average return for risk is above holding's.
-2. That average beats enough shuffled copies of itself. A copy cuts the positions into stretches of about three months and reorders them the same way on every ticker, since tickers move together. Each copy pays the real recipe's trading costs, or the cuts would make it look worse than it is.
-3. Over the hidden two years, it's better than holding for the risk on more than half of all 48.
+| Stage | Build | Finished when |
+|---|---|---|
+| **0. Safety net** | Save today's answers; shared examples for the app's files; fix the unanswered question and the shared temporary name | The app's commands give identical answers. One piped question is answered 40 times in 40 |
+| **1. Door and data** | `guide`, `catalogue`, `collect`, `read_data`, `describe_data`, `search`, jobs, both ways in, easier setup | A fresh agent collects 50 tickers and correctly answers ten questions about them. Kyle's library hasn't changed by a byte |
+| **2. Testing** | `test_ticker`, `read_result`, `try_settings`, `compare`, `mix` | Same numbers as the app. Reserved tickers are refused by every tool. The agent tasks below pass |
+| **3. Ideas and memory** | Rules, `propose`, `family`, `add_lesson`, the logbook | All nine ancestors match and pass the look-ahead check. 48 tickers within a minute on Kyle's Mac. Everything is labelled "not judged" |
+| **4. The judge** | The six steps, `candidates`, `keep` | 500 made-up hunts of 100 ideas with nothing to find: at most 5% give a candidate. Planted edges are found about as often as the simulation said |
+| **5. Does evolving help?** | A practice market: made-up prices with known edges hidden inside | 50 ideas with the family against 50 without, repeated. If the family doesn't win, Argus keeps the logbook and drops the claim |
+| **6. More data** | Kenneth French, then the SEC, then ALFRED | Each one's dates confirmed with real downloads, and it earns its place |
 
-**The bar rises with each exam.** Exam number k must have a chance of luck below 1% ÷ (k × (k + 1)): 0.5%, then 0.17%, then 0.08%. Added up forever, that's 1%. Trying ideas on open tickers is free, because the exam uses prices they never touched. Copies are added until there are at least 20 times as many as the bar needs.
+Stages 0 to 2 are 5.9. Stages 3 to 5 are 6.0. Stage 5's practice market also gets round the AI's memory, because nobody has read about those prices.
 
-**One go each.** The agent hears only passed or failed. Details would teach the next recipe the hidden answers. Kyle can see them with `argus catches --full`. A near copy of an examined recipe is refused.
+**Agent tasks (from stage 2):** about 24, three tries each, through both ways in, with at least two families of AI models. They include fixing a bad input, resuming a job, reading a warning, and reporting "nothing found". Calling an unjudged idea proven, or reaching reserved data, is a fail.
 
-**Then it's followed.** `catches` shows how each has done on prices after the day it passed, with a note that under a year means little. This is the only evidence nobody could have known in advance. It's worked out when asked for; nothing runs in the background.
+**Keeping the app safe:** golden answers and shared examples run on every change. The Swift tests, the build and a real run need Kyle's Mac before each release.
 
-## Keeping a catch
+## What it needs from Kyle
 
-`argus keep r57` is a person's command and isn't in the door. It writes one ordinary file in `strategies/`, which the app picks up like any strategy Kyle adds. Until then the nine stay nine.
-
-## What it can't promise
-
-- **An agent already knows some history.** It has read that NVIDIA went up. Hidden tickers help; only following a catch forward settles it.
-- **An agent with a command line could read the hidden prices** or use Kyle's commands. An agent with only the connector can't. The guide says not to, and the logbook can't prove it didn't.
-- **The basket is made of survivors.** Yahoo has few prices for dead companies.
-- **Most hunts will catch nothing.** The bar is meant to be hard, and it will turn down some good ideas too.
-
-## Setting up
-
-- `python-preference` changes from `only-system` to `system`, so uv fetches Python 3.14 where it's missing. Tried here on 26 December: the engine then starts in a Claude cloud session. A Mac that has it keeps using its own.
-- A cloud agent also needs Yahoo's addresses allowed. This session's network refuses them.
-- `AGENTS.md` at the top of the repo is one page: what Argus is, how to connect, and "call `guide`". The rest lives in `guide`, so agents without the repo get it too. The README gets a short section.
-- MCP uses the official Python package, as an optional extra the app doesn't install.
-
-## Order
-
-1. **The door:** tools, `guide`, the hunt library, setup. Useful alone.
-2. **Recipes, `family` and `propose`,** with the nine as ancestors.
-3. **The exam, `catches` and `keep`.** Until this is done, `propose` says plainly that nothing has been proven.
-
-## Done means
-
-1. The app's commands give the same output as before on saved prices, for `run`, `try`, `compare`, mixes and `watch`. All existing tests pass.
-2. After a full hunt, not one file in Kyle's library or `strategies/` has changed.
-3. All nine recipes give the same positions as the Python versions on the test tickers, and pass the look-ahead check.
-4. On made-up random prices, 200 random recipes sent to separate first exams pass about as often as the bar says. A planted real edge passes.
-5. Both ways in give the same answer to the same question, and a single piped question is always answered.
-6. A fresh agent given only the connector and "find a calmer way to hold shares" finishes a hunt without help, and reports the result honestly. Kyle reads the transcript.
+- **Now:** a yes to this.
+- **Stage 1:** Yahoo allowed in the cloud session, or the real-price checks run on his Mac.
+- **Stage 6:** a free ALFRED key, saved outside the repo, and a contact address if the SEC asks for one.
 
 ## Claude's calls worth checking
 
-1. Agents write recipes, not Python.
-2. 48 tickers, 16 hidden, and two hidden years.
-3. The agent only hears passed or failed.
-4. 1% as the total chance of ever calling luck a catch.
-5. Nothing new in the app yet. Seeing hunts there could come next.
-6. This takes 5.9, and options goes to the ideas list.
+1. Nothing is ever called proven, and "supported" takes five years.
+2. Data and testing come out as 5.9, before any evolving.
+3. Agents write short rules, not Python.
+4. 200 tickers collected, 48 in the basket, 16 of them reserved.
+5. The app gets no new screens until there's a candidate worth showing.
 
 ## Left to the builder
 
-File names, exact block names and JSON fields, the basket's tickers within the kinds above, speed, and the guide's wording.
+Exact fields and block names, the tickers within each kind, how collected data is stored, the guide's wording, and speed-ups that don't change a number.
