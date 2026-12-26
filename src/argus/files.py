@@ -1,6 +1,7 @@
 """Where Argus keeps its data, and safe writing."""
 import json
 import os
+import tempfile
 from pathlib import Path
 
 
@@ -12,9 +13,10 @@ def home() -> Path:
 def write_json(path: Path, data) -> None:
     """Swap the finished file in, so nobody ever reads half of one."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    handle, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")     # one each, for threads too
     try:
-        temp.write_text(json.dumps(data, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+        with open(handle, "w", encoding="utf-8") as file:
+            file.write(json.dumps(data, separators=(",", ":"), allow_nan=False))
         os.replace(temp, path)
     finally:
-        temp.unlink(missing_ok=True)
+        Path(temp).unlink(missing_ok=True)
