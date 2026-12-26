@@ -294,8 +294,10 @@ def rank(books: list[Book], currency: str, name: str) -> dict:
     luck = [[s for s in b.r["strategies"] if s["luck"] is not None] for b in books]
     wins, tries = [sum(map(report.stands_out, one)) for one in luck], sum(map(len, luck))
     late = next(b for b in books if b.tested[0] == start)
-    other = max(b.tested[0] for b in books if b is not late)
-    without = f" Without it they'd start {month(other)}, and the order could change." if start - other > np.timedelta64(365, "D") else ""
+    rest = [b for b in books if b is not late]
+    other, _ = shared([(b.tested, b.hold) for b in rest], max(b.tested[0] for b in rest), end)
+    sooner = len(other) and days[0] - other[0] > np.timedelta64(365, "D")
+    without = f" Without it they'd start {month(other[0])}{', and the order could change' if len(rest) > SCAN else ''}." if sooner else ""
     everyday = np.unique(np.concatenate([b.tested for b in books]))
 
     def gap(day) -> str:

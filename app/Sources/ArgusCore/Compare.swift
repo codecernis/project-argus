@@ -301,7 +301,7 @@ extension Compared {
         guard let rank else { return "" }
         let one = rank.strategies.first { $0.id == strategy }, who = one?.name ?? "the strategies"
         let above = (one?.above ?? rank.typical).compactMap(\.self), held = above.count { points($0).hasPrefix("−") }
-        return "Just holding did better on \(held == 0 ? "none" : "\(held)") of \(above.count). First here means \(held == above.count ? "\(who) fell short by least" : "\(who) beat holding by most"), not that it's the best one to own."
+        return "Just holding did better on \(held == 0 ? "none" : "\(held)") of \(above.count). First here means \(held == above.count ? "\(who) fell short by least" : above.contains { points($0).hasPrefix("+") } ? "\(who) beat holding by most" : "\(who) came closest to holding"), not that it's the best one to own."
     }
 }
 
@@ -324,7 +324,7 @@ extension Compared.Rank {
         let number = { (n: Int) in ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].indices.contains(n) ? ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] : "\(n)" }
         let each = Set(tested), said = "\(number(tested.count)) tickers", tried = each.count == 1 && each.first! > 0 ? "\(said) and \(number(each.first!)) strategies is \(tries) tries" : "\(said) got \(tries) tries between them"
         let chance = expected.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US")))
-        return "\(tried.prefix(1).uppercased() + tried.dropFirst()), so luck alone would make about \(chance) stand out. \(lucky == 0 ? "None" : "\(number(lucky).prefix(1).uppercased() + number(lucky).dropFirst())") did, over all the years each was tested."
+        return "\(tried.prefix(1).uppercased() + tried.dropFirst()), so luck alone would make about \(chance) stand out at most. \(lucky == 0 ? "None" : "\(number(lucky).prefix(1).uppercased() + number(lucky).dropFirst())") did, over all the years each was tested."
     }
 }
 

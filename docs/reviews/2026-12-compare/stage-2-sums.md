@@ -53,3 +53,36 @@ The repo's files changed while I worked (uncommitted edits on top of b6a5d5b). I
 - Rates and the two-to-four sums, beyond the six-against-pairs match.
 
 I changed nothing in the repo. Scripts are in `/private/tmp/claude-501/s/872361377458/scratchpad/sums2`.
+
+## Second look, after the fixes
+
+**Four of the six faults are fixed and two are partly fixed. The sums still match exactly.** I tested 9f4d50f. The working copy changed again while I ran, so the notes and edge cases below come from a scratch export of that commit.
+
+My 400 sets show zero difference. Six against pairs is also unchanged.
+
+| Fault | Now |
+|---|---|
+| 1. "Stood out" | Fixed |
+| 2. "First here means" | Partly |
+| 3. Gap notes | Fixed |
+| 4. Strategy at zero | Fixed: NVDA's typical goes from −25.5 to −47.9 |
+| 5. "Over 99%" | Fixed |
+| 6. One definition | Partly |
+
+- **Fault 2:** 7 real set-and-strategy pairs still go wrong. Example: 1155.KL, AAPL, BZ=F, SPY, TSLA, U11.SI, ZS=F by Monthly trend. The top row shows 0.0 and the rest are negative, yet it says "beat holding by most" (`meaning`, `Compare.swift`).
+- **Fault 6:** the ranking and opening-page rows now agree, but the tally still counts luck alone (`report.py:113`). My made-up NVDA case gives a tally of 8 against 7 standing out. On real data both are 7.
+
+**Notes**
+- **All 3,003 real sets:** no false gap notes, and every start note and "without it" date is right.
+- **Two gaps, or one ending early inside another's:** right. With overlapping gaps, only the one that decides the date is named.
+- **Two starting late together:** the date is rightly left out, but only one ticker is named.
+- **Still wrong (made-up):** "without it" ignores gaps. It said January 2020 when SPY's gap ran to March 2021.
+
+**Broken or new**
+- The "under a year" advice can be wrong. With U11.SI ending June 2002, it says to take out TSLA, which doesn't help. An uncommitted edit seems to address this; I haven't tested it.
+- With seven tickers, "Without it… the order could change" leads to six, which has no ranking.
+- "Luck alone would make about 0.7 stand out" is now slightly high, since standing out also needs to beat holding for the risk. "At most about" would be right.
+
+**Not checked:** the app on screen, and Swift tests. I read the wording in the source.
+
+Fixed after this: "came closest to holding" when none did better, "at most" on the luck line, and "without it" now allows for gaps and says nothing of an order when six are left. The opening page still counts luck alone, because that is what its words say.
