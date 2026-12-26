@@ -242,13 +242,14 @@ def widen(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     return out, f"Widened the high or low on {days} to fit the open and close." if count else None
 
 
-def build(ticker: str, raw: pd.DataFrame, info: dict, now: datetime) -> Prices:
+def build(ticker: str, raw: pd.DataFrame, info: dict, now: datetime, least: int = 5) -> Prices:
+    """The prices cleaned, and what to say about them. Refused if they're under `least` years."""
     whole, missing = filled(raw)
     real, fakes = untraded(whole)
     frame, cut, wrong = usable(real)
     frame, widened = widen(frame)
     days = days_in_year(frame.index)
-    if len(frame) < 5 * days:
+    if frame.empty or len(frame) < least * days:
         wrong = wrong or (raw[PRICES] <= 0).any(axis=None)         # on a day left out, too
         raise (NoData if wrong else Young)(f"{ticker} needs 5 years of daily prices, and has {years(frame, days)}.")
     kind = info["kind"]

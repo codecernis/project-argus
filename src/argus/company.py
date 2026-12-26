@@ -162,7 +162,7 @@ def tidy(raw: dict, prices: pd.DataFrame, now: datetime) -> dict:
     priced, reports = text(info.get("currency")), text(info.get("financialCurrency"))
     eps, payout = number(info.get("trailingEps")), number(info.get("payoutRatio"))
     loss, paid = eps is not None and eps <= 0, share(info.get("dividendYield"))
-    if paid is None and not prices.Dividends[prices.index > prices.index[-1] - pd.Timedelta(days=365)].any():
+    if paid is None and len(prices) and not prices.Dividends[prices.index > prices.index[-1] - pd.Timedelta(days=365)].any():
         paid = 0.0
     told = sorted(raw["years"], key=lambda y: y["end"], reverse=True)
     years = [one_year(y, prices.Close, priced == reports) for y in told]
@@ -203,17 +203,24 @@ def at_the_time(prices: pd.DataFrame, info: dict, when: datetime) -> pd.DataFram
     return prices[~later].assign(Close=prices.Close * splits[splits > 0].prod())
 
 
-def held(ticker: str, prices: pd.DataFrame, upto: int | None = None) -> tuple[store.Fetch, dict] | None:
-    """The newest reply that can still be read, as of a fetch, and its figures as they were when it came."""
-    found = store.reply(ticker, upto)
+def read(found: tuple[store.Fetch, str, dict], prices: pd.DataFrame) -> dict | None:
+    """The figures from one saved reply, as they were when it came. None if it can't be read."""
+    fetch, form, reply = found
+    if form == "facts":         # from before the store, which kept only the figures
+        return reply
+    try:
+        return tidy(reply, at_the_time(prices, reply["info"], fetch.at), fetch.at)
+    except Exception:
+        return None
+
+
+def held(ticker: str, prices: pd.DataFrame) -> dict | None:
+    """The figures from the newest reply that can still be read."""
+    found = store.reply(ticker)
     while found:
-        fetch, form, reply = found
-        if form == "facts":         # from before the store, which kept only the figures
-            return fetch, reply
-        try:
-            return fetch, tidy(reply, at_the_time(prices, reply["info"], fetch.at), fetch.at)
-        except Exception:
-            found = store.reply(ticker, fetch.id - 1)
+        if (got := read(found, prices)) is not None:
+            return got
+        found = store.reply(ticker, found[0].id - 1)
     return None
 
 
@@ -247,7 +254,7 @@ def get(ticker: str, kind: str, prices: pd.DataFrame, now: datetime | None = Non
         pass        # not saved or not readable, so what's held has to do
     try:
         if (last := held(ticker, prices)) is not None:
-            return last[1]
+            return last
         cut = came and came[0]          # not saved, as it would pass for a whole one
         return tidy(plain(cut), prices, now) if cut and cut["info"].get("currency") else None
     except Exception:

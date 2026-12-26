@@ -17,6 +17,8 @@ from argus.files import home, write_text
 from argus.rates import WHOLE, Rates
 
 ROWS, TICKERS = 200, 40         # a page
+LIMIT = 20_000                  # letters in an answer
+SPARE = 500                     # of them, for what a page adds beside its rows
 OLD = timedelta(days=4)         # a long weekend. An older download is worth saying
 GAP = {252: 5, 365: 1}          # days from one price to the next, before it's a gap. Easter is 5
 LONGEST = 3                     # gaps shown
@@ -36,8 +38,8 @@ FIELDS = {
             "high": ("Highest price of the day, on the same terms", "currency"),
             "low": ("Lowest price of the day, on the same terms", "currency"),
             "close": ("Last price of the day, on the same terms", "currency"),
-            "volume": ("How much was traded. Always 0 for most indexes and currencies", "shares or units"),
-            "dividends": ("Paid for each share, on the first day a buyer no longer gets it", "currency"),
+            "volume": ("How much was traded, with later splits worked in. Always 0 for most indexes and currencies", "shares or units"),
+            "dividends": ("Paid for each share, with later splits worked in, on the first day a buyer no longer gets it", "currency"),
             "splits": ("New shares for each old one that day. 0 means no split", "ratio")}},
     "company": {
         "owner": "Yahoo",
@@ -50,7 +52,7 @@ FIELDS = {
             "category": ("A fund's group", "text"),
             "about": ("What the company does", "text"),
             "size": ("What all the shares are worth together", "currency"),
-            "pe": ("Price over a year's earnings. Empty if it made a loss", "ratio"),
+            "pe": ("Price over a year's earnings, as Yahoo gave it. Empty if it made a loss", "ratio"),
             "loss": ("Whether it lost money over the past year", "true or false"),
             "bank": ("Whether it's a bank, whose debt and cash mean something else", "true or false"),
             "debt": ("All it owes", "reports_in"),
@@ -60,7 +62,7 @@ FIELDS = {
             "shares": ("How the number of shares changed `since` a day. 0.05 is 5% more", "fraction"),
             "quarter": ("The newest results: sales, and the same months' a year `before`", "reports_in"),
             "holdings": ("A fund's three biggest holdings, and the share of the fund in each", "fraction"),
-            "yield": ("A year's dividends over the price. 0.03 is 3%", "fraction"),
+            "yield": ("A year's dividends over the price. 0.03 is 3%. 0 when Yahoo gave none and the prices held then show none paid", "fraction"),
             "payout": ("The part of earnings paid as dividends", "fraction"),
             "fee": ("What a fund charges a year", "fraction"),
             "next": ("The next results' date, and whether it's an estimate", "date"),
@@ -91,24 +93,28 @@ null means there's no figure. It never means zero.
 
 A currency such as GBp is in hundredths, so 100 GBp is 1 GBP. A ticker such as JPY=X is yen for one US dollar, and EURUSD=X is dollars for one euro.
 
-In `describe_data`, fractions are plain: -0.34 is down 34%. `worst_fall` is the deepest drop from a high, with the days of the high (`top`), the low (`bottom`), and when it was back up (`back`, null if it isn't yet). `jump` is a day inside the fall whose price may be a mistake. `swing` is how much it moves in a typical year. `pairs` compares weekly growth over up to 5 shared years: 1 means they move together, 0 means no link, -1 means opposite.""",
+In `describe_data`, fractions are plain: -0.34 is down 34%. `worst_fall` is the deepest drop from a high, with the days of the high (`top`), the low (`bottom`), and when it was back up (`back`, null if it isn't yet). `jump` is a day inside the fall whose price may be a mistake. `swing` is how much it moves in a typical year. `pairs` compares weekly growth over up to 5 shared years: 1 means they move together, 0 means no link, -1 means opposite.
+
+Bad early prices are cut, and then everything in `describe_data` is counted from `from`, `gaps` too. A warning says when that happened.""",
     "dates": """Each download is kept, and `version` is its number. The same version always gives the same figures, so quote it with your results.
 
 `as_of` takes a day and gives what Argus held at the end of that day, in UTC. Use it to repeat old work. Without it you get the newest download, which can change between two pages, so check that `version` stays the same.
+
+`to` is not `as_of`. It only picks rows from the download, which knows what came after them. Prices up to `to` are already shrunk by splits after it, and with `adjusted` by dividends after it. `warnings` covers the whole history held, so it can tell you about later days too.
 
 A history downloaded today isn't what people saw at the time. Yahoo corrects old prices, and shrinks them after a split.
 
 A day's close is known only once that day is over. To test an idea fairly, decide on a close and trade no sooner than the next open.
 
-Company figures are known from the day Argus downloaded them, given as `known`. The years inside them ended earlier, but when each was reported isn't held. So they can describe a company today, and can't test a strategy on the past.""",
+Company figures are known from the day Argus downloaded them, given as `known`. The years inside them ended earlier, but when each was reported isn't held. So they can describe a company today, and can't test a strategy on the past. Anything in them that needs a price uses the prices held when they came.""",
     "limits": """- Everything comes from Yahoo, for personal use. It's unofficial, can be wrong, and isn't checked against anyone else.
 - Tickers people chose to look at are here because they're known today. Companies that failed are mostly missing, which makes the past look better than it was.
-- Some tickers are kept for judging ideas later. Every tool refuses them, and none lists them. Two kinds of share in one company, one company on two exchanges, a currency quoted the other way round, and a fund that holds one of them aren't caught. If you notice you're using one, say so.
+- Some tickers are kept for judging ideas later. Every tool refuses them, and any currency or crypto pair with one of them on either side. None lists them. Two kinds of share in one company, one company on two exchanges, a future on the same thing, and a fund that holds one of them aren't caught. If you notice you're using one, say so.
 - Don't get round that by opening Argus's files or running its other commands.
 - These tools can't download a ticker that isn't held. Ask the person you work for to test it in Argus.
 - They can't test a strategy.
 - Prices are daily. There's nothing within a day, and no news, taxes or trading costs.
-- Argus needs 5 years of prices to clean, adjust or describe a ticker. Younger ones can only be read as sent.
+- Argus only tests tickers with 5 years of prices. You can read and describe younger ones, and `warnings` says they're too young.
 - Past prices don't promise anything.""",
 }
 
@@ -133,21 +139,30 @@ def clock() -> datetime:
 
 # What agents may ask for
 
-def same(ticker: str) -> tuple | str:
-    """One key for every spelling Yahoo takes as the same ticker: CAD=X is USDCAD=X, and 0005.HK is 5.HK."""
-    if pair := re.fullmatch(r"([A-Z]{3,})?([A-Z]{3})=X", ticker) or re.fullmatch(r"([A-Z0-9]{3,})-([A-Z]{3})", ticker):
-        return pair[1] or "USD", pair[2]
+def same(ticker: str) -> str:
+    """Yahoo's codes that are numbers, without the zeros in front: 0005.HK is 5.HK."""
     return re.sub(r"^0+(?=\d+\.)", "", ticker)
 
 
+def sides(ticker: str) -> set[str]:
+    """The currencies or coins in a pair such as CAD=X, SGDCAD=X or ADA-EUR. Nothing for any other ticker."""
+    if ticker.endswith("=X"):
+        both = ticker.removesuffix("=X")
+        return {both[:3], both[:-3], both[-3:]} - {""}      # a coin's name can be longer than 3, on either side
+    pair = re.fullmatch(r"([A-Z0-9]{3,})-([A-Z0-9]{3,})", ticker)
+    return set(pair.groups()) if pair else set()
+
+
 KEPT = {same(ticker) for ticker in basket.RESERVED}
+COINS = {side for ticker in basket.RESERVED for side in sides(ticker)} - {"USD"}      # priced in anything, they give the reserved one away
 
 
 def reserved(text: str) -> bool:
     try:
-        return same(data.clean(text)) in KEPT
+        ticker = data.clean(text)
     except data.NoData:
         return False
+    return same(ticker) in KEPT or not COINS.isdisjoint(sides(ticker))
 
 
 def isin(text: str) -> bool:
@@ -173,7 +188,7 @@ def refuse(asked: dict) -> None:
     for text, where in texts(asked):
         at = f"`{where}`" if where in ("ticker", "with") else "the input"
         if reserved(text):
-            raise Trouble(f"A ticker in {at} is kept for judging ideas later, so no tool will use it. Others are too, and aren't listed.", "Choose another from catalogue.")
+            raise Trouble(f"A ticker in {at} is kept for judging ideas later, or is a pair with something that is, so no tool will use it. Others are too, and aren't listed.", "Choose another from catalogue.")
         if isin(text):
             raise Trouble(f"There's an ISIN in {at}, and Argus only takes Yahoo's tickers.")
 
@@ -242,13 +257,22 @@ def fetched(ticker: str, what: str, as_of: str | None = None) -> store.Fetch:
     return fetch
 
 
-def tested(ticker: str, version: int) -> tuple[data.Prices | None, list[str]]:
-    """The prices as Argus's tests clean them, and its notes. None if it refuses them, and why."""
+def cleaned(fetch: store.Fetch) -> tuple[data.Prices | None, list[str]]:
+    """One download's prices as Argus's tests clean them, however few, and what to say of them. None if no day is usable."""
     try:
-        p = data.at(ticker, version)
-    except data.NoData as error:
-        return None, [str(error)]
-    return p, p.notes
+        p = data.build(fetch.ticker, *data.held(fetch), fetch.at, least=0)
+    except data.NoData:
+        return None, [f"Argus's tests can't use any of the prices held for {fetch.ticker}."]
+    young = [f"Argus can't test {fetch.ticker} yet. It needs 5 years of daily prices, and has {p.years}."] if len(p.frame) < 5 * p.market.days else []
+    return p, young + p.notes
+
+
+def usable(fetch: store.Fetch) -> tuple[data.Prices, list[str]]:
+    """The same, for what can't be done without."""
+    p, notes = cleaned(fetch)
+    if p is None:
+        raise Trouble(notes[0], "Ask read_data for the rows as Yahoo sent them, with `adjusted` left out, or choose another from catalogue.")
+    return p, notes
 
 
 def age(fetch: store.Fetch, as_of: str | None = None) -> list[str]:
@@ -261,9 +285,14 @@ def age(fetch: store.Fetch, as_of: str | None = None) -> list[str]:
     return said
 
 
+def coin(text: str | None) -> str:
+    """A currency as Yahoo gives it, or nothing if it isn't a code, since it's shown beside Argus's own words."""
+    return text if text and re.fullmatch(r"[A-Za-z]{3}", text) and not reserved(text) else ""
+
+
 def money(currency: str) -> list[str]:
     if not currency:
-        return ["Yahoo didn't say what currency this is in."]
+        return ["Yahoo didn't give a currency Argus can read, so what these prices are in isn't known."]
     if currency in WHOLE:
         whole, parts = WHOLE[currency]
         return [f"Prices are in {currency}, which is hundredths of {whole}, so {parts} {currency} is 1 {whole}."]
@@ -288,12 +317,20 @@ def fit(value, most: float = math.inf):
     return None if isinstance(value, float) and not math.isfinite(value) else value
 
 
-def pages(count: int, size: int, page: int) -> int:
-    """How many pages there are, once the one asked for is known to exist."""
-    most = max(1, math.ceil(count / size))
+def written(answer: dict) -> str:
+    return json.dumps(answer, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def paged(rows: list, size: int, page: int, beside: dict) -> tuple[list, int, list[str]]:
+    """One page, how many there are, and a warning if they had to be shorter. Every page is the same size, so none skips a row."""
+    usual, room = size, LIMIT - SPARE - len(written(fit(beside)))
+    lengths = [len(written(row)) + 1 for row in rows]
+    while size > 1 and any(sum(lengths[at:at + size]) > room for at in range(0, len(rows), size)):
+        size //= 2
+    most = max(1, math.ceil(len(rows) / size))
     if page > most:
         raise Trouble(f"There {'is only 1 page' if most == 1 else f'are only {most} pages'}.")
-    return most
+    return rows[(page - 1) * size:page * size], most, [f"Each page has {size} rows here, as {usual} would be too long."] if size < usual else []
 
 
 def chosen(asked: dict, what: str, known: list[str]) -> list[str]:
@@ -314,23 +351,24 @@ def guide(asked: dict) -> dict:
 
 def catalogue(asked: dict) -> dict:
     page, wanted = asked.get("page", 1), KINDS.get(asked.get("kind"))
-    rows = [row for row in listed() if wanted is None or row["kind"] in wanted]
-    most = pages(len(rows), TICKERS, page)
     tickers = []
-    for row in rows[(page - 1) * TICKERS:page * TICKERS]:
+    for row in listed():
+        if wanted and row["kind"] not in wanted:
+            continue
         reply = store.latest(row["ticker"], "reply")
         tickers.append({
             "ticker": row["ticker"], "name": fit(row["name"], 60), "kind": next((kind for kind, theirs in KINDS.items() if row["kind"] in theirs), "other"),
-            "currency": fit(row["currency"], 20), "from": str(row["first"]), "to": str(row["last"]), "days": row["days"],
+            "currency": coin(row["currency"]), "from": str(row["first"]), "to": str(row["last"]), "days": row["days"],
             "fetched": str(row["fetched"].date()), "company": str(reply.at.date()) if reply else None})
-    if not rows:
+    fields = {what: about | {"fields": {name: {"means": means, "unit": unit} for name, (means, unit) in about["fields"].items()}} for what, about in FIELDS.items()}
+    listing, most, warnings = paged(tickers, TICKERS, page, fields)
+    if not tickers:
         then = "Nothing like that is held. Ask the person you work for to test a ticker in Argus."
     elif page < most:
         then = f"Call catalogue with page {page + 1} for more tickers, or describe_data with one of these."
     else:
         then = "Call describe_data with a ticker, to see what to be careful of."
-    fields = {what: about | {"fields": {name: {"means": means, "unit": unit} for name, (means, unit) in about["fields"].items()}} for what, about in FIELDS.items()}
-    return {"next": then, "held": len(rows), "page": page, "pages": most, "reserved": len(basket.RESERVED), "tickers": tickers,
+    return {"next": then, "warnings": warnings, "held": len(tickers), "page": page, "pages": most, "reserved": len(basket.RESERVED), "tickers": listing,
             **({"fields": fields} if page == 1 else {})}
 
 
@@ -342,11 +380,11 @@ def read_prices(asked: dict, ticker: str) -> dict:
     adjusted, page, since, until = asked.get("adjusted", False), asked.get("page", 1), asked.get("from"), asked.get("to")
     if since and until and since > until:
         raise Trouble("`from` is after `to`.")
+    if asked.get("file") and "page" in asked:
+        raise Trouble("`page` and `file` don't go together, as the file has every row.")
     fetch = fetched(ticker, "prices", asked.get("as_of"))
-    p, notes = tested(ticker, fetch.id)
+    p, notes = usable(fetch) if adjusted else cleaned(fetch)
     if adjusted:
-        if p is None:
-            raise Trouble(f"These can't be adjusted. {notes[0]}")
         frame, first = data.adjust(p.frame), "These are cleaned the way Argus's tests need, with dividends worked in, so they aren't prices anyone paid."
     else:
         frame, first = store.prices(ticker, fetch.id), "These are Yahoo's own rows, mistakes included. Notes on cleaning say what Argus's tests change, not what was changed here."
@@ -355,7 +393,7 @@ def read_prices(asked: dict, ticker: str) -> dict:
     whole, frame = frame, frame.loc[since:until, fields]
     if frame.empty:
         raise Trouble(f"Argus holds no prices for {ticker} on those days." if len(whole) else f"Argus holds no prices for {ticker}.")
-    warnings = [first, *age(fetch, asked.get("as_of")), *money(fetch.currency)]
+    warnings = [first, *age(fetch, asked.get("as_of")), *money(coin(fetch.currency))]
     if since and since < stock.iso(whole.index[0]):
         warnings.append(f"The prices start on {data.day(whole.index[0])}, after the `from` you asked for.")
     if until and until > stock.iso(whole.index[-1]):
@@ -363,12 +401,12 @@ def read_prices(asked: dict, ticker: str) -> dict:
     if lacking := int(frame.isna().any(axis=1).sum()):
         warnings.append(f"{lacking} of the rows asked for lack{'s' if lacking == 1 else ''} a figure, given as {'an empty cell' if asked.get('file') else 'null'}.")
     got = {"ticker": ticker, "what": "prices", "version": fetch.id, "fetched": str(fetch.at.date()), "from": stock.iso(frame.index[0]), "to": stock.iso(frame.index[-1]),
-           "currency": fit(fetch.currency, 20), "warnings": warnings + notes, "adjusted": adjusted, "columns": ["date", *fields], "total": len(frame)}
+           "currency": coin(fetch.currency), "warnings": warnings + notes, "adjusted": adjusted, "columns": ["date", *fields], "total": len(frame)}
     if asked.get("file"):
         return {"next": "Read the CSV at `file`. The warnings are only here, so keep them with it.", **got, "file": export(got, frame)}
-    most = pages(len(frame), ROWS, page)
     got["warnings"].append("Rows are shown to 9 digits. With `file` true, the CSV has every digit.")
-    rows = [[stock.iso(day), *map(shown, values)] for day, *values in frame.iloc[(page - 1) * ROWS:page * ROWS].itertuples()]
+    rows, most, shorter = paged([[stock.iso(day), *map(shown, values)] for day, *values in frame.itertuples()], ROWS, page, got)
+    got["warnings"] += shorter
     then = f"Ask again with page {page + 1}, or with file true to get every row as a CSV." if page < most else "That's every row. Call describe_data for gaps and swings."
     return {"next": then, **got, "page": page, "pages": most, "rows": rows}
 
@@ -386,10 +424,11 @@ def read_company(asked: dict, ticker: str) -> dict:
         raise Trouble(f"{' and '.join(f'`{key}`' for key in extra)} only work{'s' * (len(extra) == 1)} with prices.", what="company")
     fields, as_of = chosen(asked, "company", list(FIELDS["company"]["fields"])), asked.get("as_of")
     newest = fetched(ticker, "reply", as_of)
-    found = figures(ticker, newest.id, fetched(ticker, "prices", as_of).id)
+    found = figures(ticker, newest.id)
     if found is None:
         raise Trouble(f"The company figures held for {ticker} can't be read.", what="company")
-    fetch, got = found
+    fetch, got, priced = found
+    got |= {key: coin(got.get(key)) or None for key in ("currency", "reports_in") if key in got}
     known = str(fetch.at.date())
     warnings = [f"Argus downloaded these on {data.day(fetch.at)}. When each was first reported isn't held, so they can't test a strategy on the past.",
                 "They're Yahoo's figures, checked against nobody. null means Yahoo didn't say, or it can't be worked out.", *age(fetch, as_of)]
@@ -397,18 +436,30 @@ def read_company(asked: dict, ticker: str) -> dict:
         warnings.append(f"A newer reply from {data.day(newest.at)} can't be read, so these are older.")
     if lacking := [field for field in fields if field not in got]:
         warnings.append(f"An older Argus saved these and didn't keep {', '.join(lacking)}.")
-    if got.get("currency") != got.get("reports_in"):
+    if not priced:
+        warnings.append(f"Argus held no usable prices for {ticker} when these came, so each year's `pe` is null, and `yield` is too unless Yahoo gave it.")
+    if None not in (own := (got.get("currency"), got.get("reports_in"))) and own[0] != own[1]:
         warnings.append("`size` is in `currency`, but the accounts are in `reports_in`, so don't mix the two.")
     ends = [year["end"] for year in got.get("years", [])]
     return {"next": "Call describe_data for how its price has behaved.", "ticker": ticker, "what": "company", "version": fetch.id, "fetched": known, "known": known,
-            "from": min(ends, default=known), "to": known, "currency": fit(got.get("currency"), 20), "warnings": warnings, "figures": fit({field: got.get(field) for field in fields}, CUT)}
+            "from": min(ends, default=known), "to": known, "currency": got.get("currency"), "warnings": warnings, "figures": fit({field: got.get(field) for field in fields}, CUT)}
 
 
-def figures(ticker: str, reply: int, prices: int) -> tuple[store.Fetch, dict] | None:
-    """A company's figures as of one reply, worked out with the prices the app would use, or as sent if it refuses them."""
-    p, _ = tested(ticker, prices)
-    frame = store.prices(ticker, prices) if p is None else p.frame
-    return company.held(ticker, frame[frame.Close > 0], reply)
+def figures(ticker: str, upto: int) -> tuple[store.Fetch, dict, bool] | None:
+    """The newest company reply that can be read as of a fetch, its figures, and whether any prices were held when it came.
+
+    Only those prices are used, so one reply always gives the same figures."""
+    while found := store.reply(ticker, upto):
+        fetch, form, _ = found
+        then = store.newest(ticker, "prices", fetch.id)
+        while then and then.at > fetch.at:
+            then = store.newest(ticker, "prices", then.id - 1)
+        p = cleaned(then)[0] if then else None
+        frame = p.frame if p else store.prices(ticker, 0)
+        if (got := company.read(found, frame)) is not None:
+            return fetch, got, form == "facts" or len(frame) > 0
+        upto = fetch.id - 1
+    return None
 
 
 def describe_data(asked: dict) -> dict:
@@ -422,23 +473,24 @@ def describe_data(asked: dict) -> dict:
         warnings.append("These are in different currencies, and `pairs` compares each one's growth in its own currency.")
     if any(p["together"] is None for p in pairs):
         warnings.append("Some of `pairs` share under a year of weeks, or never moved, so how closely they move together is null.")
-    if any(other["warnings"] for other in others):
-        warnings.append("Each of `others` has warnings of its own.")
+    if doubted := [other["ticker"] for other in others if other["warnings"]]:
+        warnings.append(f"In `others`, {', '.join(doubted)} {'has' if len(doubted) == 1 else 'have'} warnings too.")
     return {"next": "Call read_data for the rows. Check the warnings first.", **first, "warnings": warnings, "others": others, "pairs": pairs}
 
 
 def describe(ticker: str) -> tuple[SimpleNamespace, dict]:
     """One ticker's part of the answer, and its prices as compare takes them."""
     fetch = fetched(ticker, "prices")
-    p, notes = tested(ticker, fetch.id)
-    if p is None:
-        raise Trouble(f"This can't be described. {notes[0]}")
+    p, notes = usable(fetch)
+    first = store.prices(ticker, fetch.id).index[0]
+    cut = [f"Argus holds rows from {data.day(first)}, but everything here is counted from `from`, `gaps` too."] if first < p.frame.index[0] else []
+    currency = coin(p.currency)
     close, days = data.adjust(p.frame).Close, p.market.days
     ride = stock.ride(close, days, p.jump)
     swing = ride.pop("swing")
-    book = SimpleNamespace(days=compare.dates(list(map(stock.iso, close.index))), close=close.to_numpy(), coin="own", r={"ticker": ticker}, currency=p.currency)
-    return book, {"ticker": ticker, "version": fetch.id, "fetched": str(fetch.at.date()), "from": stock.iso(close.index[0]), "to": stock.iso(close.index[-1]), "currency": fit(p.currency, 20),
-                  "warnings": age(fetch) + money(p.currency) + notes, "days": len(close), "years": p.years, "gaps": gaps(close.index, GAP[days]), "worst_fall": ride, "swing": swing}
+    book = SimpleNamespace(days=compare.dates(list(map(stock.iso, close.index))), close=close.to_numpy(), coin="own", r={"ticker": ticker}, currency=currency)
+    return book, {"ticker": ticker, "version": fetch.id, "fetched": str(fetch.at.date()), "from": stock.iso(close.index[0]), "to": stock.iso(close.index[-1]), "currency": currency,
+                  "warnings": age(fetch) + money(currency) + cut + notes, "days": len(close), "years": p.years, "gaps": gaps(close.index, GAP[days]), "worst_fall": ride, "swing": swing}
 
 
 def gaps(days: pd.DatetimeIndex, usual: int) -> dict:
@@ -476,9 +528,9 @@ TOOLS = {
                       takes(["ticker"], [{"ticker": "AAPL"}, {"ticker": "AAPL", "fields": ["close"], "from": "2024-01-01", "to": "2024-12-31"}, {"ticker": "AAPL", "what": "company"}],
                             ticker=TICKER, what={"type": "string", "enum": list(FIELDS), "description": "prices if left out"},
                             fields={"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Names from catalogue. All of them if left out"},
-                            **{"from": on("Prices only. The first day wanted"), "to": on("Prices only. The last day wanted")},
+                            **{"from": on("Prices only. The first day wanted"), "to": on("Prices only. The last day wanted. This isn't `as_of`: rows and warnings still reflect later splits, dividends and corrections")},
                             as_of=on("What Argus held at the end of this day, in UTC. The newest if left out"),
-                            adjusted={"type": "boolean", "description": "Prices only. Cleaned, with dividends worked in, as Argus tests on. false if left out"}, page=PAGE | {"description": "Prices only. From 1"},
+                            adjusted={"type": "boolean", "description": "Prices only. Cleaned, with all dividends worked in, even those after `to`, as Argus tests on. false if left out"}, page=PAGE | {"description": "Prices only, and not with file. From 1"},
                             file={"type": "boolean", "description": "Prices only. Write every row to one CSV and give its path. Argus picks the path"}), read_data),
     "describe_data": Tool("What to know about a ticker's prices before using them: dates, gaps, warnings, worst fall and yearly swing, and how closely it moves with up to 7 others. "
                           "Dividends are worked in. -0.34 is down 34%.",
@@ -493,7 +545,7 @@ def sample(what: str) -> str | None:
     """A ticker any tool can answer about."""
     for ticker in (*basket.OPEN, *(row["ticker"] for row in listed())):
         fetch = store.latest(ticker)
-        if fetch and tested(ticker, fetch.id)[0] and (what == "prices" or (reply := store.latest(ticker, "reply")) and figures(ticker, reply.id, fetch.id)):
+        if fetch and cleaned(fetch)[0] and (what == "prices" or figures(ticker, store.NEWEST)):
             return ticker
     return None
 
@@ -529,7 +581,10 @@ def call(name: str, asked: dict) -> dict:
         answer = fit(tool.go(asked))
         if any(reserved(text) for text, _ in texts(answer, skip=OUTSIDE)):
             raise Trouble("The answer had a ticker that's kept for judging ideas later, so it was held back.", TELL)
-        return {"trouble": None, **answer}
+        answer = {"trouble": None, **answer}
+        if len(written(answer)) > LIMIT:
+            raise Trouble(f"That answer would be over {LIMIT:,} letters.", "Ask for less, such as fewer `fields`, or fewer tickers in `with`.")
+        return answer
     except Trouble as error:
         return troubled(error, name)
     except data.NoData as error:

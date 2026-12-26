@@ -1,6 +1,5 @@
 """argus run, list, remove, check, data and new."""
 import argparse
-import json
 import keyword
 import os
 import re
@@ -239,7 +238,7 @@ def summary(say) -> int:
 
 def agent(args, folder, download, now, say) -> int:
     answer = door.answer(args.words, sys.stdin)
-    say(json.dumps(answer, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+    say(door.written(answer))
     return 1 if answer["trouble"] else 0
 
 
