@@ -71,6 +71,9 @@ Found on 2026-12-26 by three role-played reviewers a stage, by a separate check 
 | The keyboard and VoiceOver lost their place after a rename, a delete or a save | In the code. Not heard |
 | The pictures showed sentences the engine doesn't say | They now use its real ones. `watch-damaged`, `watch-refused`, `watch-taken` |
 | Buttons 20 points wide with opposite effects | 28 now |
+| Taking out a ticker while it was tested again said it had failed | In the code. Not driven |
+| A rename or delete on the last tile in view opened past the edge | It scrolls into view. Driven |
+| After a delete, the keyboard was nowhere | It moves to the next tile. Driven |
 
 ## Argus 5.7
 

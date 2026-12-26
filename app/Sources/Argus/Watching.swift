@@ -20,7 +20,7 @@ final class Watching: ObservableObject {
     @Published private(set) var asking: String?
     @Published private(set) var tileRefusal: String?
     /// The tile whose "…" was used last, which gets the keyboard back.
-    var last: String?
+    @Published var last: String?
 
     private let home: Home
     private let explain: (any Error) -> String
@@ -131,8 +131,10 @@ final class Watching: ObservableObject {
 
     func delete(_ list: Watchlist) {
         tileRefusal = nil
+        // The keyboard moves on to the next tile, or the one before.
+        let at = lists.firstIndex(of: list) ?? 0
         change(.delete(id: list.id)) { [self] problem in
-            if let problem { tileRefusal = problem } else if asking == list.id { asking = nil }
+            if let problem { tileRefusal = problem } else if asking == list.id { (last, asking) = (lists.isEmpty ? nil : lists[min(at, lists.count - 1)].id, nil) }
         }
     }
 
@@ -157,6 +159,7 @@ struct SavePill: View {
     @ObservedObject var w: Watching
     @ObservedObject var c: Comparing
     @AccessibilityFocusState private var here: Bool
+    @FocusState private var focused: Bool
 
     var body: some View {
         if c.picks.count > 1 {
@@ -164,7 +167,7 @@ struct SavePill: View {
             let help = saved ? "Saved as \(list?.name ?? ""). Press to save again or make a copy" : "Save these tickers and the currency as a watchlist"
             Button { if w.saving { w.closeCard() } else { c.close(); w.openCard() } } label: { Label(saved ? "Saved" : "Save", systemImage: saved ? "checkmark" : "bookmark") }
                 .buttonStyle(Pill()).help(help).accessibilityLabel(saved ? "Saved as \(list?.name ?? "")" : "Save as a watchlist")
-                .accessibilityHint("Opens a card with a name to fill in").accessibilityFocused($here).onChange(of: w.saving) { if !w.saving { here = true } }
+                .accessibilityHint("Opens a card with a name to fill in").accessibilityFocused($here).focused($focused).onChange(of: w.saving) { if !w.saving { (here, focused) = (true, true) } }
                 .anchorPreference(key: SaveSpot.self, value: .bounds) { $0 }
         }
     }
@@ -206,7 +209,7 @@ private struct SaveCard: View {
         VStack(alignment: .leading, spacing: 10) {
             if let list {
                 Button { w.save(c, over: list) } label: { Label("Update \"\(shortened(list.name, to: 28))\"", systemImage: "arrow.triangle.2.circlepath") }
-                    .buttonStyle(Pill()).disabled(w.busy).help("Save what's here over \(list.name)").accessibilityLabel("Update \(list.name)")
+                    .buttonStyle(Pill()).disabled(w.busy).help("Save what's here over \(list.name)").accessibilityLabel("Update \(list.name)").accessibilityHint(list.change(to: c.picks.map(\.ticker), in: c.currency) ?? "Nothing has changed")
                 if let change = list.change(to: c.picks.map(\.ticker), in: c.currency) { Text(change).font(.system(size: 12)).whole() }
             }
             TextField("", text: $w.name).textFieldStyle(.plain).focused($typing)
@@ -254,7 +257,15 @@ struct WatchTiles: View {
                     Text("Your watchlists").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.subtext).accessibilityAddTraits(.isHeader)
                     ViewThatFits(in: .horizontal) {
                         row
-                        ScrollView(.horizontal) { row.padding(.bottom, 12) }
+                        ScrollViewReader { scroll in
+                            ScrollView(.horizontal) { row.padding(.bottom, 12) }
+                                // An open question makes its tile wider, perhaps past the edge.
+                                .task(id: w.renaming ?? w.asking) {
+                                    guard let id = w.renaming ?? w.asking else { return }
+                                    try? await Task.sleep(for: .milliseconds(60))
+                                    scroll.scrollTo(id)
+                                }
+                        }
                     }.fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -298,7 +309,7 @@ private struct WatchTile: View {
                 Button("Delete") { w.ask(delete: list) }
             } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.subtext).frame(width: 28, height: 28).contentShape(.rect) }
                 .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize().padding(.top, 2).padding(.trailing, 4).focused($focused).accessibilityFocused($heard)
-                .task { if w.last == list.id { (w.last, focused, heard) = (nil, true, true) } }
+                .onChange(of: w.last, initial: true) { if w.last == list.id { (w.last, focused, heard) = (nil, true, true) } }
                 .help("Rename or delete \(list.name)").accessibilityLabel("Rename or delete \(list.name)")
         }
     }

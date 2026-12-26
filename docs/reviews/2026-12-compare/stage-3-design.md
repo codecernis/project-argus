@@ -29,3 +29,21 @@ A role-played reviewer (a fresh subagent), word for word.
 - A tested ticker Yahoo has dropped still compares, with the old-prices warning.
 
 **What works:** at 1900 and 900 the tiles and Save card are clean and nothing essential is clipped. At 418 the card and header reflow well. I found nothing that blocks.
+
+## Second look, after the fixes
+
+**Second look at 1d5fdff** (read only; code and pictures, nothing clicked)
+
+1. **Try again, and Update says what it takes out:** fixed (code; Update line also pictured).
+2. **Third tile at 418:** fixed (picture).
+3. **Old refusal:** fixed (code).
+4. **Rename Escape, question closing on leaving:** fixed (code).
+5. **Engine's sentences:** fixed (pictures; they fit at 900 and 418).
+6. **Delete question:** fixed (pictures).
+7. **Return never updates:** fixed (code).
+
+**Broken or new**
+- **Should fix (code): removing a ticker while it's being renewed.** `remove` stops the engine, then the `renewing` branch appends and announces "X couldn't be tested again, so these are its older figures" for a ticker that's gone. `drop` guards with `has`; this branch doesn't.
+- **Should fix (inferred from widths, not pictured): wider tile off the edge.** Only the first tile is pictured. At 418, Rename or Delete on the second makes a 270 pt tile starting about 190 pt in, past the row's edge near 399. ✓ and ✕, or the end of the question, would be clipped, and nothing scrolls it into view. The same applies to a part-visible tile at wider sizes.
+
+Fixed after this.

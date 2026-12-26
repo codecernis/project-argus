@@ -254,7 +254,7 @@ final class Comparing: ObservableObject {
                 } catch { problem = explain(error) }
                 if Task.isCancelled { return }        // whoever cancelled has tidied up
                 unfinished.removeAll { $0 == ticker }
-                if let problem, renewing { leftOut.append("\(ticker) couldn't be tested again, so these are its older figures: \(problem)"); say(leftOut.last!, first: true) }
+                if let problem, renewing, has(ticker) { leftOut.append("\(ticker) couldn't be tested again, so these are its older figures: \(problem)"); say(leftOut.last!, first: true) }
                 else if let problem { drop(ticker, because: problem) }
                 else { ran.insert(ticker); finished() }
             }
