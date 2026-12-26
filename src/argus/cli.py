@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from argus import attempt, collect, company, compare, daily, data, door, lookahead, move, report, search, store, watch
@@ -204,29 +204,7 @@ def backs_up(args, folder, download, now, say) -> int:
 
 
 def each_day(args, folder, download, now, say) -> int:
-    """What macOS runs once a day."""
-    say(f"{(now or datetime.now()).astimezone():%Y-%m-%d %H:%M}")        # for the log
-    # Queueing what's out of date, then collecting it, goes here. Whatever comes of that, back up.
-    return backs_up(args, folder, download, now, say)
-
-
-def copies(args, now, say) -> int:
-    try:
-        store.copy(Path(args.copy), now or datetime.now(timezone.utc))
-    except store.Damaged as error:
-        say(str(error))
-        return 1
-    say(f"Copied to {args.copy}. It can be read, but nothing can be saved to it.")
-    return 0
-
-
-def switches(args, say) -> int:
-    try:
-        say(daily.on(daily.START if args.at is None else args.at) if args.daily == "on" else daily.off())
-    except daily.Refused as error:
-        say(str(error))
-        return 1
-    return 0
+    return daily.run(download, args.figures, now, time.sleep, say)
 
 
 def holds(args, folder, download, now, say) -> int:
@@ -234,17 +212,20 @@ def holds(args, folder, download, now, say) -> int:
     if args.at is not None and args.daily != "on":
         say("--at only goes with --daily on.")
         return 1
-    if args.copy is not None:
-        return copies(args, now, say)
-    if args.daily:
-        return switches(args, say)
     try:
+        if args.copy is not None:
+            store.copy(Path(args.copy), now or datetime.now(timezone.utc))
+            say(f"Copied to {args.copy}. It can be read, but nothing can be saved to it.")
+            return 0
+        if args.daily:
+            say(daily.on(daily.START if args.at is None else args.at) if args.daily == "on" else daily.off())
+            return 0
         if args.check_move:
             return moved(say)
         if args.collect is not None:
             return collects(args, download, now, say)
         return summary(say)
-    except (data.NoData, store.Damaged, store.Copy) as error:
+    except (data.NoData, store.Damaged, store.Copy, daily.Refused) as error:
         say(str(error))
         return 1
 
@@ -281,6 +262,13 @@ def summary(say) -> int:
         say(f"{len(failed)} failed:")
     for job in failed:
         say(f"  {job.said}")
+    if marks := store.ask(store.COPIED):
+        say(f"This is a copy from {data.day(datetime.fromisoformat(marks[0][0]))}, so nothing can be saved to it.")
+    elif held:
+        saved = store.backups(truth())
+        say(f"Last backup: {data.day(date.fromisoformat(saved[-1].stem[-10:]))}." if saved else "No backup yet. To make one: argus backup")
+    if status := daily.status():
+        say(status)
     return 0
 
 
@@ -326,7 +314,7 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
     p = commands.add_parser("backup", help="back up the data, or put a backup back")
     p.add_argument("--restore", metavar="FILE", help="the backup to put back")
     p.set_defaults(go=backs_up)
-    commands.add_parser("daily").set_defaults(go=each_day, restore=None)         # macOS runs it, so it's left out of the help
+    commands.add_parser("daily").set_defaults(go=each_day)         # macOS runs it, so it's left out of the help
     p = commands.add_parser("agent", help="answer an AI agent, in JSON. Start with argus agent --list", prefix_chars="\0", add_help=False)      # no options, so every mistake is answered in JSON
     p.add_argument("words", nargs="*")
     p.set_defaults(go=agent)

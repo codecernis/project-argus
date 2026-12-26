@@ -14,7 +14,7 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from argus import attempt, collect, company, compare, data, move, rates, store
+from argus import attempt, collect, company, compare, daily, data, move, rates, store
 from argus.files import home, truth, write_json
 from tests import test_report
 from tests.test_data import facts, made, put
@@ -478,9 +478,10 @@ class Collecting(Old):
         old_prices("ZZZ", made())
         write_json(home() / "tickers/ZZZ/result.json", {"format": 1, "ticker": "ZZZ", "name": "Z", "through": "2026-02-27", "years": 6.0, "short": True, "strategies": []})
         self.said.clear()
-        self.assertEqual(self.argus("data"), 0)
+        with mock.patch.object(daily, "status", lambda: None):          # test_daily has that
+            self.assertEqual(self.argus("data"), 0)
         self.assertRegex(self.said[0], "^Prices for 3 tickers, in ")
-        self.assertEqual(self.said[1:], ["Newest download: ZZZ, 2 March 2026. Oldest: MYR=X, 21 February 2026."])
+        self.assertEqual(self.said[1:], ["Newest download: ZZZ, 2 March 2026. Oldest: MYR=X, 21 February 2026.", "No backup yet. To make one: argus backup"])
         truth().unlink()
         with mock.patch.object(collect.search, "find", side_effect=ConnectionError("no network")), mock.patch.object(collect.search, "quiet"):
             collect.queue_all(lambda seconds: None, self.said.append)

@@ -10,6 +10,7 @@ import traceback
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pandas as pd
 
@@ -199,8 +200,9 @@ def lacking(ticker: str, now: datetime) -> bool:
 
 
 class Collector:
-    """One run. Its waits and pauses carry on if it lets go of the lock and takes it again."""
-    def __init__(self, download, figures, now, sleep, say):
+    """One run. Its waits and pauses carry on if it lets go of the lock and takes it again. With a limit, in hours, it starts nothing after that."""
+    def __init__(self, download, figures, now, sleep, say, limit: int | None = None):
+        self.limit, self.since = limit, time.monotonic()
         self.download, self.figures, self.now, self.sleep, self.say = download, figures, now, sleep, say
         self.counts, self.tried, self.waits = {"done": 0, "failed": 0}, set(), iter(WAITS)
         self.lost, self.pause, self.stopped = 0, 0, False
@@ -216,6 +218,9 @@ class Collector:
     def next(self) -> store.Job | None:
         """Looked up each time, so what's queued meanwhile is done too. A job is tried once each time it's asked for."""
         left = [] if self.stopped else [job for job in store.jobs("waiting") if (job.ticker, job.what, job.asked) not in self.tried]
+        if left and self.limit and time.monotonic() - self.since > self.limit * 60 * 60:
+            self.stop(f"Argus has been collecting for {self.limit} hours")
+            left = []
         prices = {job.ticker for job in left if job.what == "prices"}
         turn = store.noted("turn")
         ready = [job for job in left if job.what == "prices" or job.ticker not in prices]      # company figures use the prices held when they come
@@ -271,16 +276,22 @@ class Collector:
             self.stop("Argus couldn't reach Yahoo over the network")
 
 
-def run(download, figures, now: datetime | None = None, sleep=time.sleep, say=print) -> dict:
-    """Do what's waiting, unless another collector is. Gives how many are done, failed and still waiting."""
-    one = Collector(download, figures, now, sleep, say)
+def work(one: Collector) -> bool:
+    """Do what's waiting. False if another collector is already doing it."""
     while one.next():       # again once the lock is let go, as something queued just before that was told this run would get to it
         with alone() as free:
             while free and (job := one.next()):
                 one.do(job)
         if not free:
-            say("Argus is already collecting, and will get to these too.")
-            break
+            one.say("Argus is already collecting, and will get to these too.")
+            return False
+    return True
+
+
+def run(download, figures, now: datetime | None = None, sleep=time.sleep, say=print) -> dict:
+    """Do what's waiting, unless another collector is. Gives how many are done, failed and still waiting."""
+    one = Collector(download, figures, now, sleep, say)
+    work(one)
     return one.counts | {"waiting": len(store.jobs("waiting"))}
 
 
@@ -290,13 +301,28 @@ def unnamed(text: str) -> str:
     return re.sub(r"[A-Z0-9^][A-Z0-9^.=-]*(?![a-z])", lambda word: "a ticker kept for judging" if door.reserved(word[0].rstrip(".-")) else word[0], text)
 
 
-def main() -> None:
-    """What `start` runs. Its words go to the log, and why it stopped, if it had to, also goes to whoever started it."""
-    def say(text: str) -> None:
+def dated(say):
+    """For a log: each line starts with when it was said."""
+    def line(text: str) -> None:
         try:
-            print(f"{clock().astimezone():%Y-%m-%d %H:%M} {unnamed(text)}", flush=True)
+            say(f"{clock().astimezone():%Y-%m-%d %H:%M} {unnamed(text)}")
         except OSError:         # a full disk, which the store says better
             pass
+    return line
+
+
+def trim(log: Path) -> None:
+    """Begin a new log if this one is long, keeping one old one."""
+    try:
+        if log.stat().st_size > LOG:
+            log.replace(log.with_suffix(".old.log"))
+    except FileNotFoundError:       # none yet, or another agent has just moved it
+        pass
+
+
+def main() -> None:
+    """What `start` runs. Its words go to the log, and why it stopped, if it had to, also goes to whoever started it."""
+    say = dated(lambda text: print(text, flush=True))
     try:
         run(data.yahoo, company.yahoo, say=say)
         return
@@ -334,11 +360,7 @@ def start() -> Started:
     """Collect what's waiting in a program of its own, which outlives this one and holds nothing of its open. If one is already collecting, it leaves it to that."""
     log = home() / "collect.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        if log.stat().st_size > LOG:
-            log.replace(log.with_suffix(".old.log"))
-    except FileNotFoundError:       # none yet, or another agent has just moved it
-        pass
+    trim(log)
     words, end = os.pipe()
     try:
         with log.open("a") as out:      # -P, or a file such as json.py in whatever folder this was run from would be used

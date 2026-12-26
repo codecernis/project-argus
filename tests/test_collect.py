@@ -16,7 +16,7 @@ from unittest import mock
 
 import pandas as pd
 
-from argus import basket, cli, collect, company, data, report, search, store
+from argus import basket, cli, collect, company, daily, data, report, search, store
 from argus.files import home, truth
 from tests import test_data, test_report
 from tests.test_data import LATER, NOW, facts, made, put
@@ -871,7 +871,7 @@ class Together(test_report.Home):
 class Command(test_report.Home):
     def argus(self, *words, **kw):
         self.said.clear()
-        with mock.patch("time.sleep"):
+        with mock.patch("time.sleep"), mock.patch.object(daily, "status", lambda: None):        # test_daily has that
             return cli.main(list(words), self.folder, kw.get("download", test_report.feed()), test_report.NOW, self.said.append, lambda ticker: REPLY)
 
     def test_nothing_held(self):
@@ -888,7 +888,7 @@ class Command(test_report.Home):
         self.assertEqual(self.said[-1], "2 done, 1 failed, 0 waiting.")
         self.assertEqual(self.argus("data"), 0)
         self.assertRegex(self.said[0], r"^Prices for 1 ticker, in \d+\.\d MB\.$")
-        self.assertEqual(self.said[1:], ["Newest download: SPY, 1 January 2040. Oldest: SPY, 1 January 2040.", "1 failed:", f"  {data.unknown('BAD')}"])
+        self.assertEqual(self.said[1:], ["Newest download: SPY, 1 January 2040. Oldest: SPY, 1 January 2040.", "1 failed:", f"  {data.unknown('BAD')}", "No backup yet. To make one: argus backup"])
 
     def test_no_tickers_means_the_whole_list(self):
         with mock.patch.object(collect, "queue_all", lambda sleep, say, now: collect.queue(["A", "B"])):

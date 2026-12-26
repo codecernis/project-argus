@@ -1,4 +1,4 @@
-"""Has macOS run `argus daily` once a day. It runs a missed one when the Mac wakes."""
+"""What Argus does once a day, and having macOS run it. A missed one is run when the Mac wakes."""
 import os
 import plistlib
 import re
@@ -6,18 +6,66 @@ import subprocess
 import sys
 import sysconfig
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+from datetime import datetime
 from pathlib import Path
 
+from argus import collect, store
 from argus.files import home
 
 LABEL = "local.kyle.argus.daily"
 START = "13:30"
 TRIES = 5       # a second apart
+LIMIT = 3       # hours of collecting. About 400 downloads at 5 seconds each, and every wait Yahoo can ask for, come to well under two, and the backup should still be made that day
+LOGS = ("daily.log", "daily-errors.log")
 
 
 class Refused(Exception):
     """Its text is one plain sentence for Kyle."""
+
+
+def tried(say, doing: str, use) -> bool:
+    """Whether it worked. If not, why is said, and the run goes on."""
+    try:
+        use()
+    except (store.Damaged, store.Copy) as error:
+        say(str(error))
+    except Exception as error:
+        say(" ".join(f"Argus hit a fault {doing}. {type(error).__name__}: {error}".split()))
+    else:
+        return True
+    return False
+
+
+def run(download, figures, now: datetime | None, sleep, say) -> int:
+    """Queue what's out of date, collect it, and back up whatever came of that. The last line says how it went.
+
+    It's 1 if there's no backup, or if collecting stopped early or got nothing. A few tickers that fail are only said, as some always will."""
+    for log in LOGS:
+        with suppress(OSError):         # what's said now still goes to the old one, which macOS has open
+            collect.trim(home() / log)
+    say = collect.dated(say)
+    one, free, waiting = collect.Collector(download, figures, now, sleep, say, LIMIT), True, 0
+
+    def gather():
+        nonlocal free, waiting
+        collect.queue_all(sleep, say, now)
+        free = collect.work(one)
+        waiting = len(store.jobs("waiting")) if free else 0
+    gathered = tried(say, "collecting", gather)
+    kept = tried(say, "backing up", lambda: say(f"Backed up to {store.backup((now or collect.clock()).astimezone().date())}."))
+    done, failed = one.counts["done"], one.counts["failed"]
+    if not gathered:
+        did = ["couldn't finish collecting"]
+    elif not free:
+        did = ["left the collecting to another that was already running"]
+    else:
+        did = [f"brought {done} download{'s' * (done != 1)} up to date"] if done or not failed and not waiting else []
+        did += [f"failed on {failed}"] * (failed > 0)
+        did += [f"left {waiting} {'' if did else 'download' + 's' * (waiting != 1) + ' '}for next time"] * (waiting > 0)
+    link = " and " if gathered == kept else " but " if gathered else ", but "
+    say(f"Argus {', '.join(did)}{link}{"backed up" if kept else "couldn't back up"} the data.")
+    return 0 if gathered and kept and not waiting and (done or not failed) else 1
 
 
 @contextmanager
@@ -49,7 +97,7 @@ def job(hour: int, minute: int) -> dict:
     """What macOS is told. It starts in another folder and without Kyle's settings, so every path is whole."""
     folder = home().absolute()
     said = {"Label": LABEL, "ProgramArguments": [str(engine()), "daily"], "StartCalendarInterval": {"Hour": hour, "Minute": minute},
-            "StandardOutPath": str(folder / "daily.log"), "StandardErrorPath": str(folder / "daily-errors.log")}
+            "StandardOutPath": str(folder / LOGS[0]), "StandardErrorPath": str(folder / LOGS[1])}
     return said | ({"EnvironmentVariables": {"ARGUS_HOME": str(folder)}} if os.environ.get("ARGUS_HOME") else {})
 
 
@@ -89,3 +137,24 @@ def off() -> str:
     was = file.exists() or got.returncode == 0
     file.unlink(missing_ok=True)
     return "The daily run is off." if was else "The daily run wasn't on."
+
+
+@plainly()
+def status() -> str | None:
+    """Whether it's on, or nothing anywhere but a Mac."""
+    if sys.platform != "darwin":
+        return None
+    file, _, service = names()
+    again = "To fix that: argus data --daily on"
+    if not file.exists():
+        return "The daily run is off. To switch it on: argus data --daily on"
+    try:
+        at = plistlib.loads(file.read_bytes())["StartCalendarInterval"]
+        at = f"{at['Hour']:02}:{at['Minute']:02}"
+    except OSError:
+        raise
+    except Exception:
+        return f"The daily run's file is damaged. {again}"
+    if launchctl("print", service).returncode:
+        return f"The daily run is set for {at}, but macOS isn't running it. {again}"
+    return f"The daily run is on, at {at}."
