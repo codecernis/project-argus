@@ -10,7 +10,8 @@ Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md]
 
 ## Next
 
-1. **5.8, options:** delta, theta and the rest, for US tickers only. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). Not started. Waits for his word.
+1. **5.8, comparing tickers:** two to eight side by side in two currencies, with watchlists and mixes. [Handover](superpowers/specs/2026-12-26-compare-handover.md), on the unmerged branch `feat/compare`. Not started. Waits for Kyle's yes, which also covers merging and installing what's proven, but not pushing.
+2. **5.9, options** (was 5.8)**:** delta, theta and the rest, for US tickers only. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). Not started. Waits for his word.
 
 ## Open
 
@@ -79,3 +80,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | Kyle asked for the sliders, more strategies, colour with pills, and metrics for option traders. Two agents researched and trialled them. Design written, waiting for his yes |
 | 2026-12-26 | On Kyle's word ("Build 5.7"), sliders, four more strategies, pills and the monthly plan built, reviewed by an Opus agent, seven faults fixed, and driven in the window. Not merged, installed or pushed |
 | 2026-12-26 | On Kyle's word: 5.7 merged into `main` and installed from there. Then pushed, as Kyle asked |
+| 2026-12-26 | Kyle asked for a handover to compare several tickers while he's out, and was interviewed for it: all three questions, two currencies, up to eight tickers, watchlists and mixes. It goes ahead of options. Nothing built |
