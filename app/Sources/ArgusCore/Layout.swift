@@ -37,10 +37,11 @@ public func panelBeside(_ inside: Double) -> Bool { inside - panelWidth(inside) 
 /// How wide the page is.
 public func pageWidth(_ inside: Double, panel: Bool) -> Double { min(Space.widest, panel && panelBeside(inside) ? inside - panelWidth(inside) - Space.cards : inside) }
 
-/// The comparison table: how wide its row names and each ticker's column are, in a card this wide. Under 98 points a column can't hold a figure, so each row becomes a block.
+/// The comparison table: how wide its row names and each ticker's column are, in a card this wide. The names give way first. Under 88 points a column can't hold a price, so each row becomes a block.
 public func compareColumns(_ width: Double, _ count: Int) -> (label: Double, column: Double, blocks: Bool) {
-    let label = width >= 700 ? 180.0 : 130, column = ((width - label) / Double(max(1, count)) - 12).rounded(.down)
-    return (label, column, column < 98)
+    let column = { (label: Double) in ((width - label) / Double(max(1, count)) - 12).rounded(.down) }
+    let label = width >= 700 && column(180) >= 98 ? 180.0 : 130
+    return (label, column(label), column(label) < 88)
 }
 /// Whether the strategies fit beside a comparison without taking its table's columns away.
 public func compareBeside(_ inside: Double, _ count: Int) -> Bool {

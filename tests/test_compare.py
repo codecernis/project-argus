@@ -56,7 +56,7 @@ class Saved(Home):
                   "company": None, "price": {"dates": dates, "close": [float(f"{x:.6g}") for x in close]},
                   "ranges": stock.ranges(pd.DataFrame({"Close": close}), days), "dates": dates[skip + 1:],
                   "hold": {"balance": line},
-                  "strategies": [{"id": s, "name": s.title(), "description": f"About {s}.", "balance": [x * x for x in line], "luck": 0.5}
+                  "strategies": [{"id": s, "name": s.title(), "description": f"About {s}.", "balance": [x * x for x in line], "luck": 0.5, "verdict": "no better"}
                                  for s in strategies]} | change
         write_json(self.home / "tickers" / ticker / "result.json", result)
         return close
@@ -335,7 +335,7 @@ class Rank(Saved):
         got = self.ask(*close, range="1Y", currency="MYR")
         rank, ends = got["rank"], (got["from"], got["to"])
         self.assertEqual(ends, (str(close["LATE"].index[505].date()), "2026-12-24"))
-        self.assertEqual(got["notes"], ["Starts December 2019, when LATE's strategies do."])
+        self.assertEqual(got["notes"], ["Starts December 2019, when LATE's strategies do. Without it they'd start December 2016, and the order could change."])
         years = (pd.Timestamp(ends[1]) - pd.Timestamp(ends[0])).days / 365.25
         self.assertAlmostEqual(rank["years"], years)
         for i, c in enumerate(close.values()):
@@ -351,11 +351,37 @@ class Rank(Saved):
         path = self.home / "tickers/T0/result.json"
         saved = json.loads(path.read_text())
         for s, luck in zip(saved["strategies"], (0.995, 0.99, None)):
-            s["luck"] = luck
+            s["luck"], s["verdict"] = luck, "beats"
         write_json(path, saved)
         rank = self.ask(*(f"T{i}" for i in range(7)))["rank"]
         self.assertEqual((rank["wins"], rank["tested"][:2], rank["tries"], rank["lucky"]), ([1] + [0] * 6, [2, 3], 20, 1))
         self.assertAlmostEqual(rank["expected"], 0.2)
+        self.assertEqual([s["stood"][0] for s in rank["strategies"]], [True, False, None])
+        saved["strategies"][0]["verdict"] = "no better"       # beating luck alone isn't enough on the ticker's page either
+        write_json(path, saved)
+        self.assertEqual(self.ask(*(f"T{i}" for i in range(7)))["rank"]["lucky"], 0)
+
+    def test_a_strategy_that_had_lost_everything_counts_as_losing_it(self):
+        for i in range(7):
+            self.book(f"T{i}", walk(seed=30 + i), strategies=("a", "b", "c"))
+        path = self.home / "tickers/T0/result.json"
+        saved = json.loads(path.read_text())
+        for s in saved["strategies"][:2]:
+            s["balance"] = [0.0] * len(s["balance"])
+        write_json(path, saved)
+        rank = self.ask(*(f"T{i}" for i in range(7)))["rank"]
+        self.assertAlmostEqual(rank["typical"][0], -1 - rank["hold"][0])
+
+    def test_a_gap_is_named_not_another_tickers_first_or_last_day(self):
+        for i in range(6):
+            self.book(f"T{i}", walk(seed=30 + i, start="2018-01-01" if i == 1 else "2015-01-01")[:"2026-12-18" if i == 2 else None])
+        close = walk(seed=50, start="2015-01-01")
+        first = np.datetime64("2019-12-01")
+        holed = close[(close.index < first) | (close.index > "2020-03-02")]
+        self.book("HOLE", holed[(holed.index < "2026-11-02") | (holed.index > "2026-12-22")])
+        notes = self.ask(*(f"T{i}" for i in range(6)), "HOLE")["notes"]
+        self.assertIn("Starts March 2020, because of a gap in HOLE's prices.", notes)
+        self.assertRegex(notes[1], r"^Ends \d+ November 2026, because of a gap in HOLE's prices\.$")
 
     def test_one_missing_a_strategy_and_one_with_none(self):
         for i in range(7):
@@ -368,7 +394,7 @@ class Rank(Saved):
     def test_under_a_year_is_refused(self):
         for i in range(7):
             self.book(f"T{i}", walk(seed=30 + i, start="2024-06-03" if i else "2019-01-01"))
-        self.assertIn("under a year", self.ask(*(f"T{i}" for i in range(7)))["trouble"])
+        self.assertIn("T1's start last", self.ask(*(f"T{i}" for i in range(7)))["trouble"])
 
 
 class Asking(Saved):

@@ -34,6 +34,26 @@ Found on 2026-12-26 by three role-played reviewers a stage, by a separate check 
 | Old rates were reported as tickers sharing too few days | `test_old_rates_are_not_the_tickers_fault` |
 | A ticker with no currency was reported as a failed download | `test_a_ticker_with_no_currency_is_named` |
 
+### Stage 2: five to eight tickers
+
+| Fault | Check |
+|---|---|
+| The top of the ranking read as the best one to buy | It says so in sight. `theRanking`, looked at |
+| "Suited its past" was said even when holding won on every ticker | `theRanking` |
+| "Stood out" covers other years than the figures beside it, and hid that it's for the bumps taken | "All years" in its heading, and the **?**. Looked at |
+| "Stood out" stayed "2 of 9" when ranked by one strategy | `test_wins_tries_and_luck_are_counted`, `theRanking` |
+| The ranking and the opening page counted "stood out" by different rules | One function, `report.stands_out`. `test_wins_tries_and_luck_are_counted` |
+| One young ticker cut everyone's years, and nothing said how much that matters | `test_yearly_growth_above_just_holding_by_hand` |
+| A young ticker led the list with its warning elsewhere | It's on the row. `theRanking` |
+| A gap in one ticker's prices was blamed on another's first or last day | `test_a_gap_is_named_not_another_tickers_first_or_last_day` |
+| A strategy that had lost everything dropped out of the middle | `test_a_strategy_that_had_lost_everything_counts_as_losing_it` |
+| Too few shared days offered a currency and a range, which can't help | It names the ticker to take out. `test_under_a_year_is_refused` |
+| Going from eight to six could leave a line in a colour only meant for names | In the code. Not seen |
+| Six tickers in a 900 wide window became a long strip | `thePanelNeverTakesTheColumnsAway` |
+| "Rank by" carried over to the next comparison | In the code. No automatic test |
+| Rows slid with Reduce Motion on | In the code. Not seen |
+| VoiceOver wasn't told what a change of view took away, or of a new order | In the code. Not heard |
+
 ## Argus 5.7
 
 Found on 2026-12-26 by a review agent, by looking at pictures and by driving the window.

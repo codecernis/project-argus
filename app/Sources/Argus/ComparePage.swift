@@ -133,7 +133,8 @@ struct ComparePage: Explains {
                 if let trouble = c.trouble {
                     failed(trouble)
                     // The range or the currency may be what's wrong, so both can still be changed.
-                    Chips { menu; ranging(c) }
+                    // A ranking goes by neither, so it says how to get back to them.
+                    if CompareView(c.picks.count) == .rank { quiet(CompareView.rank.left!) } else { Chips { menu; ranging(c) } }
                 }
                 if c.picks.count < 2 {
                     plainly(c.picks.isEmpty ? "Add a ticker to compare." : "Add another to compare it with.", "Up to eight, side by side.")

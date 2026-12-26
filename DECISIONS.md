@@ -171,6 +171,12 @@ Calls made while building from the [handover](docs/superpowers/specs/2026-12-26-
 | "Did better than just holding", never "beat" | It's often a smaller loss |
 | The strategies go over the page when standing beside it would break the table | The columns are the point of the page |
 | Escape closes the panel, then stops a test, then leaves | One thing at a time, the nearest first |
+| The main session built the five-to-eight views itself | Both halves were small and sat inside stage 1's files |
+| The ranking goes by neither the currency nor the range, and hides both controls | It's in each ticker's own currency, over every day all their strategies share |
+| "Typical" is the middle strategy, and one that lost everything counts as losing it all | An average would let one lucky strategy carry a ticker |
+| "Stood out" in the ranking follows the same rule as the ticker's own page | Two counts under one name would disagree |
+| The ranking opens by saying how often holding did better, and that first isn't "best to own" | Two reviewers read the top row as the pick. The order is often holding's growth upside down |
+| Lines five and six are yellow and lavender, and the last two colours only ever mark names | They stay furthest apart for each common kind of colour blindness |
 | The small program that clicks through the window isn't in the repo | It's a test tool with one user, and would need upkeep |
 
-For Kyle, from the reviewers: they'd like the comparison to start with where each ticker stands now. It's in [IDEAS.md](IDEAS.md), not built.
+For Kyle, from the reviewers: they'd like the comparison to start with where each ticker stands now. It's in [IDEAS.md](IDEAS.md), not built. The handover says the five-or-six view has "no explanations"; each row kept its **?**, because the beginner used them.

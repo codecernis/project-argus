@@ -33,7 +33,9 @@ final class Comparing: ObservableObject {
     @Published var panel = false
     @Published var strategy: String?
     /// The strategy the ranking goes by, or nil for the typical one.
-    @Published var rankedBy: String?
+    @Published var rankedBy: String? {
+        didSet { if rankedBy != oldValue, let first = reply?.ranked(by: rankedBy).first { say("Ranked again. First is \(first.ticker), \(first.above) a year against just holding.") } }
+    }
 
     // Adding one
     @Published private(set) var adding = false
@@ -86,6 +88,7 @@ final class Comparing: ObservableObject {
     func start(_ ticker: String, _ name: String) {
         leave()
         (picks, reply, trouble, leftOut, panel, strategy, range) = ([Pick(ticker: ticker, name: name, slot: 0)], nil, nil, [], false, nil, "5Y")
+        rankedBy = nil
         open()
         ask()
     }
@@ -108,9 +111,19 @@ final class Comparing: ObservableObject {
 
     func remove(_ ticker: String) {
         picks.removeAll { $0.ticker == ticker }
+        recolor()
         leftOut = []
         if testing?.ticker == ticker { engine?.stop() }
         ask()
+    }
+
+    /// Six get lines, so nobody keeps one of the two colours that were only picked for dots.
+    private func recolor() {
+        guard picks.count <= 6 else { return }
+        for i in picks.indices where picks[i].slot > 5 {
+            let free = (0...5).first { n in !picks.contains { $0.slot == n } }!
+            picks[i] = Pick(ticker: picks[i].ticker, name: picks[i].name, slot: free)
+        }
     }
 
     func show(range: String) {
@@ -166,8 +179,9 @@ final class Comparing: ObservableObject {
             return ask()
         }
         guard let got = try? read.decode(Compared.self, from: line) else { return fail("The answer couldn't be read.") }
+        let new = CompareView(got.tickers.count), changed = reply.map { CompareView($0.tickers.count) != new } ?? (new != .full)
         (reply, loading) = (got, false)
-        say("Compared \(got.tickers.map(\.ticker).joined(separator: ", ")).")
+        say("Compared \(got.tickers.map(\.ticker).joined(separator: ", ")).\(changed ? new.left.map { " " + $0 } ?? "" : "")")
         if let strategy, got.grid?.strategies.contains(where: { $0.id == strategy }) != true { self.strategy = nil }
         if got.grid == nil { panel = false }
         answered()
@@ -176,6 +190,7 @@ final class Comparing: ObservableObject {
     private func drop(_ ticker: String, because why: String) {
         guard has(ticker) else { return }
         picks.removeAll { $0.ticker == ticker }
+        recolor()
         leftOut.append("\(ticker) was left out: \(why)")
         say("\(ticker) was left out: \(why)", first: true)
     }
@@ -221,6 +236,7 @@ final class Comparing: ObservableObject {
         let gone = unfinished.filter(has)
         halt()
         picks.removeAll { gone.contains($0.ticker) }
+        recolor()
         if !gone.isEmpty { leftOut.append("Stopped. \(gone.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))) \(gone.count == 1 ? "was" : "were") left out, because \(gone.count == 1 ? "it wasn't" : "they weren't") tested."); say(leftOut.last!, first: true) }
         finished()      // one may have finished just as Stop was pressed
         ask()

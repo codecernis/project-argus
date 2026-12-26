@@ -60,6 +60,8 @@ public struct Compared: Decodable, Sendable {
             public var id, name: String
             /// Yearly growth above just holding, nil where it couldn't be tested.
             public var above: [Double?]
+            /// Whether it beat 99% of random timings there, over all that ticker's years.
+            public var stood: [Bool?]
         }
         public var years: Double
         public var hold, typical: [Double?]
@@ -203,7 +205,7 @@ extension Compared {
         }, help: ["The last close each one has, in its own currency." + (converted ? " The second figure is that in \(currency), at the newest rate." : ""), holding])]
 
         out.append(row("Growth, own currency", "growth in its own currency", tickers.map { $0.growth.map(percent) ?? notKnown },
-                       help: ["\(starting), in the currency each one is priced in.", holding], best: best(tickers.map(\.growth))))
+                       help: ["\(starting), in the currency each one is priced in.", holding], aside: "Dividends included", best: best(tickers.map(\.growth))))
         let own = { (t: Ticker) in t.coin == currency }
         // With every one already in it, the row would only repeat the one above.
         if converted, !tickers.allSatisfy(own) {
@@ -265,6 +267,8 @@ extension Compared {
 public struct RankRow: Sendable, Identifiable {
     public let id: Int
     public let ticker, name, above, hold, stood: String
+    /// Why to doubt this one, in a few words.
+    public let doubt: String?
 }
 
 extension Compared {
@@ -274,7 +278,7 @@ extension Compared {
     /// Best first by one strategy, or by the typical one. Those that weren't tested come last.
     public func ranked(by strategy: String?) -> [RankRow] {
         guard let rank else { return [] }
-        let above = rank.strategies.first { $0.id == strategy }?.above ?? rank.typical
+        let one = rank.strategies.first { $0.id == strategy }, above = one?.above ?? rank.typical
         let order = tickers.indices.sorted { a, b in
             switch (above[a], above[b]) {
             case let (x?, y?): x == y ? a < b : x > y
@@ -284,9 +288,19 @@ extension Compared {
             }
         }
         return order.map { i in
-            RankRow(id: i, ticker: tickers[i].ticker, name: tickers[i].name, above: above[i].map(points) ?? "Not tested", hold: rank.hold[i].map(percent) ?? "Not known",
-                    stood: rank.tested[i] == 0 ? "Not tested" : "\(rank.wins[i]) of \(rank.tested[i])")
+            let none = above[i] == nil ? "Not tested" : "Not known"
+            return RankRow(id: i, ticker: tickers[i].ticker, name: tickers[i].name, above: above[i].map(points) ?? "Not tested", hold: rank.hold[i].map(percent) ?? "Not known",
+                    stood: one.map { $0.stood[i].map { $0 ? "Yes" : "No" } ?? none } ?? (rank.tested[i] == 0 ? none : "\(rank.wins[i]) of \(rank.tested[i])"),
+                    // "Only 6.4 years of prices, so these results are shaky."
+                    doubt: tickers[i].notes.first { $0.hasPrefix("Only ") && $0.contains("years of prices") }.map { String($0.prefix { $0 != "," }) })
         }
+    }
+
+    /// What the order does and doesn't mean, since the first in a list looks like the one to have.
+    public func meaning(by strategy: String?) -> String {
+        guard let rank else { return "" }
+        let above = (rank.strategies.first { $0.id == strategy }?.above ?? rank.typical).compactMap(\.self), held = above.count { points($0).hasPrefix("−") }
+        return "Just holding did better on \(held == 0 ? "none" : "\(held)") of \(above.count). First here means \(held == above.count ? "the strategies fell short by least" : "the strategies beat holding by most"), not that it's the best one to own."
     }
 }
 
@@ -302,7 +316,7 @@ extension Compared.Rank {
         let number = { (n: Int) in ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].indices.contains(n) ? ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] : "\(n)" }
         let each = Set(tested), said = "\(number(tested.count)) tickers", tried = each.count == 1 && each.first! > 0 ? "\(said) and \(number(each.first!)) strategies is \(tries) tries" : "\(said) got \(tries) tries between them"
         let chance = expected.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US")))
-        return "\(tried.prefix(1).uppercased() + tried.dropFirst()), so luck alone would make about \(chance) stand out. \(lucky == 0 ? "None" : "\(number(lucky).prefix(1).uppercased() + number(lucky).dropFirst())") did."
+        return "\(tried.prefix(1).uppercased() + tried.dropFirst()), so luck alone would make about \(chance) stand out. \(lucky == 0 ? "None" : "\(number(lucky).prefix(1).uppercased() + number(lucky).dropFirst())") did, over all the years each was tested."
     }
 }
 
