@@ -2,13 +2,13 @@ import AppKit
 import ArgusCore
 import SwiftUI
 
-/// `Argus --shots FOLDER [TICKER,TICKER] [NAME,NAME]`: draws set-up states to PNG files and quits. With names, only the ones that end in them. `compare` in place of tickers draws only the comparisons. It runs no engine,
+/// `Argus --shots FOLDER [TICKER,TICKER] [NAME,NAME]`: draws set-up states to PNG files and quits. With names, only the ones that end in them. `compare` or `watch` in place of tickers draws only the comparisons, or only the watchlists. It runs no engine,
 /// and draws the window's own view, so it needs no screen recording permission.
 func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [String] = []) {
     Motion.still = true
     let home = Home.standard, wanted = only?.split(separator: ",").map(String.init)
-    let comparing = only == "compare"
-    let tickers = ((try? home.index())?.tickers.map(\.ticker) ?? []).filter { !comparing && wanted?.contains($0) ?? true }
+    let comparing = only == "compare", watching = only == "watch"
+    let tickers = ((try? home.index())?.tickers.map(\.ticker) ?? []).filter { !comparing && !watching && wanted?.contains($0) ?? true }
     let some = [Found(ticker: "GLD", name: "Gold, as a fund", kind: "Commodities"), Found(ticker: "GC=F", name: "Gold futures", kind: "Commodities"),
                 Found(ticker: "GOLD", name: "Gold.com, Inc.", exchange: "NYSE", kind: "Shares"), Found(ticker: "GDX", name: "VanEck Gold Miners ETF", exchange: "NYSE", kind: "Funds")]
     var states: [(String, Double, Double, Model)] = []
@@ -101,6 +101,10 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [S
         if comparing { states = [] }
         compareShots(home) { add($0, $1, $2, home: $3, $4) }
     }
+    if watching || only == nil {
+        if watching { states = [] }
+        watchShots(home) { add($0, $1, $2, home: $3, $4) }
+    }
 
     try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     window.makeKeyAndOrderFront(nil)
@@ -177,6 +181,40 @@ private func compareShots(_ home: Home, _ add: (String, Double, Double, Home, (M
             }
         }
         if let r = read("4-own") { add("compare-offline-\(size)", w, tall, home) { $0.page = .compare; $0.comparing.pretend(names(r), reply: r) } }
+    }
+}
+
+/// Watchlists, all made up. The Save card goes over ARGUS_HOME/compare-shots/3.json.
+private func watchShots(_ home: Home, _ add: (String, Double, Double, Home, (Model) -> Void) -> Void) {
+    let reply = (try? Data(contentsOf: home.url.appendingPathComponent("compare-shots/3.json"))).flatMap { try? JSONDecoder().decode(Compared.self, from: $0) }
+    let made = { (id: String, name: String, tickers: [String]) in Watchlist(id: id, name: name, tickers: tickers, currency: "MYR") }
+    let few = [made("1", "Banks", ["1155.KL", "U11.SI"]), made("2", "Maybe", ["NVDA", "1155.KL", "SPY"]), made("3", "Oil and gold", ["USO", "GLD"])]
+    let many = [made("4", "Everything I might buy one day, or never", ["NVDA", "1155.KL", "SPY", "U11.SI", "AAPL", "TSLA", "HOGS.L", "^GSPC"])] + few
+        + [made("5", "Chips and the companies that make them", ["NVDA", "MU"]), made("6", "Farm", ["ZS=F", "BZ=F", "MP"])]
+    for (w, h) in [(1900.0, 1000.0), (1280, 860), (900, 640), (566, 1067), (418, 1067)] {
+        let size = Int(w)
+        func first(_ name: String, _ lists: [Watchlist], _ notice: String?, _ renaming: String?, _ asking: String?) {
+            add("watch-\(name)-\(size)", w, h, home) { $0.watching.pretend(lists, notice: notice, renaming: renaming, asking: asking) }
+        }
+        first("home", few, nil, nil, nil)
+        first("many", many, nil, nil, nil)
+        first("rename", many, nil, "4", nil)
+        first("delete", many, nil, nil, "4")
+        first("damaged", few, "The watchlists file was damaged, so it's kept as watchlists.damaged-2026-12-26-143005.json. The 3 sound lists were carried over.", nil, nil)
+        guard let reply else { continue }
+        let names = reply.tickers.map { ($0.ticker, $0.name) }
+        func card(_ name: String, _ list: Watchlist?, _ typed: String, _ refusal: String?) {
+            add("watch-\(name)-\(size)", w, h, home) { m in
+                m.page = .compare
+                m.comparing.pretend(names, reply: reply)
+                m.watching.pretend(list.map { [$0] } ?? few)
+                m.comparing.list = list?.id
+                m.watching.pretend(card: typed, refusal: refusal)
+            }
+        }
+        card("save", nil, "", nil)
+        card("refused", nil, "banks", "You already have a list called Banks.")
+        card("update", made("4", many[0].name, names.map(\.0)), "", nil)
     }
 }
 

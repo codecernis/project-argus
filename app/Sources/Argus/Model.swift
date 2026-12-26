@@ -73,6 +73,7 @@ final class Model: ObservableObject {
 
     // Comparing
     let comparing: Comparing
+    let watching: Watching
     /// The ticker whose page it was started from, and whether the page showing now was opened from it.
     private var startedOn: String?
     @Published private(set) var fromCompare = false
@@ -88,6 +89,7 @@ final class Model: ObservableObject {
     init(home: Home) {
         self.home = home
         comparing = Comparing(home: home)
+        watching = Watching(home: home, explain: comparing.explain)
         comparing.finished = { [unowned self] in reload() }
         reload()
     }
@@ -104,6 +106,7 @@ final class Model: ObservableObject {
         greet()
         ask(after: .zero)
         comparing.goLive()
+        watching.goLive()
     }
 
     /// Pictures always show the same joke, and don't use any up.
@@ -322,7 +325,16 @@ final class Model: ObservableObject {
         guard let r = result else { return }
         if fromCompare { return back() }
         startedOn = r.ticker
+        watching.forget()
         comparing.start(r.ticker, r.name)
+        (page, trouble) = (.compare, nil)
+    }
+
+    /// A saved watchlist, from the opening page, which Back returns to.
+    func open(_ list: Watchlist) {
+        (startedOn, fromCompare) = (nil, false)
+        watching.forget()
+        comparing.load(list)
         (page, trouble) = (.compare, nil)
     }
 
@@ -336,7 +348,7 @@ final class Model: ObservableObject {
     /// Escape closes one thing at a time.
     func escape() {
         if page == .compare {
-            if comparing.adding { comparing.close() } else if comparing.strategy != nil { comparing.strategy = nil } else if comparing.panel { comparing.panel = false } else if comparing.testing != nil { comparing.stop() } else { back() }
+            if watching.saving, comparing.picks.count > 1 { watching.closeCard() } else if comparing.adding { comparing.close() } else if comparing.strategy != nil { comparing.strategy = nil } else if comparing.panel { comparing.panel = false } else if comparing.testing != nil { comparing.stop() } else { back() }
             return
         }
         switch closes(chosen: selected != nil, panel: panel, full: full) {

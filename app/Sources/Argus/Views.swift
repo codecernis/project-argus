@@ -34,7 +34,7 @@ struct Root: View {
         GeometryReader { space in VStack(spacing: Space.figures) {
             if let trouble = m.trouble { warning(trouble).padding(12).frame(maxWidth: .infinity, alignment: .leading).card() }
             switch m.page {
-            case .search: SearchPage(m: m).modifier(Arrive())
+            case .search: SearchPage(m: m, w: m.watching).modifier(Arrive())
             case .testing: Testing(m: m).modifier(Arrive())
             case .result: if let r = m.result { Detail(m: m, r: r, window: .init(width: space.size.width, height: space.size.height + space.safeAreaInsets.top)).modifier(Arrive()) }
             case .compare: ComparePage(m: m, c: m.comparing, window: .init(width: space.size.width, height: space.size.height + space.safeAreaInsets.top)).modifier(Arrive())
@@ -50,16 +50,18 @@ struct Root: View {
 /// The first page: a joke, one large bar, and the last few tickers. Lists open under the bar, which stays put.
 struct SearchPage: View {
     @ObservedObject var m: Model
+    @ObservedObject var w: Watching
     @FocusState private var typing: Bool
 
     var body: some View {
         GeometryReader { space in
             VStack(spacing: Space.figures) {
                 Text(m.greeting).serif(32).multilineTextAlignment(.center).minimumScaleFactor(0.7)
-                    .frame(height: max(96, space.size.height * 0.25), alignment: .bottom).padding(.bottom, 16)
+                    // Lower in a short window once there are watchlists to fit under the tickers.
+                    .frame(height: w.lists.isEmpty && w.notice == nil ? max(96, space.size.height * 0.25) : max(48, min(space.size.height * 0.25, space.size.height - (w.notice == nil ? 500 : 560))), alignment: .bottom).padding(.bottom, 16)
                     .accessibilityAddTraits(.isHeader)
                 bar
-                if m.atRest { few } else { list }
+                if m.atRest { few(narrow: space.size.width < 480) } else { list }
                 Spacer(minLength: 0)
             }.frame(maxWidth: 760).frame(maxWidth: .infinity)
         }.task {
@@ -95,14 +97,17 @@ struct SearchPage: View {
     }
 
     /// The last few tested, or a few to start with.
-    private var few: some View {
-        VStack(spacing: Space.cards) {
-            HStack(spacing: Space.inside) {
+    private func few(narrow: Bool) -> some View {
+        // Four across don't fit a window squeezed this far, so they go two by two.
+        let row = narrow ? AnyLayout(Pairs()) : AnyLayout(HStackLayout(spacing: Space.inside))
+        return VStack(spacing: Space.cards) {
+            row {
                 ForEach(m.recent.isEmpty ? Array(m.found.prefix(4)) : m.recent.map { Found(ticker: $0.ticker, name: $0.name) }) { f in
                     Tile(ticker: f.ticker, name: f.name, glance: m.glances[f.ticker]) { m.open(f) }
                 }
             }.padding(.top, 12)
             if !m.recent.isEmpty { Button { m.all = true } label: { Label("See all", systemImage: "list.bullet") }.buttonStyle(Pill()).accessibilityLabel("See all tested tickers") }
+            WatchTiles(m: m, w: w)
             if let trouble = m.searchTrouble { warning(trouble) }
         }
     }
@@ -179,6 +184,21 @@ struct SearchPage: View {
         }
         .buttonStyle(Row(marked: marked))
         .accessibilityLabel("\(f.ticker), \(f.name), \(right)")
+    }
+}
+
+/// Two to a row, each half as wide.
+private struct Pairs: Layout {
+    private let gap = Space.figures, height = 156.0
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = Double((subviews.count + 1) / 2)
+        return CGSize(width: proposal.width ?? 340, height: max(0, rows * (height + gap) - gap))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = (bounds.width - gap) / 2
+        for (i, view) in subviews.enumerated() {
+            view.place(at: CGPoint(x: bounds.minX + Double(i % 2) * (width + gap), y: bounds.minY + Double(i / 2) * (height + gap)), proposal: ProposedViewSize(width: width, height: height))
+        }
     }
 }
 
