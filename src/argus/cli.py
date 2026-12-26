@@ -9,7 +9,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from argus import attempt, company, data, lookahead, report, search
+from argus import attempt, company, compare, data, lookahead, report, search
 from argus.strategy import FOLDER, find
 
 STARTER = '''from argus.strategy import Slider, Strategy
@@ -169,6 +169,11 @@ def tries(args, folder, download, now, say) -> int:
     return 0
 
 
+def compares(args, folder, download, now, say) -> int:
+    compare.serve(sys.stdin, say)
+    return 0
+
+
 def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=out, figures=company.nothing) -> int:
     parser = argparse.ArgumentParser(prog="argus", description="Tests simple trading rules on any ticker, without letting them see the future.")
     commands = parser.add_subparsers(required=True, metavar="command")
@@ -189,6 +194,7 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
     p.set_defaults(go=look)
     commands.add_parser("serve", help="answer the app's searches").set_defaults(go=serve)
     commands.add_parser("try", help="answer the app's sliders").set_defaults(go=tries)
+    commands.add_parser("compare", help="answer the app's comparisons").set_defaults(go=compares)
     p = commands.add_parser("new", help="write a starter strategy file")
     p.add_argument("name")
     p.set_defaults(go=new)
