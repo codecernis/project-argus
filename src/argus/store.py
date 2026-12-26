@@ -51,16 +51,25 @@ begin select raise(abort, 'rows are only ever added'); end;""" for table, keys i
 SOURCES = [("yahoo", "Prices, dividends, splits, exchange rates and company figures", "For personal use",
             "Unofficial. Old figures can change, and days can go missing")]
 
-# Each day's newest row. A day that's gone hides its price, unless gone rows are passed over.
+# A fetch is of "prices", a whole history, or of "closes" by themselves, or a "reply". A history never sees the closes.
+# Each day's newest row as of fetch ?2. A day that's gone hides its price, unless ?3 is 0 and gone rows are passed over.
+# The + stops SQLite looking up every fetch for every day.
 PRICES = """
 select day, open, high, low, close, volume, dividends, splits from price p
-where ticker = ? and gone <= ? and fetch = (select max(fetch) from price q
-  where q.ticker = p.ticker and q.day = p.day and q.fetch <= ? and q.gone <= ?) order by day"""
+where ticker = ?1 and gone = 0 and fetch = (select max(fetch) from price q
+  where q.ticker = p.ticker and q.day = p.day and q.fetch <= ?2 and q.gone <= ?3
+  and +q.fetch in (select id from fetch where ticker = ?1 and what = 'prices')) order by day"""
+
+# Each day's newest close, whichever kind sent it. A day that's gone has none, so it keeps its last.
+CLOSES = """
+select day, close from price p
+where ticker = ? and fetch = (select max(fetch) from price q where q.ticker = p.ticker and q.day = p.day and q.close > 0) order by day"""
 
 # SQLite takes a plain column, here gone, from the row with the max.
 HELD = """
 select ticker, min(day), max(day), count(*), at, name, kind, currency
-from (select ticker, day, gone, max(fetch) from price group by ticker, day)
+from (select ticker, day, gone, max(fetch) from price
+  where fetch not in (select id from fetch where what = 'closes') group by ticker, day)
 join (select ticker, at, name, kind, currency, max(id) from fetch where what = 'prices' group by ticker) using (ticker)
 where gone = 0 group by ticker order by ticker"""
 
@@ -205,6 +214,16 @@ def table(rows: list[tuple]) -> pd.DataFrame:
     return pd.DataFrame(np.array([row[1:] for row in rows], float).reshape(-1, len(COLUMNS)), days, COLUMNS)
 
 
+def line(rows: list[tuple]) -> pd.Series:
+    """Closes by day."""
+    return table([(day, *[None] * 3, close, *[None] * 3) for day, close in rows]).Close
+
+
+def add_rows(con, ticker: str, fetch: int, frame: pd.DataFrame) -> None:
+    con.executemany("insert into price values(?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
+                    [(ticker, day, fetch, *values) for day, values in zip(frame.index.strftime("%Y-%m-%d"), frame.to_numpy().tolist())])
+
+
 def add_fetch(con, source: str, what: str, ticker: str, at: str, facts: dict, said) -> int:
     """Fetches go in by date, or an older download would pass for the newest."""
     last = con.execute("select max(at) from fetch where ticker = ? and what = ?", (ticker, what)).fetchone()[0]
@@ -217,33 +236,52 @@ def add_fetch(con, source: str, what: str, ticker: str, at: str, facts: dict, sa
          json.dumps(list(said), ensure_ascii=False), *versions())).lastrowid
 
 
-def check(frame: pd.DataFrame, facts: dict) -> None:
+def check(sent: pd.DataFrame | pd.Series | None, facts: dict) -> None:
     """Mistakes in the code that's saving, caught before the file is opened."""
-    days = frame.index
-    if frame.empty:
-        raise ValueError("an empty download would mark every day gone")
-    if not isinstance(days, pd.DatetimeIndex) or days.tz or days.hasnans or not days.is_unique or (days != days.normalize()).any():
-        raise ValueError("days must be dates at midnight, each there once, with no time zone")
+    if sent is not None:
+        days = sent.index
+        if sent.empty:
+            raise ValueError("an empty download would mark every day gone")
+        if not isinstance(days, pd.DatetimeIndex) or days.tz or days.hasnans or not days.is_unique or (days != days.normalize()).any():
+            raise ValueError("days must be dates at midnight, each there once, with no time zone")
     if not all(isinstance(facts.get(key), str) for key in FACTS):
         raise ValueError(f"facts must have text for {', '.join(FACTS)}")
 
 
-def save_prices(ticker: str, frame: pd.DataFrame, facts: dict, at: datetime, said=(), drop=True, source="yahoo", seen=UNSAID) -> int:
-    """Keep a download, writing only the days that changed. Days it lacks are marked gone, unless drop is off.
+def moved(new: pd.Series, old: pd.Series) -> np.ndarray:
+    """Which closes aren't the ones held, rounding noise aside."""
+    return ~np.isclose(new, old.reindex(new.index), rtol=NOISE[0], atol=0)
 
-    `seen` is the newest fetch the caller compared it with, or None. If that's no longer the newest, nothing is saved."""
+
+def save_prices(ticker: str, frame: pd.DataFrame | None, facts: dict, at: datetime, said=(), source="yahoo", seen=UNSAID) -> int:
+    """Keep a whole history, writing only the days that changed. Days it lacks are marked gone. None is a download that wasn't kept, only what was said of it.
+
+    `seen` is the newest history the caller compared it with, or None. If that's no longer the newest, nothing is saved."""
     check(frame, facts)
-    at, new = stamp(at), frame[COLUMNS].astype(float)
+    at = stamp(at)
     with saving() as con:
         if seen is not UNSAID and seen != con.execute("select max(id) from fetch where ticker = ? and what = 'prices'", (ticker,)).fetchone()[0]:
             raise Moved(f"Another program has saved prices for {ticker}.")
-        old = table(con.execute(PRICES, (ticker, 0, NEWEST, 1)).fetchall())
+        fetch = add_fetch(con, source, "prices", ticker, at, facts, said)
+        if frame is None:
+            return fetch
+        new, old = frame[COLUMNS].astype(float), table(con.execute(PRICES, (ticker, NEWEST, 1)).fetchall())
         same = np.isclose(new, old.reindex(new.index), rtol=NOISE, atol=0, equal_nan=True).all(axis=1) & new.index.isin(old.index)
-        fetch, changed = add_fetch(con, source, "prices", ticker, at, facts, said), new[~same]
-        rows = [(ticker, day, fetch, 0, *values) for day, values in zip(changed.index.strftime("%Y-%m-%d"), changed.to_numpy().tolist())]
-        if drop:
-            rows += [(ticker, day, fetch, 1, *[None] * len(COLUMNS)) for day in old.index.difference(new.index).strftime("%Y-%m-%d")]
-        con.executemany("insert into price values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        beaten = (new.Close > 0) & moved(new.Close, line(con.execute(CLOSES, (ticker,)).fetchall()))       # by a close since, so it's sent again
+        add_rows(con, ticker, fetch, new[~same | beaten])
+        con.executemany("insert into price(ticker, day, fetch, gone) values(?, ?, ?, 1)",
+                        [(ticker, day, fetch) for day in old.index.difference(new.index).strftime("%Y-%m-%d")])
+    return fetch
+
+
+def save_closes(ticker: str, close: pd.Series, facts: dict, at: datetime, source="yahoo") -> int:
+    """Keep closing prices that aren't a whole history, writing only those that changed."""
+    check(close, facts)
+    at = stamp(at)
+    with saving() as con:
+        fetch = add_fetch(con, source, "closes", ticker, at, facts, ())
+        new = close[moved(close, line(con.execute(CLOSES, (ticker,)).fetchall()))]
+        add_rows(con, ticker, fetch, new.astype(float).to_frame("Close").reindex(columns=COLUMNS))
     return fetch
 
 
@@ -267,8 +305,13 @@ def latest(ticker: str, what="prices") -> Fetch | None:
 
 
 def prices(ticker: str, upto: int | None = None, gone=False) -> pd.DataFrame:
-    """Every day held as of a fetch. With gone, days since dropped are there too, at their last price."""
-    return table(ask(PRICES, ticker, 0, NEWEST if upto is None else upto, 0 if gone else 1))
+    """The whole history held as of a fetch. With gone, days since dropped are there too, at their last price."""
+    return table(ask(PRICES, ticker, NEWEST if upto is None else upto, 0 if gone else 1))
+
+
+def closes(ticker: str) -> pd.Series:
+    """The newest close sent for every day there's been one, in a whole history or not."""
+    return line(ask(CLOSES, ticker))
 
 
 def reply(ticker: str, upto: int | None = None) -> tuple[Fetch, str, dict] | None:

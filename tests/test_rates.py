@@ -85,8 +85,8 @@ class Saved(Home):
 
     def test_saved_and_asked_again_only_after_12_hours(self):
         self.assertEqual(list(self.get()), [4.0, 4.1, 4.2])
-        saved = store.prices("MYR=X").Close
-        self.assertEqual((store.latest("MYR=X").at, str(saved.index[0].date()), list(saved)), (NOW, "2026-12-01", [4.0, 4.1, 4.2]))
+        saved = store.closes("MYR=X")
+        self.assertEqual((store.latest("MYR=X", "closes").at, str(saved.index[0].date()), list(saved)), (NOW, "2026-12-01", [4.0, 4.1, 4.2]))
         self.get()
         self.now += timedelta(hours=11)
         rates.Rates(self.feed, lambda: self.now).per_dollar("MYR", self.now)
@@ -131,7 +131,7 @@ class Saved(Home):
             self.get()
 
     def test_a_save_that_fails_is_said(self):
-        with mock.patch.object(store, "save_prices", side_effect=store.Damaged("The disk is full, so nothing was saved.")):
+        with mock.patch.object(store, "save_closes", side_effect=store.Damaged("The disk is full, so nothing was saved.")):
             with self.assertRaisesRegex(data.NoData, "The disk is full, so nothing was saved."):
                 self.get()
 
@@ -140,7 +140,7 @@ class Saved(Home):
         self.feed.have["MYR=X"] = series([4.3], start="2026-12-04")
         self.now += timedelta(days=1)
         self.assertEqual(list(self.get()), [4.0, 4.1, 4.2, 4.3])
-        self.assertEqual(len(store.prices("MYR=X")), 4)
+        self.assertEqual(len(store.closes("MYR=X")), 4)
 
     def test_days_dropped_from_the_prices_still_have_a_rate(self):
         self.get()
@@ -223,7 +223,7 @@ class Tested(test_data.Home):
 
     def test_closes_alone_do_not_count_as_a_history(self):
         self.fresh(self.closes).per_dollar("MYR", self.now)
-        self.assertEqual(len(store.prices("MYR=X")), 1400)
+        self.assertEqual((len(store.closes("MYR=X")), data.load("MYR=X")), (1400, None))
         self.offline()
         with self.assertRaisesRegex(data.NoData, "Test it again"):
             data.at("MYR=X")
@@ -342,11 +342,96 @@ class Tested(test_data.Home):
         self.assertEqual(len(store.prices("MYR=X")), 1400)
         self.assertEqual(len(self.prices(data.saved_only).frame), 1400)
 
-    def test_closes_saved_as_ordinary_prices_do_not_count_either(self):
+    def test_a_first_answer_that_is_short_is_not_a_history(self):
+        days = self.whole
+        got = self.converted(days.iloc[-3:])
+        self.assertEqual((list(got), data.load("MYR=X")), (list(days.Close.iloc[-3:]), None))
+        self.offline()
+        self.whole, self.now = days, self.now + timedelta(hours=1)
+        self.assertEqual((len(self.prices().frame), self.calls), (1400, 2))
+
+    def test_a_history_is_never_mixed_with_closes_held_first(self):
+        days, gone = self.whole, self.whole.index[700]
+        self.fresh(self.closes).per_dollar("MYR", self.now)
+        self.now += timedelta(days=1)
+        self.assertIn(gone, self.converted(days.drop(gone)).index)        # rates keep the day
+        pd.testing.assert_frame_equal(data.load("MYR=X")[0], days.drop(gone), check_freq=False)
+        self.now += timedelta(days=1)
+        self.assertNotIn("fewer days", " ".join(self.prices().notes))
+
+    def test_a_test_that_keeps_the_old_history_brings_no_old_rate_back(self):
+        right, day = self.whole, self.whole.index[-1]
+        self.whole = right.copy()
+        self.whole.loc[day, data.PRICES] *= 1.03
         first = self.prices()
-        frame, facts = closes(self.whole.Close.iloc[-3:])
-        store.save_prices("MYR=X", frame, facts, self.now + timedelta(days=1), drop=False)
-        self.assertEqual(self.prices(data.saved_only).version, first.version)
+        self.now += timedelta(days=1)
+        self.whole = right.drop(right.index[700])       # a day short, with the last one corrected
+        self.assertEqual(self.fresh().per_dollar("MYR", self.now)[day], right.Close[day])
+        self.now += timedelta(hours=1)
+        got = self.prices()
+        self.assertIn("fewer days", " ".join(got.notes))
+        pd.testing.assert_frame_equal(got.frame, first.frame)
+        self.assertEqual((self.fresh().per_dollar("MYR", self.now)[day], self.calls), (right.Close[day], 3))
+
+    def test_a_full_download_wins_over_a_newer_close(self):
+        self.prices()
+        wrong, day = self.whole.iloc[-3:].copy(), self.whole.index[-2]
+        wrong.loc[day, data.PRICES] *= 1.03
+        days = self.whole
+        for use in (lambda: self.converted(days), self.prices):
+            self.now += timedelta(days=1)
+            self.assertEqual(self.converted(wrong)[day], wrong.Close[day])
+            self.whole, self.now = days, self.now + timedelta(days=1)
+            use()
+            self.assertEqual(self.fresh().per_dollar("MYR", self.now)[day], days.Close[day])
+
+    def test_any_order_of_compares_and_tests(self):
+        """Made-up weeks of good and bad answers, against what Yahoo sent."""
+        for seed in (0, 2, 5, 6, 8, 11, 25, 34):        # each fails when a fault known before is put back
+            with self.subTest(seed), mock.patch.dict(os.environ, ARGUS_STORE=str(home() / f"{seed}.db")):
+                self.weeks(np.random.default_rng(seed))
+
+    def weeks(self, r):
+        truth, facts = test_data.made(1400).assign(Volume=0.0), test_data.facts("CURRENCY", "Europe/London")
+        last, now, sent, whole, versions = 1290, test_data.NOW, {}, [], {}
+        for _ in range(10):
+            last, now = last + int(r.integers(0, 9)), now + timedelta(hours=int(r.choice([1, 13, 30], p=[0.2, 0.4, 0.4])))
+            answer, shape = truth.iloc[:last].copy(), r.choice(["full", "short", "missing", "closes"], p=[0.4, 0.3, 0.2, 0.1])
+            if r.random() < 0.5:
+                day = answer.index[-int(r.integers(1, 8))]
+                answer.loc[day, data.PRICES] *= 1.01
+                if r.random() < 0.5:            # a correction that stays, or a mistake
+                    truth.loc[day] = answer.loc[day]
+            if shape == "short":
+                answer = answer.iloc[-int(r.integers(1, 12)):]
+            elif shape == "missing":
+                answer = answer.drop(answer.index[int(r.integers(600, 900))])
+            elif shape == "closes":
+                answer[["Open", "High", "Low"]] = np.nan
+            asked = []
+
+            def download(ticker):
+                asked.append(ticker)
+                return answer.copy(), facts
+            if r.random() < 0.5:
+                got, kept = rates.Rates(download, lambda: now).per_dollar("MYR", now), True
+                self.assertEqual(got.to_dict(), rates.tidy(pd.Series(sent | (answer.Close.to_dict() if asked else {})).sort_index()).to_dict())
+            else:
+                try:
+                    kept = not any("fewer days" in note for note in data.get("MYR=X", download, now).notes)
+                except data.NoData:
+                    kept = False
+            if asked:
+                whole.append(answer)
+                sent |= answer.Close.to_dict() if kept else {}
+            self.assertEqual(store.closes("MYR=X").to_dict(), sent)
+            saved = data.load("MYR=X")
+            if saved:
+                self.assertTrue(any(saved[0].equals(frame) for frame in whole))
+                self.assertGreater(len(saved[0]), 1260)
+                versions.setdefault(saved[1]["version"], saved[0])
+        for version, frame in versions.items():
+            pd.testing.assert_frame_equal(store.prices("MYR=X", version), frame, check_exact=True)
 
 
 class OldFiles(Home):
