@@ -1,6 +1,6 @@
 # One source of truth for Argus's data
 
-Status: **waiting for Kyle's yes.** Part of the [development strategy](2026-12-26-hunter-design.md), and built first. Nothing is built.
+Status: **approved by Kyle on 26 December 2026.** Part of the [development strategy](2026-12-26-hunter-design.md), and built first. Nothing is built. The [plan](../plans/2026-12-26-data-store.md) settles some details: the `ticker` and `figure` tables wait, and company replies are fetched weekly.
 
 Kyle, 26 December: "collect the data for you in one single source of truth that you believe is sound without any excuses".
 
