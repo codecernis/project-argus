@@ -248,6 +248,13 @@ class Get(Home):
         self.assertEqual([store.reply("AAA", upto)[2] for upto in (last.id - 1, last.id)], [company.plain(raw(marketCap=size)) for size in (1.0, 2.0)])
         self.assertEqual([p.name for p in self.home.iterdir()], ["argus.db"])
 
+    def test_a_reply_from_before_every_price_has_nothing_worked_out(self):
+        self.get(lambda t: raw(dividendYield=None))
+        late = frame()
+        late.index += pd.Timedelta(days=5000)
+        got = company.get("AAA", "EQUITY", late, NOW + timedelta(days=9), self.broken)
+        self.assertEqual((got["yield"], [year["pe"] for year in got["years"]]), (None, [None] * 4))
+
     def test_a_saved_reply_keeps_the_prices_of_its_day(self):
         def at(prices, now, fetch):
             return company.get("AAA", "EQUITY", prices, now, fetch)

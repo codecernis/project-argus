@@ -199,8 +199,8 @@ def plain(x):
 def at_the_time(prices: pd.DataFrame, info: dict, when: datetime) -> pd.DataFrame:
     """The days that were over when a reply came, as they were before any later split shrank them."""
     later = prices.index >= pd.Timestamp(data.today(text(info.get("exchangeTimezoneName")) or "UTC", when))
-    splits = prices.Splits[later]
-    return prices[~later].assign(Close=prices.Close * splits[splits > 0].prod())
+    splits, over = prices.Splits[later], prices[~later]
+    return over.assign(Close=over.Close * splits[splits > 0].prod())
 
 
 def read(found: tuple[store.Fetch, str, dict], prices: pd.DataFrame) -> dict | None:
