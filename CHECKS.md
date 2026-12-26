@@ -75,6 +75,27 @@ Found on 2026-12-26 by three role-played reviewers a stage, by a separate check 
 | A rename or delete on the last tile in view opened past the edge | It scrolls into view. Driven |
 | After a delete, the keyboard was nowhere | It moves to the next tile. Driven |
 
+### Stage 4: mixes
+
+| Fault | Check |
+|---|---|
+| The pictures' made-up mixes said "reset" over figures left alone | They're drawn from the engine's own answers, by `scripts/compare-shots` |
+| A panel over the page had grey slider knobs, and closed behind the page's cards | Driven |
+| Arrow keys lost the split: three up and three down on 40/30/20/10 gave 40/35/15/10 | `threeStepsUpAndThreeDownEndWhereTheyBegan`. Driven with the keys |
+| Taking a ticker out and putting it back lost its weights | `aSplitComesBackWithItsTickers`. Driven |
+| With four tickers, the mix's line was behind the panel, and its figures below the fold | It stands beside the page, and the figures stay above the sliders. Pictures at 900 |
+| The panel went blank while a new ticker was tested | "The mix waits until KO is tested." Driven |
+| "Today's weights" read as Argus's own suggestion | `theWordsForAnAnswer`: "By 24 Dec 2026 your split had drifted to" |
+| VoiceOver didn't say that the other sliders had moved | `theWordsForAnAnswer`. Not heard |
+| Choosing a strategy with hindsight had no warning | `aStrategySaysHowOftenItStoodOut`, `test_how_often_the_strategy_stood_out`. Driven |
+| A late start blamed "learning" on a mix that's just held, and didn't say a fall could be missing | `test_a_young_ticker_moves_the_start_and_is_named` |
+| "They can differ a little" was up to 8 points | It says the last day's move isn't in it, and by several points |
+| A gap in one ticker hid another's fall in "Each just held" | `test_a_gap_in_one_cannot_hide_anothers_fall` |
+| A ticker with none of the money could stop the mix | `test_one_with_none_of_the_money_cannot_stop_the_rest` |
+| A mix that lost everything answered with NaN | `test_a_mix_that_lost_everything_has_no_shares_left` |
+| "Try a longer range" where none could help | `test_too_few_days` |
+| A reset that cost something "took 0.00%" | `whatsBehindTheQuestionMark` |
+
 ## Argus 5.7
 
 Found on 2026-12-26 by a review agent, by looking at pictures and by driving the window.

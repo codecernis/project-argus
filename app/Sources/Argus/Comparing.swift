@@ -47,7 +47,8 @@ final class Comparing: ObservableObject {
     // The mix
     @Published var mixing = false
     /// How it's split, once the panel has been opened for these tickers.
-    @Published private(set) var split: Watchlist.Mix?
+    @Published private(set) var split: Watchlist.Mix? { didSet { if let split { splits.keep(split, for: picks.map(\.ticker)) } } }
+    private var splits = Splits()
     /// The newest answer, which may be to an older question. `mixFresh` says.
     @Published private(set) var mixed: Mixed?
     @Published private(set) var mixWaiting = false
@@ -55,7 +56,7 @@ final class Comparing: ObservableObject {
     /// The question `mixed` answers.
     private var mixedFor: MixQuestion?, askingFor: MixQuestion?
     private var mixAsked = 0
-    /// Where a slider's drag began, so every step of it is worked out from there.
+    /// Where a slider's moves began, so every step is worked out from there, by mouse or arrow key, until something else is touched.
     private var began: (moving: Int, weights: [Int])?
     private var sliding = false
 
@@ -113,6 +114,7 @@ final class Comparing: ObservableObject {
 
     func start(_ ticker: String, _ name: String) {
         leave()
+        splits = Splits()
         (picks, reply, trouble, leftOut, panel, strategy, range) = ([Pick(ticker: ticker, name: name, slot: 0)], nil, nil, [], false, nil, "5Y")
         (mixing, split, mixed) = (false, nil, nil)
         (rankedBy, list, currency, dropped) = (nil, nil, preferred, [])
@@ -124,6 +126,7 @@ final class Comparing: ObservableObject {
     func load(_ saved: Watchlist) {
         leave()
         let named = (try? home.index())?.tickers ?? []
+        splits = Splits()
         picks = saved.tickers.prefix(Self.most).enumerated().map { slot, t in Pick(ticker: t, name: named.first { $0.ticker == t }?.name ?? t, slot: slot) }
         (reply, trouble, leftOut, panel, strategy, range) = (nil, nil, [], false, nil, "5Y")
         (rankedBy, list, currency, ran, dropped) = (nil, saved.id, saved.currency, [], [])
@@ -267,24 +270,25 @@ final class Comparing: ObservableObject {
     func toggleMix() {
         guard !mixing else { return mixing = false }
         (panel, strategy, mixing) = (false, nil, true)
-        if split == nil { split = Watchlist.Mix(weights: equally(picks.count), strategy: "hold", reset: true) }
+        if split == nil { split = splits.fresh(picks.count) }
         if !mixFresh { askMix() }
     }
 
     /// A slider was taken hold of, or let go.
     func slide(_ moving: Int, _ held: Bool) {
         sliding = held
-        began = held ? split.map { (moving, $0.weights) } : nil
+        // The answer may have come while it was held, when nothing was said.
+        if !held, mixFresh, let mixed, let split { say(mixed.spoken(split.weights)) }
     }
 
     func drag(_ i: Int, to value: Double) {
         guard let now = split else { return }
-        let from = began.flatMap { $0.moving == i ? $0.weights : nil } ?? now.weights
-        set(Watchlist.Mix(weights: sharing(from, moving: i, to: Int(value.rounded())), strategy: now.strategy, reset: now.reset))
+        if began?.moving != i { began = (i, now.weights) }
+        set(Watchlist.Mix(weights: sharing(began?.weights ?? now.weights, moving: i, to: Int(value.rounded())), strategy: now.strategy, reset: now.reset))
     }
 
-    func use(strategy: String) { if let now = split { set(Watchlist.Mix(weights: now.weights, strategy: strategy, reset: now.reset)) } }
-    func use(reset: Bool) { if let now = split { set(Watchlist.Mix(weights: now.weights, strategy: now.strategy, reset: reset)) } }
+    func use(strategy: String) { began = nil; if let now = split { set(Watchlist.Mix(weights: now.weights, strategy: strategy, reset: now.reset)) } }
+    func use(reset: Bool) { began = nil; if let now = split { set(Watchlist.Mix(weights: now.weights, strategy: now.strategy, reset: reset)) } }
 
     private func set(_ next: Watchlist.Mix) {
         guard next != split else { return }
@@ -307,7 +311,7 @@ final class Comparing: ObservableObject {
         if let untested = got.untested, !untested.isEmpty { return failMix("\(untested.joined(separator: ", ")) \(untested.count == 1 ? "isn't" : "aren't") tested any more. Try again to test.") }
         guard let answer = got.mix else { return failMix("The mix's answer couldn't be read.") }
         (mixed, mixedFor, mixWaiting) = (answer, askingFor, false)
-        if !sliding { say(answer.spoken) }
+        if !sliding, let split { say(answer.spoken(split.weights)) }
         answered()
     }
 
@@ -323,12 +327,12 @@ final class Comparing: ObservableObject {
         (mixWaiting, mixTrouble) = (false, nil)
     }
 
-    /// Other tickers start equal again. Above four, or under two, there's no mix.
+    /// Other tickers start equal, unless they've been split before. Above four, or under two, there's no mix.
     private func resplit() {
         dropMix()
         (mixed, began, sliding) = (nil, nil, false)
         if !(2...4).contains(picks.count) { (mixing, split) = (false, nil) }
-        else { split = mixing ? Watchlist.Mix(weights: equally(picks.count), strategy: split?.strategy ?? "hold", reset: split?.reset ?? true) : nil }
+        else { split = splits.of(picks.map(\.ticker)) ?? (mixing ? splits.fresh(picks.count) : nil) }
     }
 
     private func drop(_ ticker: String, because why: String) {

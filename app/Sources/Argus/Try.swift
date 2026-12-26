@@ -6,13 +6,15 @@ struct Drag: View {
     let name, value: String, now, low, high, step: Double, tint: Color, move: @MainActor @Sendable (Double) -> Void
     /// Taken hold of, or let go.
     var held: (Bool) -> Void = { _ in }
+    /// Its name read aloud, when the one drawn isn't enough.
+    var called: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) { quiet(name); Spacer(minLength: 8); Text(value).fontWeight(.semibold).monospacedDigit() }.accessibilityHidden(true)
             // Given a step, macOS draws a tick for every one.
             Slider(value: Binding(get: { now }, set: move), in: low...max(high, low + step), onEditingChanged: held).controlSize(.small).tint(tint).labelsHidden()
-                .accessibilityLabel(name).accessibilityValue(value)
+                .accessibilityLabel(called ?? name).accessibilityValue(value)
                 .accessibilityAdjustableAction { move(min(high, max(low, now + ($0 == .increment ? step : -step)))) }
         }
     }

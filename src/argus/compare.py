@@ -193,6 +193,15 @@ def skipped(books: list[Book], money: Money, days: np.ndarray) -> str | None:
     return f"The chart leaves out {len(gone)} {'day' if len(gone) == 1 else 'days'}, because of gaps in {' and '.join(who)}."
 
 
+def fall(book: Book, money: Money, own: np.ndarray, values: np.ndarray, days: np.ndarray) -> float:
+    """The worst drop in the comparison currency from the first of `days` to the last, on the ticker's own days, so another one's gap can't hide it."""
+    first, last = (int(np.searchsorted(own, d, "right")) - 1 for d in (days[0], days[-1]))
+    mine = slice(first, last + 1)
+    each = values[mine] * money.factor(book.coin, {c: asof(d, v, np.maximum(own[mine], days[0])) for c, (d, v) in money.legs.items()})
+    each = each[~np.isnan(each)]
+    return float((each / np.maximum.accumulate(each) - 1).min())
+
+
 def figures(book: Book, money: Money, name: str, days: np.ndarray, close: np.ndarray, at: dict) -> dict:
     r, n = book.r, len(book.days)
     first, last = (int(np.searchsorted(book.days, d, "right")) - 1 for d in (days[0], days[-1]))
@@ -209,11 +218,7 @@ def figures(book: Book, money: Money, name: str, days: np.ndarray, close: np.nda
         factor = money.factor(book.coin, at)
         rate = float(factor[-1] / factor[0] - 1)
         growth_in = (1 + growth) * (1 + rate) - 1
-        # On its own days, like the drop in its own currency, so another ticker's gap can't hide a fall.
-        mine = slice(first, last + 1)
-        each = book.close[mine] * money.factor(book.coin, {c: asof(d, v, np.maximum(book.days[mine], days[0])) for c, (d, v) in money.legs.items()})
-        each = each[~np.isnan(each)]
-        drop_in = float((each / np.maximum.accumulate(each) - 1).min())
+        drop_in = fall(book, money, book.days, book.close, days)
         if r["kind"] != "INDEX":
             price_in = six(book.close[-1] / book.hundredths * money.rates.between(book.coin, money.currency).iloc[-1])
     return {

@@ -62,3 +62,13 @@ From the design team, not built:
 From 5.8's build:
 
 - 5.7's "Your version" sliders have grey knobs in a narrow window, because the panel's shadow covers them. `Detail.swift`'s `over` needs what `ComparePage.swift`'s got.
+
+From stage 4's reviewers:
+
+- One line in sight: "Before tax and money-changing fees."
+- "Same split, just holding", or the last answer, in small type beside the new one.
+- What the chosen strategy does, without leaving the mix.
+- Leave out "Try again" where trying again can't help.
+- "· mix" on a watchlist's tile that has one.
+- "Old figure" said by VoiceOver while a new answer is on its way.
+- Take the first day's trading cost out of a mix that starts on a ticker's first tested day.

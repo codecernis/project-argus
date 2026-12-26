@@ -35,6 +35,8 @@ public struct Mixed: Decodable, Sendable {
     public var resets: Int
     /// What the resets cost, as a share of the money.
     public var cost: Double
+    /// Whether the strategy's timing stood out from luck on each. Nil for just holding, or where it traded too little to say.
+    public var stood: [Bool?]?
     public init(from: String, to: String, note: String?, dates: [String], currency: String, converted: Bool, tickers: [Part], line: [Double], growth: Double, annual: Double?, drop: Double, today: [Double], resets: Int, cost: Double) {
         (self.from, self.to, self.note, self.dates, self.currency, self.converted, self.tickers) = (from, to, note, dates, currency, converted, tickers)
         (self.line, self.growth, self.annual, self.drop, self.today, self.resets, self.cost) = (line, growth, annual, drop, today, resets, cost)
@@ -73,6 +75,27 @@ public func sharing(_ weights: [Int], moving i: Int, to value: Int) -> [Int] {
     return out.map { $0 * 5 }
 }
 
+/// How each set of tickers was last split, so taking one out and putting it back doesn't lose it.
+public struct Splits: Sendable {
+    private var kept: [Set<String>: (shares: [String: Int], mix: Watchlist.Mix)] = [:]
+    private var last: Watchlist.Mix?
+    public init() {}
+
+    public mutating func keep(_ mix: Watchlist.Mix, for tickers: [String]) {
+        guard mix.weights.count == tickers.count else { return }
+        last = mix
+        kept[Set(tickers)] = (Dictionary(zip(tickers, mix.weights), uniquingKeysWith: { a, _ in a }), mix)
+    }
+
+    /// The split these had, whatever order they're in now.
+    public func of(_ tickers: [String]) -> Watchlist.Mix? {
+        kept[Set(tickers)].map { was in Watchlist.Mix(weights: tickers.map { was.shares[$0] ?? 0 }, strategy: was.mix.strategy, reset: was.mix.reset) }
+    }
+
+    /// An equal split, with the strategy and the reset last chosen.
+    public func fresh(_ count: Int) -> Watchlist.Mix { Watchlist.Mix(weights: equally(count), strategy: last?.strategy ?? "hold", reset: last?.reset ?? true) }
+}
+
 // MARK: In words
 
 /// 0.6 becomes "60%".
@@ -84,25 +107,34 @@ extension Mixed {
         [annual.map { ("Growth a year", percent($0)) } ?? ("Growth, under a year", percent(growth)), ("Worst drop", percent(drop))]
     }
 
-    /// Read aloud when the answer comes.
-    public var spoken: String {
-        let shares = zip(tickers, today).map { "\($0.ticker) \(weight($1))" }.joined(separator: ", ")
-        return "Mix: \(annual.map { "\(percent($0)) a year" } ?? "\(percent(growth)) growth"), worst drop \(percent(drop)). Today \(shares)."
+    /// Read aloud when the answer comes. The other sliders moved too, so it starts with all of them.
+    public func spoken(_ weights: [Int]) -> String {
+        let list = { (shares: [String]) in zip(tickers, shares).map { "\($0.ticker) \($1)" }.joined(separator: ", ") }
+        return "With \(list(weights.map { "\($0)%" })): \(annual.map { "\(percent($0)) a year" } ?? "\(percent(growth)) growth"), worst drop \(percent(drop)). \(drifted) \(list(today.map(weight)))."
+    }
+
+    /// Heads the weights on the last day, which nobody chose.
+    public var drifted: String { "By \(day(to)) your split had drifted to" }
+
+    /// How often a chosen strategy's timing stood out from luck.
+    public var luck: String? {
+        let known = (stood ?? []).compactMap(\.self)
+        return known.isEmpty ? nil : "Its timing stood out from luck on \(known.count { $0 }) of \(known.count)."
     }
 
     /// Behind the "?".
     public func help(reset: Bool) -> [String] {
-        let paid = (cost * 100).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US")))
+        let paid = cost > 0 && cost < 0.0001 ? "under 0.01%" : (cost * 100).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US"))) + "%"
         let january = !reset ? "Left alone: after the start the parts are never touched, so a winner takes up more and more of the mix."
             : resets == 0 ? "No January reset has come up in these days, so nothing has been paid for one."
-            : "On the first day of each year when all their markets are open, every part goes back to its weight. Each amount moved pays that ticker's usual trading cost: \(resets) reset\(resets == 1 ? "" : "s") took \(paid)% of the money in all."
+            : "On the first day of each year when each has a price, every part goes back to its slider, by selling some of what grew and buying what lagged. Each amount moved pays that ticker's usual trading cost: \(resets) reset\(resets == 1 ? "" : "s") took \(paid) of the money in all."
         return [
-            converted ? "Everything is worked out in \(currency), each day at that day's own exchange rate." : "Each ticker is in its own currency, which is the same for all of them.",
+            converted ? "Everything is worked out in \(currency), from each day's opening prices and closing exchange rates." : "Each ticker is in its own currency, which is the same for all of them.",
             "Money a strategy keeps in cash stays in the ticker's own currency and earns nothing.",
-            "Buying at the start is free here.",
+            "Buying at the start costs next to nothing here.",
             january,
             "Tax isn't counted, nor is changing money.",
-            "While the mix is open, the chart's lines are counted as the mix is: over its days, trading at the next day's open. They can differ a little from the chart without it.",
+            "While the mix is open, the chart's lines are counted as the mix is: over its days, at each day's open. The last day's own move isn't in them, so after a big day they can differ from the chart without the mix by several points.",
             "Past results, not advice.",
         ]
     }

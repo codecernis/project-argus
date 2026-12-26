@@ -83,18 +83,47 @@ private func splits(_ n: Int, of total: Int = 100) -> [[Int]] {
     #expect(m.figures.map(\.0) == ["Growth a year", "Worst drop"])
     #expect(m.figures.map(\.1) == ["+27%", "−41%"])
     #expect(weight(0.6) == "60%" && weight(1) == "100%")
-    #expect(m.spoken == "Mix: +27% a year, worst drop −41%. Today NVDA 60%, 1155.KL 40%.")
+    #expect(m.spoken([55, 45]) == "With NVDA 55%, 1155.KL 45%: +27% a year, worst drop −41%. By \(day(m.to)) your split had drifted to NVDA 60%, 1155.KL 40%.")
     var short = m
     short.annual = nil
     short.growth = 0.05
     #expect(short.figures[0] == ("Growth, under a year", "+5%"))
 }
 
+@Test func aStrategySaysHowOftenItStoodOut() throws {
+    var m = try #require(example().mix)
+    m.stood = nil
+    #expect(m.luck == nil)
+    m.stood = [true, nil, false]
+    #expect(m.luck == "Its timing stood out from luck on 1 of 2.")
+    m.stood = [nil, nil]
+    #expect(m.luck == nil)
+}
+
+@Test func aSplitComesBackWithItsTickers() {
+    var s = Splits()
+    #expect(s.of(["A", "B"]) == nil && s.fresh(3) == Watchlist.Mix(weights: [35, 35, 30], strategy: "hold", reset: true))
+    s.keep(Watchlist.Mix(weights: [70, 20, 10], strategy: "momentum", reset: false), for: ["A", "B", "C"])
+    #expect(s.fresh(2) == Watchlist.Mix(weights: [50, 50], strategy: "momentum", reset: false))
+    s.keep(s.fresh(2), for: ["A", "C"])
+    // B was taken out and put back at the end.
+    #expect(s.of(["A", "C", "B"]) == Watchlist.Mix(weights: [70, 10, 20], strategy: "momentum", reset: false))
+}
+
+@Test func threeStepsUpAndThreeDownEndWhereTheyBegan() {
+    let from = [40, 30, 20, 10]
+    var now = from
+    for to in [45, 50, 55, 50, 45, 40] { now = sharing(from, moving: 0, to: to) }
+    #expect(now == from)
+}
+
 @Test func whatsBehindTheQuestionMark() throws {
     var m = try #require(example().mix)
     let all = m.help(reset: true).joined(separator: " ")
-    #expect(all.contains("in MYR") && all.contains("cash") && all.contains("earns nothing") && all.contains("free") && all.contains("5 resets") && all.contains("0.04%") && all.contains("Tax isn't counted"))
+    #expect(all.contains("in MYR") && all.contains("cash") && all.contains("earns nothing") && all.contains("next to nothing") && all.contains("5 resets") && all.contains("0.04%") && all.contains("Tax isn't counted"))
     #expect(m.help(reset: false).joined().contains("never touched"))
+    m.cost = 0.0000007
+    #expect(m.help(reset: true).joined().contains("took under 0.01% of"))
     m.resets = 0
     #expect(m.help(reset: true).joined().contains("No January"))
     m.converted = false
