@@ -316,7 +316,7 @@ class Saved(Home):
         again = self.get(made(), NOW + timedelta(hours=11))
         self.assertEqual(self.calls, 1)
         pd.testing.assert_frame_equal(again.frame, first.frame, check_freq=False, check_index_type=False)
-        self.assertEqual(again.notes, first.notes)
+        self.assertEqual((again.notes, again.version), (first.notes, store.latest("SPY").id))
 
     def test_a_new_day_or_twelve_hours_downloads_again(self):
         self.get(made(), NOW.replace(hour=0))
@@ -385,9 +385,9 @@ class Saved(Home):
         self.assertEqual(len(store.prices("SPY")), 1400)
 
     def test_no_network_uses_the_saved_copy(self):
-        self.get(made())
+        first = self.get(made())
         got = self.get(data.Offline(), LATER)
-        self.assertEqual(len(got.frame), 1400)
+        self.assertEqual((len(got.frame), got.version), (1400, first.version))
         self.assertIn("Couldn't reach Yahoo, so this uses the prices saved on 1 January 2030.", got.notes)
 
     def test_no_network_and_no_copy(self):
@@ -444,6 +444,52 @@ class Saved(Home):
         put(bad, 1000, "Close", 0.0)
         self.refused(bad, now=LATER)
         self.assertEqual(len(self.get(data.Offline(), LATER).frame), 1400)
+
+
+class TwoPrograms(Home):
+    """Another program saves the same ticker while this one is downloading."""
+    def during(self, mine, theirs=1450, at=LATER - timedelta(seconds=5)):
+        def download(ticker):
+            store.save_prices("SPY", made(theirs), facts(), at)
+            return mine, facts()
+        return data.get("SPY", download, LATER)
+
+    def none_gone(self, days):
+        self.assertEqual((len(store.prices("SPY")), len(store.prices("SPY", gone=True))), (days, days))
+
+    def test_with_older_prices_held(self):
+        self.get(made())
+        got = self.during(made().iloc[5:])
+        self.none_gone(1450)
+        self.assertEqual((len(got.frame), got.version), (1450, store.latest("SPY").id))
+        self.assertIn(f"Yahoo sent fewer days than before (1395, not 1450), so the saved prices are used, up to {data.day(made(1450).index[-1])}.", got.notes)
+
+    def test_with_nothing_held(self):
+        got = self.during(made())
+        self.none_gone(1450)
+        self.assertEqual((len(got.frame), got.version), (1450, store.latest("SPY").id))
+        self.assertIn("fewer days than before (1400, not 1450)", " ".join(got.notes))
+
+    def test_a_later_download_wins(self):
+        self.get(made())
+        got = self.during(made().iloc[5:], at=LATER + timedelta(seconds=5))
+        self.none_gone(1450)
+        self.assertEqual((len(got.frame), got.version), (1450, store.latest("SPY").id))
+        self.assertIn("Argus already has a newer download for SPY, from 2 January 2030, so this one wasn't saved.", got.notes)
+
+    def test_a_save_before_the_answer_is_read(self):
+        def save(*args, real=store.save_prices, **how):
+            mine = real(*args, **how)
+            real("SPY", made(1450), facts(), LATER)
+            return mine
+        with mock.patch.object(store, "save_prices", save):
+            got = self.get(made())
+        self.assertEqual((len(got.frame), got.version), (1400, store.latest("SPY").id - 1))
+
+    def test_one_that_never_stops_is_given_up_on(self):
+        with mock.patch.object(store, "save_prices", side_effect=store.Moved) as save:
+            self.assertEqual(self.refused(made()), "Another program keeps saving prices for SPY, so try again soon.")
+        self.assertEqual((self.calls, save.call_count), (1, data.TRIES))
 
 
 class OldFiles(Home):

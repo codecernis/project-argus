@@ -21,6 +21,7 @@ COSTS = {"ETF": 3.0, "MUTUALFUND": 3.0, "EQUITY": 5.0, "CRYPTOCURRENCY": 15.0,
          "FUTURE": 3.0, "CURRENCY": 3.0, "INDEX": 3.0}
 STOPPED = pd.Timedelta(days=15)     # longer than any holiday
 SETTLING = 5              # the newest days, which Yahoo may still correct
+TRIES = 5                 # at saving, when another program keeps saving first
 
 
 class NoData(Exception):
@@ -274,6 +275,13 @@ def held(fetch: store.Fetch) -> tuple[pd.DataFrame, dict]:
 
 
 @plainly()
+def newest(ticker: str) -> int | None:
+    """The newest fetch of a ticker's prices."""
+    fetch = store.latest(ticker)
+    return fetch and fetch.id
+
+
+@plainly()
 def load(ticker: str) -> tuple[pd.DataFrame, dict] | None:
     """The newest prices held."""
     fetch = store.latest(ticker)
@@ -281,9 +289,9 @@ def load(ticker: str) -> tuple[pd.DataFrame, dict] | None:
 
 
 @plainly()
-def save(ticker: str, frame: pd.DataFrame, info: dict) -> int:
-    """Keep a download, and give its version."""
-    return store.save_prices(ticker, frame, info, info["checked"], info["said"])
+def save(ticker: str, frame: pd.DataFrame, info: dict, seen: int | None) -> int:
+    """Keep a download that was compared with fetch `seen`, and give its version."""
+    return store.save_prices(ticker, frame, info, info["checked"], info["said"], seen=seen)
 
 
 @plainly()
@@ -328,7 +336,7 @@ def fallback(ticker: str, saved: tuple[pd.DataFrame, dict], why: str, now: datet
 def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
     ticker = clean(ticker)
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    saved = load(ticker)
+    seen, saved = newest(ticker), load(ticker)      # in this order, so a save in between is noticed
     if saved:
         checked, zone = saved[1]["checked"], saved[1]["timezone"]
         if today(zone, checked) == today(zone, now) and timedelta(0) <= now - checked < timedelta(hours=12):
@@ -342,21 +350,25 @@ def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
             raise NoData(f"Couldn't reach Yahoo for {ticker}; is the network on?") from error
         why = "Couldn't reach Yahoo" if isinstance(error, Offline) else "Yahoo sent nothing this time"
         return fallback(ticker, saved, f"{why}, so this uses the prices saved on {day(saved[1]['checked'])}.", now)
-    frame, said = finished(frame, facts["timezone"], now), []
-    if saved:
-        frame, said = compare(frame, saved[0])
-    if frame.empty:
-        raise unknown(ticker)
-    info = facts | {"checked": now, "said": said}
-    build(ticker, frame, info, now)      # a refused ticker raises here, before anything is written
-    try:
-        version = save(ticker, frame, info)
-    except (store.Late, store.Copy) as error:
-        saved = load(ticker)        # again, as another program may have just saved it
-        if not saved:
-            raise NoData(str(error)) from error
-        return fallback(ticker, saved, str(error), now)
-    return at(ticker, version)      # what's held, which passes over rounding noise, so the version gives this answer again
+    sent = finished(frame, facts["timezone"], now)
+    for _ in range(TRIES):
+        frame, said = compare(sent, saved[0]) if saved else (sent, [])
+        if frame.empty:
+            raise unknown(ticker)
+        info = facts | {"checked": now, "said": said}
+        build(ticker, frame, info, now)      # a refused ticker raises here, before anything is written
+        try:
+            version = save(ticker, frame, info, seen)
+        except store.Moved:
+            seen, saved = newest(ticker), load(ticker)
+        except (store.Late, store.Copy) as error:
+            saved = load(ticker)        # again, as another program may have just saved it
+            if not saved:
+                raise NoData(str(error)) from error
+            return fallback(ticker, saved, str(error), now)
+        else:
+            return at(ticker, version)      # what's held, which passes over rounding noise, so the version gives this answer again
+    raise NoData(f"Another program keeps saving prices for {ticker}, so try again soon.")
 
 
 def adjust(frame: pd.DataFrame) -> pd.DataFrame:
