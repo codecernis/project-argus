@@ -1,7 +1,7 @@
 import ArgusCore
 import SwiftUI
 
-enum Page { case search, testing, result }
+enum Page { case search, testing, result, compare }
 
 final class Model: ObservableObject {
     @Published var page = Page.search
@@ -71,6 +71,11 @@ final class Model: ObservableObject {
     @Published var line = ""
     @Published private(set) var testing = Found(ticker: "", name: "")
 
+    // Comparing
+    let comparing: Comparing
+    /// The ticker whose page it was started from, and whether the page showing now was opened from it.
+    private var startedOn: String?, fromCompare = false
+
     let home: Home
     private let engine = Engine(), finder = Talker("serve"), tryer = Talker("try")
     private var live = false, busy = false, stopped = false, asked = 0
@@ -81,6 +86,8 @@ final class Model: ObservableObject {
 
     init(home: Home) {
         self.home = home
+        comparing = Comparing(home: home)
+        comparing.finished = { [unowned self] in reload() }
         reload()
     }
 
@@ -95,6 +102,7 @@ final class Model: ObservableObject {
         quips = Deck(Jokes.waits, seen: told.stringArray(forKey: "quips") ?? [])
         greet()
         ask(after: .zero)
+        comparing.goLive()
     }
 
     /// Pictures always show the same joke, and don't use any up.
@@ -306,8 +314,30 @@ final class Model: ObservableObject {
     func pretend(_ s: Strategy, _ values: [Int], _ got: Attempt, plan: Plan? = nil) { (dragged[s.id], attempt, tries, self.plan) = (values, (s.id, got), ["a", "b", "c"], plan) }
     func pretend(plan: Plan) { self.plan = plan }
 
+    // MARK: Comparing
+
+    /// Starts a comparison with the ticker on the page. From one that was opened from a comparison, it's the way back to that.
+    func compare() {
+        guard let r = result else { return }
+        if fromCompare { return back() }
+        startedOn = r.ticker
+        comparing.start(r.ticker, r.name)
+        (page, trouble) = (.compare, nil)
+    }
+
+    /// A ticker's own page, from a comparison. Back returns to it.
+    func open(compared: Comparing.Pick) {
+        comparing.leave()
+        fromCompare = true
+        open(Found(ticker: compared.ticker, name: compared.name))
+    }
+
     /// Escape closes one thing at a time.
     func escape() {
+        if page == .compare {
+            if comparing.adding { comparing.close() } else if comparing.strategy != nil { comparing.strategy = nil } else if comparing.panel { comparing.panel = false } else { back() }
+            return
+        }
         switch closes(chosen: selected != nil, panel: panel, full: full) {
         case .strategy: selected = nil
         case .panel: close()
@@ -317,6 +347,15 @@ final class Model: ObservableObject {
     }
 
     func back() {
+        if page == .result, fromCompare {
+            (fromCompare, page, trouble) = (false, .compare, nil)
+            return comparing.resume()
+        }
+        if page == .compare {
+            comparing.leave()
+            fromCompare = false
+            if let startedOn, let saved = try? home.result(startedOn) { return show(saved) }
+        }
         (page, trouble) = (.search, nil)
         greet()
     }
@@ -387,7 +426,7 @@ final class Model: ObservableObject {
     }
 
     func stop() { stopped = true; engine.stop() }
-    func quit() { stop(); finder.stop(); tryer.stop() }
+    func quit() { stop(); finder.stop(); tryer.stop(); comparing.quit() }
 }
 
 /// Any answer from `argus try`.

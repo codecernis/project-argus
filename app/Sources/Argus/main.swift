@@ -9,12 +9,42 @@ func hosting(_ model: Model) -> NSView {
     return view
 }
 
+/// `Argus --time TICKER,TICKER,...`: asks the real engine from cold, then three other ranges and three currencies, prints how long each answer took, and quits.
+func timeComparing(_ tickers: [String]) {
+    let c = Comparing(home: .standard)
+    Task {
+        /// Milliseconds until the answer is on the object.
+        @MainActor func timed(_ what: String, _ ask: () -> Void) async {
+            let from = ContinuousClock.now
+            await withCheckedContinuation { done in
+                c.answered = { c.answered = {}; done.resume() }
+                ask()
+            }
+            let spent = ContinuousClock.now - from
+            let ms = Int(spent.components.seconds) * 1000 + Int(spent.components.attoseconds / 1_000_000_000_000_000)
+            print("\(what): \(ms) ms\(c.trouble.map { ", trouble: \($0)" } ?? "")")
+            for left in c.leftOut { print("  \(left)") }
+        }
+        c.goLive(remembering: false)
+        await timed("first answer") { c.begin(tickers) }
+        for range in ["1Y", "YTD", "Max"] { await timed("range \(range)") { c.show(range: range) } }
+        for currency in ["USD", "SGD", "EUR"] { await timed("currency \(currency)") { c.use(currency: currency) } }
+        c.quit()
+        exit(0)
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let shots = CommandLine.arguments.firstIndex(of: "--shots").flatMap { CommandLine.arguments.dropFirst($0 + 1).first }
     let model = Model(home: .standard)
     var window: NSWindow!
+    let timing = CommandLine.arguments.firstIndex(of: "--time").flatMap { CommandLine.arguments.dropFirst($0 + 1).first }.map { $0.split(separator: ",").map { clean(String($0)) } }
 
     func applicationDidFinishLaunching(_: Notification) {
+        if let timing {
+            guard timing.count > 1, timing.count <= Comparing.most else { print("Give two to \(Comparing.most) tickers, such as NVDA,1155.KL."); exit(2) }
+            return timeComparing(timing)
+        }
         window = NSWindow(contentRect: .init(x: 0, y: 0, width: 1280, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Argus"
         window.titleVisibility = .hidden
@@ -42,7 +72,7 @@ let rest = Array(CommandLine.arguments.drop { $0 != shots }.dropFirst())
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
-app.setActivationPolicy(delegate.shots == nil ? .regular : .accessory)
+app.setActivationPolicy(delegate.timing != nil ? .prohibited : delegate.shots == nil ? .regular : .accessory)
 let menu = NSMenu()
 for (title, items) in [
     ("Argus", [("Hide Argus", #selector(NSApplication.hide(_:)), "h"), ("Quit Argus", #selector(NSApplication.terminate(_:)), "q")]),
