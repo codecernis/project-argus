@@ -1,0 +1,286 @@
+import ArgusCore
+import SwiftUI
+
+/// Tickers side by side: which ones, in what currency and range, and the engine's answer. Kept apart from `Model`, so opening one and coming back finds it as it was.
+final class Comparing: ObservableObject {
+    /// Four is the most for now.
+    static let most = 4
+    static let currencies = ["MYR", "USD", "SGD", "EUR", "GBP", "JPY", "AUD", "HKD", "CNY"]
+    static let ranges = ["YTD", "1Y", "5Y", "Max"]
+
+    /// One ticker in it, with the colour it keeps while others come and go.
+    struct Pick: Identifiable, Equatable {
+        let ticker, name: String
+        let slot: Int
+        var id: String { ticker }
+        var color: Color { slot < 5 ? Theme.lines[slot] : Theme.text }
+    }
+    /// The test that's running before there's an answer.
+    struct Running { var ticker: String, at: Int, of: Int, line: String }
+
+    @Published private(set) var picks: [Pick] = []
+    @Published private(set) var currency = "MYR"
+    @Published private(set) var range = "5Y"
+    @Published private(set) var reply: Compared?
+    @Published private(set) var loading = false
+    @Published private(set) var trouble: String?
+    /// Which were left out, and why.
+    @Published private(set) var leftOut: [String] = []
+    @Published private(set) var testing: Running?
+    /// The strategies beside the page, and the one it explains.
+    @Published var panel = false
+    @Published var strategy: String?
+
+    // Adding one
+    @Published private(set) var adding = false
+    @Published var words = "" { didSet { if words != oldValue { marked = 0; search() } } }
+    @Published private(set) var found: [Found] = []
+    @Published private(set) var searching = false
+    @Published private(set) var searchTrouble: String?
+    /// The row Return takes.
+    @Published var marked = 0
+    private var tested: [Listed] = []
+
+    let home: Home
+    /// A test finished, so the list of tested tickers has to be read again.
+    var finished: () -> Void = {}
+    /// An answer is here, or there won't be one. `--time` waits for it.
+    var answered: () -> Void = {}
+
+    private let talker = Talker("compare"), finder = Talker("serve")
+    private var live = false, remembers = false
+    private var asked = 0, searched = 0
+    private var work: Task<Void, Never>?, waiting: Task<Void, Never>?
+    private var engine: Engine?
+    /// Still to be tested, and already tested this time round.
+    private var unfinished: [String] = [], ran: Set<String> = []
+
+    init(home: Home) { self.home = home }
+
+    /// Lets it run the engine. Pictures never call this. Only the real window remembers the currency.
+    func goLive(remembering: Bool = true) {
+        (live, remembers) = (true, remembering)
+        if remembering, let told = UserDefaults.standard.string(forKey: "compare.currency"), Self.currencies.contains(told) { currency = told }
+    }
+
+    func has(_ ticker: String) -> Bool { picks.contains { $0.ticker == ticker } }
+    /// A ticker's colour, or plain for one that has just been taken out.
+    func color(_ ticker: String) -> Color { picks.first { $0.ticker == ticker }?.color ?? Theme.grey }
+
+    // MARK: What's in it
+
+    func start(_ ticker: String, _ name: String) {
+        leave()
+        (picks, reply, trouble, leftOut, panel, strategy, range) = ([Pick(ticker: ticker, name: name, slot: 0)], nil, nil, [], false, nil, "5Y")
+        open()
+        ask()
+    }
+
+    /// Several at once and one question, for `--time`.
+    func begin(_ tickers: [String]) {
+        picks = tickers.prefix(Self.most).enumerated().map { Pick(ticker: $1, name: $1, slot: $0) }
+        ask()
+    }
+
+    func add(_ f: Found) {
+        adding = false
+        guard picks.count < Self.most, !has(f.ticker) else { return }
+        let slot = (0...).first { n in !picks.contains { $0.slot == n } }!
+        picks.append(Pick(ticker: f.ticker, name: f.name, slot: slot))
+        leftOut = []
+        ran.remove(f.ticker)
+        ask()
+    }
+
+    func remove(_ ticker: String) {
+        picks.removeAll { $0.ticker == ticker }
+        leftOut = []
+        if testing?.ticker == ticker { engine?.stop() }
+        ask()
+    }
+
+    func show(range: String) {
+        guard range != self.range else { return }
+        self.range = range
+        ask()
+    }
+
+    func use(currency: String) {
+        guard currency != self.currency else { return }
+        self.currency = currency
+        if remembers { UserDefaults.standard.set(currency, forKey: "compare.currency") }
+        ask()
+    }
+
+    // MARK: Asking
+
+    func ask() {
+        asked += 1      // at once, so an answer to what was there before can't pass for this one
+        guard picks.count > 1 else {
+            (reply, loading, trouble, panel, strategy) = (nil, false, nil, false, nil)
+            return
+        }
+        // While a test runs, it's asked once that's done.
+        guard live, work == nil else { return }
+        (loading, trouble) = (true, nil)
+        do {
+            try talker.start { [self] line in heard(line) } ended: { [self] in
+                guard loading else { return }
+                fail("The comparison stopped before it answered.")
+            }
+        } catch { return fail(explain(error)) }
+        talker.ask(CompareAsk(id: asked, tickers: picks.map(\.ticker), currency: currency, range: range))
+    }
+
+    /// The old answer goes too, or it would sit under choices it doesn't match.
+    private func fail(_ why: String) {
+        (reply, loading, trouble, panel, strategy) = (nil, false, why, false, nil)
+        answered()
+    }
+
+    private func heard(_ line: Data) {
+        let read = JSONDecoder()
+        guard let head = try? read.decode(CompareHead.self, from: line), head.id == asked else { return }      // an older question's answer
+        if let why = head.trouble { return fail(why) }
+        if let untested = head.untested, !untested.isEmpty {
+            loading = false
+            // One that was just tested and still isn't there would be tested for ever.
+            let stuck = untested.filter(ran.contains)
+            if stuck.isEmpty { return test(untested) }
+            for t in stuck { drop(t, because: "its test finished, but the result can't be read.") }
+            return ask()
+        }
+        guard let got = try? read.decode(Compared.self, from: line) else { return fail("The answer couldn't be read.") }
+        (reply, loading) = (got, false)
+        if let strategy, got.grid?.strategies.contains(where: { $0.id == strategy }) != true { self.strategy = nil }
+        if got.grid == nil { panel = false }
+        answered()
+    }
+
+    private func drop(_ ticker: String, because why: String) {
+        guard has(ticker) else { return }
+        picks.removeAll { $0.ticker == ticker }
+        leftOut.append("\(ticker) was left out: \(why)")
+    }
+
+    // MARK: Testing what isn't tested
+
+    /// One at a time. One that fails is left out, and the rest carry on.
+    private func test(_ untested: [String]) {
+        guard live, work == nil else { return }
+        unfinished = untested.filter(has)
+        let all = unfinished
+        work = Task {
+            for (i, ticker) in all.enumerated() where has(ticker) {
+                if Task.isCancelled { return }        // left before it could start
+                let one = Engine()
+                engine = one
+                testing = Running(ticker: ticker, at: i + 1, of: all.count, line: "Starting")
+                var last = "", problem: String?
+                do {
+                    let code = try await one.run(["run", ticker]) { last = $0; if !Task.isCancelled { testing?.line = $0 } }
+                    if code != 0 { problem = last.isEmpty ? "the engine stopped without saying why." : last }
+                } catch { problem = explain(error) }
+                if Task.isCancelled { return }        // whoever cancelled has tidied up
+                unfinished.removeAll { $0 == ticker }
+                if let problem { drop(ticker, because: problem) } else { ran.insert(ticker); finished() }
+            }
+            if Task.isCancelled { return }
+            (work, testing, engine, unfinished) = (nil, nil, nil, [])
+            ask()
+        }
+    }
+
+    private func halt() {
+        work?.cancel()
+        engine?.stop()
+        (work, testing, engine) = (nil, nil, nil)
+    }
+
+    /// The Stop button: those not finished are left out, and it carries on with the rest.
+    func stop() {
+        guard work != nil else { return }
+        let gone = unfinished.filter(has)
+        halt()
+        picks.removeAll { gone.contains($0.ticker) }
+        if !gone.isEmpty { leftOut.append("Stopped. \(gone.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))) \(gone.count == 1 ? "was" : "were") left out, because \(gone.count == 1 ? "it wasn't" : "they weren't") tested.") }
+        finished()      // one may have finished just as Stop was pressed
+        ask()
+    }
+
+    /// Going elsewhere. Nothing keeps running behind the page.
+    func leave() {
+        halt()
+        asked += 1
+        (adding, loading) = (false, false)
+    }
+
+    /// Back on the page: a result may have changed meanwhile.
+    func resume() {
+        ran = []
+        ask()
+    }
+
+    func quit() { halt(); talker.stop(); finder.stop() }
+
+    private func explain(_ error: any Error) -> String {
+        guard let missing = error as? Engine.Missing else { return "The engine couldn't start: \(error.localizedDescription)" }
+        return "The engine isn't \(missing.path.isEmpty ? "set" : "at \(missing.path)"). Build Argus again with scripts/build-app."
+    }
+
+    // MARK: Adding one
+
+    func open() {
+        tested = (try? home.index())?.tickers ?? []
+        (adding, words, found, searching, searchTrouble, marked) = (true, "", [], false, nil, 0)
+    }
+
+    func close() {
+        waiting?.cancel()
+        searched += 1
+        (adding, searching) = (false, false)
+    }
+
+    /// Tested ones first, then what the search finds. None that's already here.
+    var choices: [Found] {
+        let typed = words.trimmingCharacters(in: .whitespaces)
+        let first = tested.filter { !has($0.ticker) && (typed.isEmpty || "\($0.ticker) \($0.name)".localizedCaseInsensitiveContains(typed)) }.map { Found(ticker: $0.ticker, name: $0.name) }
+        return typed.isEmpty ? first : first + found.filter { f in !has(f.ticker) && !first.contains { $0.ticker == f.ticker } }
+    }
+    func isTested(_ ticker: String) -> Bool { tested.contains { $0.ticker == ticker } }
+
+    func move(_ by: Int) { marked = min(max(0, marked + by), max(0, choices.count - 1)) }
+    func enter() {
+        let all = choices
+        if !searching || isTested(all.indices.contains(marked) ? all[marked].ticker : ""), all.indices.contains(marked) { add(all[marked]) }
+    }
+
+    private func search() {
+        waiting?.cancel()
+        searched += 1
+        let id = searched, typed = words.trimmingCharacters(in: .whitespaces)
+        (found, searchTrouble, searching) = ([], nil, live && !typed.isEmpty)
+        guard searching else { return }
+        waiting = Task {
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            do {
+                try finder.start { [self] line in
+                    guard let got = try? JSONDecoder().decode(Answer.self, from: line), got.id == searched else { return }
+                    (found, searchTrouble, searching) = (got.found, got.trouble, false)
+                } ended: { [self] in
+                    if searching { (searching, searchTrouble) = (false, "The search stopped. Type again to restart it.") }
+                }
+            } catch { return (searching, searchTrouble) = (false, explain(error)) }
+            finder.ask(Question(id: id, words: words, exchange: Menus.none.exchanges[0], kind: Menus.none.kinds[0]))
+        }
+    }
+
+    /// For pictures, which run no engine.
+    func pretend(_ names: [(String, String)], reply: Compared? = nil, loading: Bool = false, trouble: String? = nil, leftOut: [String] = [], testing: Running? = nil) {
+        picks = names.enumerated().map { Pick(ticker: $1.0, name: $1.1, slot: $0) }
+        (self.reply, self.loading, self.trouble, self.leftOut, self.testing) = (reply, loading, trouble, leftOut, testing)
+        if let reply { (range, currency) = (reply.range, reply.currency) }
+    }
+    func pretend(found: [Found]) { self.found = found }
+}
