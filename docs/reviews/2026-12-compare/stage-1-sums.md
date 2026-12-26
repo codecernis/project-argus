@@ -67,3 +67,35 @@ A role-played reviewer (a fresh subagent), word for word.
 **Uncommitted app changes appeared while I worked,** including in `Compare.swift`, so its line numbers may have moved. `src/` is unchanged, and I changed nothing in the repo. Using the engine did fetch and save the missing rate files in your data copy.
 
 Scripts are in `/private/tmp/claude-501/s/872361377458/scratchpad/sums`: `indep2.py` (recalculation), `run1.py`, `run2.py` and `run3.py` (made-up cases), `sweep.py` (rate mistakes), `real.py` (own-page differences).
+
+## Second look, after the fixes
+
+**Five of the six faults are fixed, and fault 2 is partly fixed.** `src/argus/compare.py` was edited again while I worked, so I re-ran everything on a clean copy of commit `6a9512d`. Later edits aren't covered.
+
+| Fault | Result | Re-run |
+|---|---|---|
+| 1. Hidden crash | Fixed | Drop in MYR is now −51% (was −11%). The line still misses it, but the note says 4 days are left out, and why |
+| 2. Wrong rate days | Partly | Two-size mistakes, my 9% spike, and the euro and yuan days I named are gone. AAPL in EUR now says −56% |
+| 3. "Starts" | Fixed | Names the gap in the yuan share |
+| 4. "Ends" | Fixed | Names the ringgit rates, also with a third ticker |
+| 5. Old rates | Fixed | Says there are no exchange rates for these days |
+| 6. No currency | Fixed | Names the ticker |
+
+**288 comparisons:** all 15,528 figures match again, to about 1 part in 100,000, using my own version of the new rate rule and drop.
+
+**Still in Yahoo's real data:** yen on 8 Oct 2008 (+8.5%, then back to −1.9%) and 8 Apr 2008 (+5.6%, −0.6%), and euro on 8 Sep 2008 (−5.2%, +0.9%). They look like mistakes, but miss the "within a tenth" test. Ringgit has several of 3 to 5%, under the limit.
+
+**Can `tidy` drop a real move?** Yes, in made-up cases:
+- A real 7% shock that's back to 0.6% the next day goes.
+- A devaluation that jumps 90% and settles at +10.5% over three weeks loses all 15 days in between. The old code would have kept some. The note then blames "gaps in Argus's ringgit rates", though Argus removed them.
+- A real 8% move on the newest day waits a day, and a 25% one up to five. The older rate is shown with its date, but no note says why.
+
+An 8% move that stays is kept.
+
+**New notes that are wrong (made-up cases):**
+1. A young ticker starts inside a rate gap: "Starts July 2020, the first day all of them have a price." They all had prices from 22 June. The rates were missing. (`shortened`, `since != start`)
+2. Rates begin on a day the markets are shut: "after a gap in Argus's ringgit rates". They simply start then. (`own[0] >= since`)
+
+Both are rare. The notes on 180 real comparisons looked right.
+
+Not checked: the app on screen, and the newer uncommitted code. I changed nothing in the repo. New scripts: `/private/tmp/claude-501/s/872361377458/scratchpad/sums/indep3.py` and `/private/tmp/claude-501/s/872361377458/scratchpad/sums/run4.py`.

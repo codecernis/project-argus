@@ -11,7 +11,7 @@ from argus import data, report, stock
 from argus.rates import NAMES, Rates, whole
 from argus.talk import newest
 
-MOST = 4
+FULL, SCAN, MOST = 4, 6, 8      # up to 4 with everything, to 6 at a glance, to 8 as a ranking
 CURRENCIES = ("MYR", "USD", "SGD", "EUR", "GBP", "JPY", "AUD", "HKD", "CNY")
 RANGES = ("YTD", "1Y", "5Y", "Max")
 CARRY = np.timedelta64(7, "D")      # longer than a market's holidays
@@ -165,8 +165,8 @@ def shortened(books: list[Book], money: Money, name: str, start, end) -> str | N
         waits.append((days[np.argmax(known)] if known.any() else end, d, f"Argus's {NAMES.get(c, c)} rates", "do", f"Argus's {NAMES.get(c, c)} rates"))
     since, own, who, does, what = max(waits, key=lambda x: x[0])
     if since != start:
-        return f"Starts {month(start)}, the first day all of them have a price."
-    return f"Starts {month(start)}, when {who} {does}." if own[0] >= since else f"Starts {month(start)}, after a gap in {what}."
+        return f"Starts {month(start)}, the first day all of them have a price{' and a rate' if money.legs else ''}."
+    return f"Starts {month(start)}, when {who} {does}." if own[0] > ideal else f"Starts {month(start)}, after a gap in {what}."
 
 
 def ending(books: list[Book], money: Money, end, last) -> str | None:
@@ -266,6 +266,44 @@ def grid(books: list[Book], start, end) -> dict | None:
     }
 
 
+def rank(books: list[Book], currency: str, name: str) -> dict:
+    """How the strategies did on each ticker against just holding it, over the days all their balances share."""
+    start, end = max(b.tested[0] for b in books), min(b.tested[-1] for b in books)
+    days, _ = shared([(b.tested, b.hold) for b in books], start, end)
+    if len(days) < 2 or days[-1] - days[0] < np.timedelta64(360, "D"):
+        raise Trouble("These tickers' strategies share under a year, which is too short to rank.")
+    ends, years = days[[0, -1]], (days[-1] - days[0]).astype(int) / 365.25
+
+    def yearly(book: Book, balance: np.ndarray) -> float | None:
+        first, last = asof(book.tested, balance, ends)
+        return float((last / first) ** (1 / years) - 1) if first > 0 else None
+    hold, about = [yearly(b, b.hold) for b in books], {}
+    for book in books:
+        for s in book.r["strategies"]:
+            about.setdefault(s["id"], {"id": s["id"], "name": s["name"], "description": s["description"], "above": [None] * len(books)})
+    for i, book in enumerate(books):
+        for s, balance in book.strategies.items():
+            if None not in (mine := yearly(book, balance), hold[i]):
+                about[s]["above"][i] = mine - hold[i]
+    above = [[a for s in about.values() if (a := s["above"][i]) is not None] for i in range(len(books))]
+    luck = [[s["luck"] for s in b.r["strategies"] if s["luck"] is not None] for b in books]
+    wins, tries = [sum(x > report.SURE for x in one) for one in luck], sum(map(len, luck))
+    late = next(b for b in books if b.tested[0] == start)
+    notes = [f"Starts {month(days[0])}, when {late.r['ticker']}'s strategies do." if start - min(b.tested[0] for b in books) > CARRY else None,
+             f"Ends {data.day(days[-1].item())}, the last day {next(b for b in books if b.tested[-1] == end).r['ticker']} has."
+             if max(b.tested[-1] for b in books) > end else None]
+    blank = dict.fromkeys(("price_in", "growth", "growth_in", "rate", "drop", "drop_in", "swing", "line", "page"))
+    return {
+        "untested": [], "range": name, "currency": currency, "converted": True, "from": iso(days[:1])[0], "to": iso(days[-1:])[0],
+        "notes": [n for n in notes if n], "rates": [], "dates": [],
+        "tickers": [{**{k: b.r[k] for k in ("ticker", "name", "kind", "currency", "through", "ran", "lately", "company", "notes")},
+                     "coin": b.coin, "price": b.r["price"]["close"][-1], **blank} for b in books],
+        "pairs": None, "grid": None,
+        "rank": {"years": float(years), "hold": hold, "typical": [float(np.median(a)) if a else None for a in above], "strategies": list(about.values()),
+                 "wins": wins, "tested": [len(x) for x in luck], "tries": tries, "expected": tries * (1 - report.SURE), "lucky": sum(wins)},
+    }
+
+
 def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
     money = Money(books, currency, rates)
     end = min(b.days[-1] for b in books)
@@ -291,7 +329,7 @@ def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
         "untested": [], "range": name, "currency": currency, "converted": money.converted,
         "from": iso(days[:1])[0], "to": iso(days[-1:])[0], "notes": [n for n in notes if n], "rates": newest_rates, "dates": iso(days),
         "tickers": [figures(b, money, name, days, close, at) for b, close in zip(books, closes)],
-        "pairs": together(books, money, days[-1]), "grid": grid(books, days[0], days[-1]), "rank": None,
+        **({"pairs": together(books, money, days[-1]), "grid": grid(books, days[0], days[-1])} if len(books) <= FULL else {"pairs": None, "grid": None}), "rank": None,
     }
 
 
@@ -302,7 +340,7 @@ def asked(question: dict, books: Books, rates: Rates) -> dict:
     if not isinstance(tickers, list) or len(tickers) < 2:
         raise Trouble("Comparing needs two tickers or more.")
     if len(tickers) > MOST:
-        raise Trouble("Four tickers is the most for now.")
+        raise Trouble("Eight tickers is the most.")
     tickers = [data.clean(t) for t in tickers]
     if len(set(tickers)) < len(tickers):
         raise Trouble("The same ticker is in the list twice.")
@@ -313,7 +351,7 @@ def asked(question: dict, books: Books, rates: Rates) -> dict:
     got = [books.get(t) for t in tickers]
     if untested := [t for t, book in zip(tickers, got) if book is None]:
         return {"untested": untested}
-    return full(got, currency, name, rates)
+    return full(got, currency, name, rates) if len(got) <= SCAN else rank(got, currency, name)
 
 
 def answer(question: dict, books: Books, rates: Rates) -> dict:

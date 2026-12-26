@@ -4,10 +4,10 @@ import Testing
 @testable import ArgusCore
 
 /// The engine's example, which both sides test against.
-private func example() throws -> Compared {
+private func example(_ kind: String = "full") throws -> Compared {
     let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { u, _ in u.deletingLastPathComponent() }
     let all = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("tests/examples/compare.json"))) as! [String: Any]
-    return try JSONDecoder().decode(Compared.self, from: JSONSerialization.data(withJSONObject: all["full"]!))
+    return try JSONDecoder().decode(Compared.self, from: JSONSerialization.data(withJSONObject: all[kind]!))
 }
 
 private func row(_ c: Compared, _ name: String) throws -> CompareRow { try #require(c.rows.first { $0.name == name }) }
@@ -169,4 +169,23 @@ private func row(_ c: Compared, _ name: String) throws -> CompareRow { try #requ
     var c = try example()
     for i in c.tickers.indices { c.tickers[i].coin = "MYR" }
     #expect(!c.rows.contains { $0.name == "Growth, in MYR" })
+}
+
+@Test func theRanking() throws {
+    let c = try example("rank"), rank = try #require(c.rank)
+    let typical = c.ranked(by: nil)
+    #expect(typical.map(\.ticker) == ["1155.KL", "U11.SI", "SPY", "AAPL", "MU", "NVDA", "TSLA"])       // the untested one last
+    #expect(typical[0].above == "+1.0 points" && typical[1].above == "0.0 points" && typical[5].above == "−12.0 points" && typical[6].above == "Not tested")
+    #expect(typical[0].hold == "+7%" && typical[0].stood == "1 of 2" && typical[6].stood == "Not tested")
+    #expect(c.ranked(by: "breakout").map(\.ticker) == ["1155.KL", "U11.SI", "SPY", "AAPL", "MU", "NVDA", "TSLA"])
+    #expect(rank.luck == "Seven tickers got 12 tries between them, so luck alone would make about 0.1 stand out. Two did.")
+    var all = rank
+    (all.tested, all.tries, all.expected, all.lucky) = (Array(repeating: 9, count: 8), 72, 0.72, 0)
+    #expect(all.luck == "Eight tickers and nine strategies is 72 tries, so luck alone would make about 0.7 stand out. None did.")
+}
+
+@Test func theViewFollowsTheNumber() throws {
+    #expect(CompareView(4) == .full && CompareView(5) == .scan && CompareView(6) == .scan && CompareView(7) == .rank && CompareView(8) == .rank)
+    #expect(CompareView(2).left == nil && CompareView(5).left!.contains("four") && CompareView(7).left!.contains("six"))
+    #expect(try example().scanned.map(\.name) == ["Price", "Growth, own currency", "Growth, in MYR", "Worst drop"])
 }

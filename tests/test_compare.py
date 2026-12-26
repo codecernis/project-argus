@@ -176,6 +176,18 @@ class Days(Saved):
         self.assertEqual((got["from"], got["notes"]), ("2003-12-01", ["Starts December 2003, when Argus's ringgit rates do."]))
         self.assertEqual(self.ask("AAA", "MMM", range="Max", currency="SGD")["notes"], ["Starts December 2003, when Argus's ringgit rates do."])
 
+    def test_a_start_inside_a_gap_in_the_rates(self):
+        self.feed.have["MYR=X"] = (rate := self.feed.have["MYR=X"]).drop(rate["2020-06-08":"2020-07-10"].index)
+        self.book("AAA")
+        self.book("MP", walk("2020-06-22", seed=3))
+        self.assertEqual(self.ask("AAA", "MP", range="Max", currency="MYR")["notes"], ["Starts July 2020, the first day all of them have a price and a rate."])
+
+    def test_rates_that_begin_on_a_shut_day_begin(self):
+        self.feed.have["MYR=X"] = pd.concat([pd.Series([4.0], index=[pd.Timestamp("2021-05-01")]), self.feed.have["MYR=X"]["2021-05-03":]])     # a Saturday
+        self.book("AAA")
+        self.book("BBB", walk(seed=2))
+        self.assertEqual(self.ask("AAA", "BBB", range="Max", currency="MYR")["notes"], ["Starts May 2021, when Argus's ringgit rates do."])
+
     def test_it_ends_on_the_earliest_last_day(self):
         self.book("AAA")
         self.book("1155.KL", walk(end="2026-12-22", seed=2))
@@ -316,6 +328,49 @@ class Grid(Saved):
         self.assertEqual(grid["note"], f"The strategies start {first:%B %Y}, because their first two years go on learning.")
 
 
+class Rank(Saved):
+    def test_yearly_growth_above_just_holding_by_hand(self):
+        close = {f"T{i}": self.book(f"T{i}", walk(seed=30 + i, start="2015-01-01")) for i in range(6)}
+        close["LATE"] = self.book("LATE", walk(seed=40, start="2018-01-01"))
+        got = self.ask(*close, range="1Y", currency="MYR")
+        rank, ends = got["rank"], (got["from"], got["to"])
+        self.assertEqual(ends, (str(close["LATE"].index[505].date()), "2026-12-24"))
+        self.assertEqual(got["notes"], ["Starts December 2019, when LATE's strategies do."])
+        years = (pd.Timestamp(ends[1]) - pd.Timestamp(ends[0])).days / 365.25
+        self.assertAlmostEqual(rank["years"], years)
+        for i, c in enumerate(close.values()):
+            grown = c[ends[1]] / c[ends[0]]
+            self.assertAlmostEqual(rank["hold"][i], grown ** (1 / years) - 1, places=5)
+            above = grown ** (2 / years) - grown ** (1 / years)      # the pretend strategy is the square of holding
+            self.assertAlmostEqual(rank["strategies"][0]["above"][i], above, places=5)
+            self.assertAlmostEqual(rank["typical"][i], above, places=5)
+
+    def test_wins_tries_and_luck_are_counted(self):
+        for i in range(7):
+            self.book(f"T{i}", walk(seed=30 + i), strategies=("a", "b", "c"))
+        path = self.home / "tickers/T0/result.json"
+        saved = json.loads(path.read_text())
+        for s, luck in zip(saved["strategies"], (0.995, 0.99, None)):
+            s["luck"] = luck
+        write_json(path, saved)
+        rank = self.ask(*(f"T{i}" for i in range(7)))["rank"]
+        self.assertEqual((rank["wins"], rank["tested"][:2], rank["tries"], rank["lucky"]), ([1] + [0] * 6, [2, 3], 20, 1))
+        self.assertAlmostEqual(rank["expected"], 0.2)
+
+    def test_one_missing_a_strategy_and_one_with_none(self):
+        for i in range(7):
+            self.book(f"T{i}", walk(seed=30 + i), strategies=() if i == 1 else ("a",) if i == 2 else ("a", "b"))
+        rank = self.ask(*(f"T{i}" for i in range(7)))["rank"]
+        self.assertIsNone(rank["typical"][1])
+        self.assertIsNone(rank["strategies"][1]["above"][2])
+        self.assertIsNotNone(rank["typical"][2])
+
+    def test_under_a_year_is_refused(self):
+        for i in range(7):
+            self.book(f"T{i}", walk(seed=30 + i, start="2024-06-03" if i else "2019-01-01"))
+        self.assertIn("under a year", self.ask(*(f"T{i}" for i in range(7)))["trouble"])
+
+
 class Asking(Saved):
     def test_untested_tickers_are_listed(self):
         self.book("AAA")
@@ -325,7 +380,7 @@ class Asking(Saved):
         self.assertEqual(self.ask("AAA", "OLD", "bad", "ZZZ"), {"id": 7, "trouble": None, "untested": ["OLD", "BAD", "ZZZ"]})
 
     def test_refused_in_one_sentence(self):
-        for tickers, more, words in ((list("ABCDEFGHI"), {}, "Four tickers is the most"), (list("ABCDE"), {}, "Four tickers is the most"),
+        for tickers, more, words in ((list("ABCDEFGHI"), {}, "Eight tickers is the most"),
                                      (["AAA", " aaa"], {}, "twice"), (["AAA"], {}, "two tickers"), ([], {}, "two tickers"),
                                      (["AAA", "BBB"], {"currency": "XXX"}, "currency"), (["AAA", "BBB"], {"range": "2W"}, "range"),
                                      (["AAA", "../x"], {}, "isn't a ticker"), (["AAA", 3], {}, "didn't work"),
@@ -345,12 +400,23 @@ class Asking(Saved):
         self.assertEqual(self.ticker(self.ask("AAA", "BBB"), "AAA")["name"], "New name")
 
     def test_the_answer_has_the_examples_keys_and_types(self):
-        example = EXAMPLE["full"]
+        self.alike_the_example("full", "NVDA", "1155.KL", "SPY")
+
+    def test_a_scan_and_a_ranking_have_them_too(self):
+        more = [f"T{i}" for i in range(5)]
+        scan = self.alike_the_example("full", "NVDA", "1155.KL", "SPY", *more[:3])
+        self.assertEqual((scan["pairs"], scan["grid"], scan["rank"], len(scan["tickers"])), (None, None, None, 6))
+        self.alike_the_example("rank", "NVDA", "1155.KL", "SPY", *more)
+
+    def alike_the_example(self, kind, *tickers):
+        example = EXAMPLE[kind]
         page = {key: example["tickers"][0][key] for key in ("company", "lately")}
         self.book("NVDA", walk("2000-01-03"), strategies=("momentum", "breakout"), **page)
         self.book("1155.KL", walk("2000-01-03", seed=2), currency="MYR", **page)
         self.book("SPY", walk("2020-06-22", seed=3), **page)
-        got = self.ask("NVDA", "1155.KL", "SPY", currency="MYR", range="Max")
+        for i, t in enumerate(tickers[3:]):
+            self.book(t, walk(seed=20 + i), **page)
+        got = self.ask(*tickers, currency="MYR", range="Max")
 
         def alike(want, have, where):
             if want is None or have is None:
@@ -370,8 +436,9 @@ class Asking(Saved):
             else:
                 self.assertIsInstance(have, type(want), where)
         alike(example, json.loads(json.dumps(got, allow_nan=False)), "full")
-        for key in ("pairs", "grid", "dates", "notes", "rates"):
+        for key in ("pairs", "grid", "dates", "notes", "rates") if len(tickers) < 5 else ():
             self.assertTrue(got[key], key)
+        return got
 
     def test_argus_compare_answers_a_line_with_a_line(self):
         self.book("AAA")

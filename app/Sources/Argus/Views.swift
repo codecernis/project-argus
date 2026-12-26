@@ -7,6 +7,7 @@ enum Theme {
     static let base = hex(0x1E1E2E), mantle = hex(0x181825), surface = hex(0x313244)
     static let subtext = hex(0xA6ADC8), text = hex(0xCDD6F4), yellow = hex(0xF9E2AF), accent = hex(0x338CED)
     /// What a figure is compared with, and a button under the pointer.
+    static let lavender = hex(0xB4BEFE)
     static let grey = hex(0x7F849C), raised = hex(0x45475A)
     static let good = hex(0xA6E3A1), bad = hex(0xF38BA8)
     static let lines = [0x0F8CB0, 0xD23F45, 0x4AB57C, 0xD28E05, 0x9887EF, 0xE76624, 0xE24D8B, 0x6F5CF0, 0xD9D53A].map { hex(UInt32($0)) }

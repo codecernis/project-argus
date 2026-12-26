@@ -123,7 +123,7 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [S
     }
 }
 
-/// The comparison, from replies saved in ARGUS_HOME/compare-shots: 2.json, 3.json, 4.json, and 4-own.json for one with no rates. Each is the bare reply.
+/// The comparison, from replies saved in ARGUS_HOME/compare-shots: 2.json, 3.json, 4.json, 6.json, 8.json, and 4-own.json for one with no rates. Each is the bare reply.
 private func compareShots(_ home: Home, _ add: (String, Double, Double, Home, (Model) -> Void) -> Void) {
     let read = { (name: String) in (try? Data(contentsOf: home.url.appendingPathComponent("compare-shots/\(name).json"))).flatMap { try? JSONDecoder().decode(Compared.self, from: $0) } }
     let names = { (r: Compared) in r.tickers.map { ($0.ticker, $0.name) } }
@@ -144,6 +144,17 @@ private func compareShots(_ home: Home, _ add: (String, Double, Double, Home, (M
                     page(m)
                     m.comparing.open()
                 }
+            }
+        }
+        for n in ["6", "8"] {
+            guard let r = read(n) else { continue }
+            add("compare-\(n)-\(size)-tall", w, tall, home) { $0.page = .compare; $0.comparing.pretend(names(r), reply: r) }
+        }
+        if let r = read("8") {
+            add("compare-8-\(size)-help", w, tall, home) { m in
+                m.page = .compare
+                m.comparing.pretend(names(r), reply: r)
+                (m.comparing.rankedBy, m.open["help/compare-rank"]) = ("momentum", true)
             }
         }
         if let r = read("3") {
