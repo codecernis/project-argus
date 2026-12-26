@@ -10,6 +10,12 @@ def home() -> Path:
     return Path(custom) if custom else Path.home() / "Library/Application Support/Argus"
 
 
+def truth() -> Path:
+    """The one file that holds the data."""
+    custom = os.environ.get("ARGUS_STORE")
+    return Path(custom) if custom else home() / "argus.db"
+
+
 def write_json(path: Path, data) -> None:
     """Swap the finished file in, so nobody ever reads half of one."""
     path.parent.mkdir(parents=True, exist_ok=True)
