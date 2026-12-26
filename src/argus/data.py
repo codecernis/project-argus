@@ -318,6 +318,13 @@ def newest(ticker: str) -> int | None:
 
 
 @plainly()
+def holds(ticker: str, version: int) -> bool:
+    """Whether it still has the prices a result names. A restore can lose them."""
+    fetch = store.newest(ticker, "prices", version)
+    return fetch is not None and fetch.id == version
+
+
+@plainly()
 def load(ticker: str) -> tuple[pd.DataFrame, dict] | None:
     """The newest prices held."""
     fetch = store.latest(ticker)
@@ -345,7 +352,7 @@ def at(ticker: str, version: int | None = None) -> Prices:
     """The prices exactly as one fetch left them, or the newest ones. Never downloads."""
     ticker = clean(ticker)
     fetch = store.newest(ticker, "prices", version)
-    if fetch is None or version not in (None, fetch.id):
+    if fetch is None or version not in (None, fetch.id):        # never the one before it
         raise NoData(f"Argus doesn't have the prices this needs for {ticker}. Test it again.")
     return build(ticker, *held(fetch), fetch.at)
 

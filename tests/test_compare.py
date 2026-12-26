@@ -8,10 +8,10 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from argus import cli, compare, data, rates, stock
+from argus import cli, compare, data, rates, stock, store
 from argus.files import write_json
 from tests.test_rates import closes
-from tests.test_report import Home
+from tests.test_report import FACTS, Home
 
 NOW = datetime(2026, 12, 26, 12, tzinfo=timezone.utc)
 EXAMPLE = json.loads((Path(__file__).parent / "examples/compare.json").read_text())
@@ -71,6 +71,25 @@ class Saved(Home):
 
 
 class Figures(Saved):
+    def test_results_whose_prices_are_gone_say_so(self):
+        """The saved figures still stand, but nothing can check them."""
+        held = store.save_prices("AAA", closes(walk())[0], FACTS, NOW)
+        self.book("AAA", data=held)
+        self.book("BBB", cost=5)            # from before results named any
+        clean = self.ask("AAA", "BBB")
+        self.assertFalse(any("no longer" in note for note in clean["notes"]))
+        self.book("AAA", data=held + 1, cost=5)
+        said = "AAA was tested with prices Argus no longer holds, so test it again."
+        self.assertEqual(self.ask("AAA", "BBB"), clean | {"notes": [*clean["notes"], said]})
+        for ticker in "CDEFG":
+            self.book(ticker * 3, data=99)
+        self.assertEqual(self.ask("AAA", "BBB", *(t * 3 for t in "CDEFG"))["notes"][-1],
+                         "AAA, CCC, DDD, EEE, FFF and GGG were tested with prices Argus no longer holds, so test them again.")
+        mixed = self.ask("AAA", "BBB", mix={"weights": [50, 50], "strategy": "hold", "reset": True})["mix"]
+        self.assertTrue(mixed["note"].endswith(said))
+        (self.home / "argus.db").write_bytes(b"rubbish" * 999)
+        self.assertIn("damaged", self.ask("AAA", "BBB")["notes"][-1])
+
     def test_own_figures_equal_the_saved_ranges_when_nothing_was_shortened(self):
         self.book("AAA", walk(seed=1))
         self.book("BBB", walk(seed=2))

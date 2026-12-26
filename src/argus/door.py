@@ -101,9 +101,9 @@ A currency such as GBp is in hundredths, so 100 GBp is 1 GBP. A ticker such as J
 In `describe_data`, fractions are plain: -0.34 is down 34%. `worst_fall` is the deepest drop from a high, with the days of the high (`top`), the low (`bottom`), and when it was back up (`back`, null if it isn't yet). `jump` is a day inside the fall whose price may be a mistake. `swing` is how much it moves in a typical year. `pairs` compares weekly growth over up to 5 shared years: 1 means they move together, 0 means no link, -1 means opposite.
 
 Bad early prices are cut, and then everything in `describe_data` is counted from `from`, `gaps` too. A warning says when that happened.""",
-    "dates": """Each download is kept, and `version` is its number. The same version always gives the same figures, so quote it with your results.
+    "dates": """Each download is kept, and `version` is its number. The same version always gives the same figures, so quote it with your results. If someone puts an older backup back, later downloads are lost, and their numbers are never used again. So a version that nothing gives any more is gone. Do that work again with what's held now.
 
-`as_of` takes a day and gives what Argus held at the end of that day, in UTC. Use it to repeat old work. Without it you get the newest download, which can change between two pages, so check that `version` stays the same.
+`as_of` takes a day and gives what Argus held at the end of that day, in UTC. Use it to repeat old work, and check that `version` is the one you noted. Without it you get the newest download, which can change between two pages, so check that `version` stays the same.
 
 `to` is not `as_of`. It only picks rows from the download, which knows what came after them. Prices up to `to` are already shrunk by splits after it, and with `adjusted` by dividends after it. `warnings` covers the whole history held, so it can tell you about later days too.
 
@@ -291,6 +291,8 @@ def age(fetch: store.Fetch, as_of: str | None = None) -> list[str]:
     today = clock().date()
     until = min(today, date.fromisoformat(as_of)) if as_of else today
     said = [f"The download used is from {data.day(fetch.at)}, so anything newer is missing."] if until - fetch.at.date() > OLD else []
+    if as_of and store.lost_after(fetch):
+        said.append("Downloads were lost when a backup was put back, so this may not be what Argus held on that day.")
     if as_of and date.fromisoformat(as_of) >= today:
         said.append("The `as_of` day isn't over in UTC, so a later download can still change this answer.")
     return said

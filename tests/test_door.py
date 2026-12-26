@@ -604,6 +604,31 @@ class Answers(Door):
                 self.assertIn(word, {*door.TOOLS, "as_of", "worst_fall", "reports_in"})
         self.assertEqual(self.ask("guide")["topic"], "start")
 
+    def test_a_version_is_never_another_download_after_a_restore(self):
+        self.keep()
+        saved, first = store.backup(NOW.date()), self.ask("read_data", ticker="AAPL")
+        self.keep()
+        lost = self.ask("read_data", ticker="AAPL")["version"]
+        store.restore(saved, NOW)
+        self.assertEqual(self.ask("read_data", ticker="AAPL"), first)
+        self.keep()
+        self.assertGreater(self.ask("read_data", ticker="AAPL")["version"], lost)
+        self.assertIn("never used again", self.ask("guide", topic="dates")["text"])
+
+    def test_as_of_a_day_whose_downloads_may_be_lost_says_so(self):
+        said = "Downloads were lost when a backup was put back, so this may not be what Argus held on that day."
+        for day in (0, 1, 2):
+            self.keep(at=NOW + timedelta(days=day))
+            if day == 1:
+                saved = store.backup(NOW.date())
+        ask = lambda day: said in self.ask("read_data", ticker="AAPL", as_of=str((NOW + timedelta(days=day)).date()))["warnings"]
+        self.assertEqual([ask(day) for day in (0, 1, 2)], [False] * 3)
+        store.restore(saved, NOW)
+        self.assertEqual([ask(day) for day in (0, 1, 2)], [False, True, True])
+        self.keep(at=NOW + timedelta(days=5))
+        self.assertEqual([ask(day) for day in (0, 2, 5)], [False, True, False])
+        self.assertNotIn(said, self.ask("read_data", ticker="AAPL")["warnings"])
+
     def test_the_catalogue(self):
         self.keep(name="Apple")
         self.keep("BTC-USD", self.recent(2500, freq="D"), kind="CRYPTOCURRENCY")

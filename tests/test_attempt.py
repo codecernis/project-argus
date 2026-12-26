@@ -126,6 +126,17 @@ class Answers(Home):
         (self.home / "argus.db").unlink()
         self.assertIn("Test it again", self.reply()["trouble"])
 
+    def test_prices_lost_in_a_restore_are_said(self):
+        """Never other prices that came later, even for the same days."""
+        saved = store.backup(NOW.date())
+        later = report.run("AAA", self.folder, feed(1600, seed=2), NOW + timedelta(days=1), self.said.append)
+        self.assertEqual(later["through"], self.result["through"])
+        store.restore(saved, NOW)
+        for _ in range(2):          # with only an older one held, then with another in its place
+            self.assertEqual(self.reply()["trouble"], "Argus doesn't have the prices this needs for AAA. Test it again.")
+            self.assertEqual(self.reply(years=3)["trouble"], "Argus doesn't have the prices this needs for AAA. Test it again.")
+            self.assertGreater(store.save_prices("AAA", feed(1600, seed=3)("AAA")[0], FACTS, NOW + timedelta(days=2)), later["data"])
+
     def test_a_line_in_and_a_line_out(self):
         said, both = [], threading.Event()
 

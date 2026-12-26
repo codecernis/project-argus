@@ -1,6 +1,6 @@
 """Tickers side by side. Answers the app while it's open.
 
-It reads the saved results, never the prices behind them, and downloads only exchange rates."""
+It reads the saved results, never the prices behind them though it says if those are gone, and downloads only exchange rates."""
 import json
 from itertools import combinations
 
@@ -360,6 +360,18 @@ def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
     }
 
 
+def unheld(books: list[Book]) -> list[str]:
+    """The note on results whose prices are gone, after a restore perhaps. The figures are as they were saved, never worked out from other prices."""
+    try:
+        gone = [b.r["ticker"] for b in books if b.r.get("data") is not None and not data.holds(b.r["ticker"], b.r["data"])]
+    except data.NoData as error:
+        return [str(error)]
+    if not gone:
+        return []
+    one = len(gone) == 1
+    return [f"{' and '.join(filter(None, [', '.join(gone[:-1]), gone[-1]]))} {'was' if one else 'were'} tested with prices Argus no longer holds, so test {'it' if one else 'them'} again."]
+
+
 def asked(question: dict, books: Books, rates: Rates) -> dict:
     tickers, currency, name = question.get("tickers"), question.get("currency"), question.get("range")
     if not isinstance(tickers, list) or len(tickers) < 2:
@@ -380,8 +392,10 @@ def asked(question: dict, books: Books, rates: Rates) -> dict:
     if untested := [t for t, book in zip(tickers, got) if book is None]:
         return {"untested": untested}
     if "mix" in question:
-        return {"mix": mix.answer(got, currency, name, rates, question["mix"])}
-    return full(got, currency, name, rates) if len(got) <= SCAN else rank(got, currency, name)
+        mixed = mix.answer(got, currency, name, rates, question["mix"])
+        return {"mix": mixed | {"note": " ".join(filter(None, [mixed["note"], *unheld(got)])) or None}}
+    done = full(got, currency, name, rates) if len(got) <= SCAN else rank(got, currency, name)
+    return done | {"notes": done["notes"] + unheld(got)}
 
 
 def answer(question: dict, books: Books, rates: Rates) -> dict:

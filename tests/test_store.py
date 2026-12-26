@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from pandas.testing import assert_frame_equal
 
-from argus import store
+from argus import data, store
 from argus.files import home, truth
 from tests import test_report
 from tests.test_data import LATER, NOW, PRICES, Home, facts, made, put
@@ -1097,6 +1097,105 @@ class Backups(Store):
         self.fill()
         store.fetches(store.backup(date(2030, 1, 1)))
         self.assertEqual(sorted(path.name for path in (home() / "backups").iterdir()), [".lock", "argus-2030-01-01.db"])
+
+    def test_a_number_is_never_given_twice(self):
+        """Results and agents name downloads by number."""
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        lost = [self.save(made(60, seed=n)) for n in (2, 3)]
+        store.restore(saved, NOW)
+        self.assertEqual(self.save(made(60, seed=4)), lost[-1] + 1)
+        for number in lost:
+            with self.assertRaisesRegex(data.NoData, "Test it again"):
+                data.at("SPY", number)
+        store.restore(saved, NOW)           # twice in a row, the second with nothing saved since
+        store.restore(saved, NOW)
+        self.assertEqual(self.save(made(60, seed=5)), lost[-1] + 2)
+        again = store.backup(date(2030, 1, 2))
+        store.restore(again, NOW)
+        for path in home().glob("argus.replaced-*"):
+            path.unlink()
+        self.assertEqual(self.save(made(60, seed=6)), lost[-1] + 3)          # the backup had the floor in it
+
+    def test_what_a_lost_file_had_reached_is_leapt_over(self):
+        self.fill()
+        saved, given = store.backup(date(2030, 1, 1)), {1}
+        for lose in (lambda: truth().write_bytes(b"rubbish" * 999), lambda: truth().write_bytes(b""), truth().unlink, truth().unlink):
+            for path in home().glob("argus.replaced-*"):
+                path.unlink()
+            lose()
+            store.restore(saved, NOW)
+            number = self.save(made(60, seed=2))
+            self.assertGreater(number, max(given) + store.LEAP - 9)
+            given.add(number)
+
+    def test_a_number_read_from_a_damaged_file_is_not_trusted(self):
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        self.fill(8)
+        whole = truth().read_bytes()
+        for find, put in ((b"CREATE TABLE fetch", b"\xc7REATE TABLE fetch"), (b"America/New_York", b"America/New\xc7York")):
+            with self.subTest(put):
+                self.assertTrue(find in whole)
+                truth().write_bytes(whole.replace(find, put))
+                store.restore(saved, NOW)
+                self.assertGreater(self.save(made(60)), 9)
+        truth().write_bytes(whole)          # now its last rows are lost, and only the index still has them
+        con = sqlite3.connect(truth(), autocommit=True)
+        con.execute("drop trigger fetch_no_delete")
+        root = con.execute("select rootpage from sqlite_master where name = 'fetch_of'").fetchone()[0]
+        size = con.execute("pragma page_size").fetchone()[0]
+        con.close()
+        spot = slice((root - 1) * size, root * size)
+        index = truth().read_bytes()[spot]
+        con = sqlite3.connect(truth(), autocommit=True)
+        con.execute("delete from fetch where id > 5")
+        con.close()
+        left = bytearray(truth().read_bytes())
+        left[spot] = index
+        truth().write_bytes(left)
+        store.lock(truth()).write_bytes(b"")
+        for path in home().glob("argus.replaced-*"):
+            path.unlink()
+        store.restore(saved, NOW)
+        self.assertGreater(self.save(made(60)), store.LEAP)
+
+    def test_every_file_kept_counts_towards_the_next_number(self):
+        """Whatever way a file came to hold less than was given out, what else is there says so."""
+        self.fill()
+        early, saved = truth().read_bytes(), store.backup(date(2030, 1, 1))
+        self.fill(6)
+        for folder, name in ((home() / "backups", "argus-2030-01-02.db"), (home() / "backups", "argus-2030-01-02.kept-2030-01-03-120000.db"),
+                             (home(), "argus.replaced-2030-01-03-120000-2.db")):
+            with self.subTest(name):
+                full = truth().read_bytes()
+                (folder / name).write_bytes(full)
+                highest = self.sql("select max(id) from fetch")[0][0]
+                truth().write_bytes(early)          # as if copied over by hand
+                store.lock(truth()).write_bytes(b"")
+                store.restore(saved, NOW)
+                self.assertGreater(self.save(made(60)), highest + store.LEAP - 1)
+
+    def test_losses_are_counted_in_downloads_not_numbers(self):
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        truth().unlink()
+        store.restore(saved, NOW)
+        self.fill(2)
+        store.backup(date(2030, 1, 2))
+        full = truth().read_bytes()
+        store.restore(saved, NOW)
+        self.fill()         # a higher number than the last, on fewer downloads
+        self.assertEqual(store.fetches(truth()), 2)
+        (home() / "backups" / "argus-2030-01-02.db").write_bytes(full)
+        self.refused("holds 2 downloads, but argus-2030-01-02.db has 3", lambda: store.backup(date(2030, 1, 3)))
+
+    def test_a_set_aside_files_journal_is_left_alone(self):
+        self.test_a_journal_left_behind_never_reaches_the_restored_file()
+        journals = {path: path.read_bytes() for path in home().glob("*-journal")}
+        self.assertEqual(len(journals), 2)
+        store.restore(home() / "backups" / "argus-2030-01-01.db", NOW)
+        self.assertEqual({path: path.read_bytes() for path in home().glob("*-journal")}, journals)
 
     def test_a_name_whose_journal_is_there_is_not_used(self):
         """SQLite would play that journal into what's moved there."""
