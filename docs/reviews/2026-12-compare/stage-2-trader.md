@@ -31,3 +31,20 @@ A role-played reviewer (a fresh subagent), word for word.
 **What works:** the 6 view is quick and honest. It shows both currencies, how much the dollar moved, why Maybank's own page differs, and bold marks with no overall winner. The luck line, the 41% stale-open warning and MP's short history are in plain sight. I saw no overlap or cut-off text in the 418 and 1280 pictures.
 
 I didn't view the 566, 900 or 1900 widths, and changed nothing in the repo.
+
+## Second look, after the fixes
+
+**Second look, commit 9f4d50f**
+
+1. **Holding did better / read as "best stock": fixed.** The bold line is in plain sight: "7 of 8" for Typical and "8 of 8" for Momentum, with the right "beat by most" or "fell short by least" wording. It would stop me reading MP as the pick. MP's row also flags its 6.4 years.
+2. **MP setting the window: fixed.** The note says they'd start June 2012 without it, which matches my own run (28 Jun 2012), and that the order could change.
+3. **Stood out: fixed.** The column says "all years", and Momentum shows Yes or No (only NVDA says Yes, matching the engine).
+4. **Currency in the ranking: fixed.** "In its own currency" is visible, and the unused controls are gone.
+5. **Worst drop: not done**, parked in IDEAS.md. That's fine for an idea.
+6. **Dividends on the 6 view: fixed.** It shows at 418 and 1280.
+
+**Broken by the fixes:** nothing that blocks or needs fixing.
+
+**One idea:** when ranked by Momentum, the luck line still says 72 tries and "Four did" above a column with one Yes. Adding "Momentum: one of eight" would tie them together.
+
+I looked at 8 at 418, 900 and 1280 (plus 1280 help) and 6 at 418 and 1280, not every width. I changed nothing in the repo.

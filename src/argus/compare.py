@@ -271,8 +271,11 @@ def rank(books: list[Book], currency: str, name: str) -> dict:
     start, end = max(b.tested[0] for b in books), min(b.tested[-1] for b in books)
     days, _ = shared([(b.tested, b.hold) for b in books], start, end)
     if len(days) < 2 or days[-1] - days[0] < np.timedelta64(360, "D"):
-        young = max(books, key=lambda b: b.tested[0]).r["ticker"]
-        raise Trouble(f"These tickers' strategies share under a year, which is too short to rank. {young}'s start last, so try taking it out.")
+        young, old = max(books, key=lambda b: b.tested[0]), min(books, key=lambda b: b.tested[-1])
+        # Whichever cuts more off the others is the one to take out.
+        early = max(b.tested[-1] for b in books) - end > start - min(b.tested[0] for b in books)
+        raise Trouble("These tickers' strategies share under a year, which is too short to rank. "
+                      + (f"{old.r['ticker']}'s end first" if early else f"{young.r['ticker']}'s start last") + ", so try taking it out.")
     ends, years = days[[0, -1]], (days[-1] - days[0]).astype(int) / 365.25
 
     def yearly(book: Book, balance: np.ndarray) -> float:
