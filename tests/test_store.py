@@ -57,6 +57,12 @@ def limited(pragma):
     return mock.patch.object(store.sqlite3, "connect", partial(sqlite3.connect, factory=Limited))
 
 
+def die_at(step, use, *rest):
+    """Killed just before one step."""
+    with mock.patch.object(os, step, lambda *_: os.kill(os.getpid(), signal.SIGKILL)):
+        use(*rest)
+
+
 def save_many(which, start):
     start.wait()
     for turn in range(25):
@@ -577,6 +583,267 @@ class Safe(Store):
                 self.assertIsNone(store.as_of("SPY", date(2030, 1, 1)))
                 self.assertTrue(store.prices("SPY").empty)
         self.assertEqual(list(home().iterdir()), [])
+
+
+class Backups(Store):
+    def fill(self, fetches=1):
+        for _ in range(fetches):
+            self.save(made(60))
+
+    def names(self, folder=None):
+        return sorted(path.name for path in (folder or home() / "backups").iterdir())
+
+    def refused(self, words, use, error=store.Damaged):
+        """Said plainly, with every file left as it was."""
+        before = {path: path.read_bytes() for path in home().rglob("*") if path.is_file()}
+        with self.assertRaisesRegex(error, words):
+            use()
+        self.assertEqual({path: path.read_bytes() for path in home().rglob("*") if path.is_file()}, before)
+
+    def killed(self, *how):
+        child = NEW.Process(target=die_at, args=how)
+        child.start()
+        child.join()
+        self.assertEqual(child.exitcode, -signal.SIGKILL)
+
+    def test_a_backup_is_checked_and_seven_are_kept(self):
+        self.fill()
+        folder = home() / "backups"
+        folder.mkdir()
+        others = ["argus-2029-01-01 mine.db", "argus-2029-1-1.db", "argus-2029-01-01.db.old", "notes.txt", "other-2029-01-01.db"]
+        for name in others:
+            (folder / name).write_text("mine")
+        for day in range(1, 10):
+            self.save(made(60))
+            self.assertEqual(store.backup(date(2030, 1, day)), folder / f"argus-2030-01-0{day}.db")
+        self.assertEqual(self.names(), sorted([*others, *(f"argus-2030-01-0{day}.db" for day in range(3, 10))]))
+        with mock.patch.dict(os.environ, ARGUS_STORE=str(folder / "argus-2030-01-09.db")):
+            self.same(store.prices("SPY"), made(60))
+            self.assertEqual((self.count("fetch"), self.sql("pragma integrity_check")), (10, [("ok",)]))
+
+    def test_the_same_day_twice_keeps_the_later(self):
+        self.fill()
+        for day in (1, 2):
+            store.backup(date(2030, 1, day))
+        self.fill()
+        path = store.backup(date(2030, 1, 2))
+        self.assertEqual(self.names(), ["argus-2030-01-01.db", "argus-2030-01-02.db"])
+        self.assertEqual(store.fetches(path), 2)
+
+    def test_a_failed_backup_removes_nothing(self):
+        self.fill(2)
+        for day in range(1, 8):
+            store.backup(date(2030, 1, day))
+        new = lambda: store.backup(date(2030, 1, 8))
+        with mock.patch.object(store.os, "replace", side_effect=OSError(28, "No space left on device")):
+            self.refused("disk is full", new)
+        self.killed("replace", store.backup, date(2030, 1, 8))
+        self.assertEqual(len([name for name in self.names() if name.startswith("argus-")]), 7)
+        whole = truth().read_bytes()
+        truth().write_bytes(whole[:4096 * 6] + b"rubbish" * 600 + whole[4096 * 6 + 4200:])
+        self.refused("is damaged, so put a backup back", new)
+        truth().unlink()
+        with mock.patch.object(store, "check_lost"):        # a file begun again, however that happened
+            self.fill()
+            self.refused("1 download, but argus-2030-01-07.db has 2", new)
+
+    def test_a_damaged_backup_does_not_stop_the_next(self):
+        self.fill()
+        store.backup(date(2030, 1, 1)).write_bytes(b"rubbish")
+        store.backup(date(2030, 1, 2))
+        self.assertEqual(len(self.names()), 2)
+
+    def test_nothing_to_back_up(self):
+        for use in (lambda: store.backup(date(2030, 1, 1)), lambda: store.copy(home() / "copy.db", NOW)):
+            self.refused("no data yet", use)
+        self.assertEqual(self.names(home()), [])
+
+    def test_a_lost_file_is_never_started_afresh(self):
+        """Something destroyed it. A new one would push the good backups out, a day at a time."""
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        for lose in (lambda: truth().write_bytes(b""), truth().unlink):
+            lose()
+            for use in (lambda: store.latest("SPY"), store.held, lambda: self.save(made(60)), lambda: store.backup(date(2030, 1, 2)),
+                        lambda: store.copy(home() / "copy.db", NOW)):
+                self.refused("missing or empty.* argus backup --restore .*argus-2030-01-01.db", use)
+        store.restore(saved, NOW)
+        self.same(store.prices("SPY"), made(60))
+
+    def test_a_lost_file_does_not_take_the_old_files_in_again(self):
+        self.fill()
+        store.backup(date(2030, 1, 1))
+        truth().unlink()
+        (home() / "rates").mkdir()
+        (home() / "rates" / "MYR.json").write_text("{}")
+        self.refused("missing or empty", lambda: store.latest("SPY"))
+
+    def test_backups_of_another_file_do_not_count(self):
+        self.fill()
+        store.backup(date(2030, 1, 1))
+        with mock.patch.dict(os.environ, ARGUS_STORE=str(home() / "other.db")):
+            self.fill()
+            self.assertEqual(store.backup(date(2030, 1, 1)).name, "other-2030-01-01.db")
+        self.assertEqual(len(self.names()), 2)
+
+    def test_restoring_keeps_what_was_there(self):
+        old, new = made(), made(seed=2)
+        self.save(old)
+        saved = store.backup(date(2030, 1, 1))
+        self.save(new, LATER)
+        whole = truth().read_bytes()
+        saved_whole = saved.read_bytes()
+        bad = home() / "bad.db"
+        for text, words in ((b"rubbish", "damaged"), (saved_whole[:len(saved_whole) // 2], "damaged"), (b"", "empty"),
+                            (saved_whole[:4096 * 6] + b"rubbish" * 600 + saved_whole[4096 * 6 + 4200:], "damaged")):
+            bad.write_bytes(text)
+            self.refused(f"bad.db is {words}", lambda: store.restore(bad, NOW))
+        self.refused("no file", lambda: store.restore(home() / "nothing.db", NOW))
+        self.refused("data file itself", lambda: store.restore(truth(), NOW))
+        aside = store.restore(saved, NOW)
+        self.assertEqual((aside.parent, aside.read_bytes()), (home(), whole))
+        self.assertRegex(aside.name, r"^argus\.replaced-20\d\d-\d\d-\d\d-\d{6}\.db$")
+        self.same(store.prices("SPY"), old)
+        self.assertEqual(saved.read_bytes(), saved_whole)
+        again = store.restore(aside, NOW)           # at the same second, and back to where it began
+        self.assertNotEqual(again, aside)
+        self.assertEqual(aside.read_bytes(), whole)
+        self.same(store.prices("SPY"), new)
+        self.save(old, LATER)
+
+    def test_a_newer_or_foreign_file_is_not_restored(self):
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        for change, words in (("pragma user_version=2", "newer Argus"), ("pragma user_version=0", "isn't a data file Argus made")):
+            con = sqlite3.connect(saved, autocommit=True)
+            con.execute(change)
+            con.close()
+            self.refused(words, lambda: store.restore(saved, NOW))
+
+    def test_another_programs_file_is_not_restored(self):
+        self.fill()
+        other = home() / "other.db"
+        con = sqlite3.connect(other, autocommit=True)
+        con.executescript("create table theirs(x); pragma user_version=1;")
+        con.close()
+        self.refused("other.db couldn't be used", lambda: store.restore(other, NOW))
+
+    def test_restoring_over_a_damaged_or_missing_file(self):
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        for bad in (b"rubbish", b"rubbish" * 9999, bytes(5000), b""):
+            with self.subTest(bad[:10]):
+                truth().write_bytes(bad)
+                self.assertEqual(store.restore(saved, NOW).read_bytes(), bad)
+                self.same(store.prices("SPY"), made(60))
+        truth().unlink()
+        self.assertIsNone(store.restore(saved, NOW))
+        self.same(store.prices("SPY"), made(60))
+
+    def test_a_journal_left_behind_never_reaches_the_restored_file(self):
+        """SQLite would play the old file's pages into the new one."""
+        self.save(made())
+        saved = store.backup(date(2030, 1, 1))
+        child = NEW.Process(target=die, args=(made(seed=2),))
+        child.start()
+        child.join()
+        journal = Path(f"{truth()}-journal")
+        left, half = journal.read_bytes(), truth().read_bytes()
+        for lose in (lambda: None, lambda: truth().write_bytes(b""), truth().unlink):
+            truth().write_bytes(half)
+            journal.write_bytes(left)
+            lose()
+            store.restore(saved, NOW)
+            self.assertFalse(journal.exists())
+            self.same(store.prices("SPY"), made())
+            self.assertEqual(self.sql("pragma integrity_check"), [("ok",)])
+        self.assertIn(left, [path.read_bytes() for path in home().iterdir() if path.name.endswith("-journal")])
+
+    def test_not_while_another_program_is_saving(self):
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        self.fill()
+        store.backup(date(2030, 1, 2))
+        other = sqlite3.connect(truth(), autocommit=True)
+        self.addCleanup(other.close)
+        other.execute("begin immediate")
+        with mock.patch.object(store, "WAIT", 0.05):
+            self.refused("busy", lambda: store.restore(saved, NOW))
+
+    def test_a_save_that_waited_for_a_restore_is_refused(self):
+        """It has the old file open, so what it saved would be lost."""
+        self.fill()
+        saved, waiting, said = store.backup(date(2030, 1, 1)), threading.Event(), []
+
+        def late():
+            try:
+                self.save(made(60, seed=2), LATER)
+            except store.Damaged as error:
+                said.append(str(error))
+
+        class Waits(sqlite3.Connection):
+            def execute(self, sql, *values):
+                waiting.set()
+                return super().execute(sql, *values)
+        second = threading.Thread(target=late)
+
+        def link(*paths, real=os.link):
+            with mock.patch.object(store.sqlite3, "connect", partial(sqlite3.connect, factory=Waits)):
+                second.start()
+                self.assertTrue(waiting.wait(30))
+            real(*paths)
+        with mock.patch.object(store.os, "link", link):
+            store.restore(saved, NOW)
+        second.join()
+        self.assertEqual(said, ["The data file was replaced by a backup just now, so nothing was saved. Try again."])
+        self.assertEqual(self.count("fetch"), 1)
+
+    def test_killed_while_restoring(self):
+        old, new = made(), made(seed=2)
+        self.save(old)
+        saved = store.backup(date(2030, 1, 1))
+        self.save(new, LATER)
+        for name in ("link", "replace"):
+            with self.subTest(name):
+                self.killed(name, store.restore, saved, NOW)
+                self.same(store.prices("SPY"), new)
+        truth().unlink()
+        self.killed("replace", store.restore, saved, NOW)
+        self.refused("missing or empty", lambda: store.latest("SPY"))
+        store.restore(saved, NOW)
+        self.same(store.prices("SPY"), old)
+
+    def test_backups_newer_than_the_one_restored_are_kept_for_good(self):
+        """They hold downloads the restored file doesn't, so they can't be let fall out of the seven, or stop new ones."""
+        for day in (1, 2, 3):
+            self.fill()
+            store.backup(date(2030, 1, day))
+        store.restore(home() / "backups" / "argus-2030-01-01.db", NOW)
+        for day in range(3, 12):
+            store.backup(date(2030, 1, day))
+        aside = [path for path in (home() / "backups").iterdir() if ".kept-" in path.name]
+        self.assertEqual(sorted((path.name[:16], store.fetches(path)) for path in aside), [("argus-2030-01-02", 2), ("argus-2030-01-03", 3)])
+        self.assertEqual(len(self.names()), 9)
+
+    def test_a_copy_is_marked(self):
+        self.fill()
+        whole, copy = truth().read_bytes(), home() / "copy.db"
+        store.copy(copy, NOW)
+        self.assertEqual(truth().read_bytes(), whole)
+        for path in (copy, truth()):
+            self.refused("already exists", lambda: store.copy(path, NOW))
+        self.refused("no folder", lambda: store.copy(home() / "not yet" / "copy.db", NOW))
+        self.refused("is a copy of the data from 1 January 2030, so it can't be restored", lambda: store.restore(copy, NOW), store.Copy)
+        held = store.held()
+        with mock.patch.dict(os.environ, ARGUS_STORE=str(copy)):
+            self.same(store.prices("SPY"), made(60))
+            self.assertEqual(store.held(), held)
+            self.refused("1 January 2030", lambda: self.save(made(60)), store.Copy)
+            self.refused("1 January 2030", lambda: store.backup(date(2030, 1, 1)), store.Copy)
+            store.copy(home() / "second.db", LATER)         # still the data's own date
+        with mock.patch.dict(os.environ, ARGUS_STORE=str(home() / "second.db")):
+            self.refused("1 January 2030", lambda: self.save(made(60)), store.Copy)
+        self.fill()
 
 
 if __name__ == "__main__":

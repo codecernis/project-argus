@@ -2,7 +2,11 @@
 import errno
 import gzip
 import json
+import os
+import re
+import shlex
 import sqlite3
+import tempfile
 import zlib
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -29,6 +33,8 @@ BUSY = (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 BARRED = (sqlite3.SQLITE_PERM, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_AUTH)
 BROKEN = (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
 UNFIT = (sqlite3.IntegrityError, sqlite3.DataError, sqlite3.ProgrammingError, sqlite3.InterfaceError)      # one ticker's own fault, not the file's or the disk's
+KEPT = 7                # daily backups
+COPIED = "select value from about where key = 'copied_at'"
 KEYS = {"source": ("name",), "fetch": ("id",), "price": ("ticker", "day", "fetch"), "reply": ("fetch",)}
 
 TABLES = """
@@ -116,28 +122,41 @@ def place() -> Path:
     return path
 
 
-def trouble(error: Exception) -> str:
-    """What went wrong with the file, in plain words."""
+def kind(error: Exception) -> int:
+    """SQLite's kind of error. The low byte is the kind, the rest is detail."""
+    return getattr(error, "sqlite_errorcode", 0) & 0xff
+
+
+def broken(path: Path) -> str:
+    if path.resolve() == truth().resolve():
+        return f"The data file {truth()} is damaged, so put a backup back with argus backup --restore FILE."
+    return f"{path} is damaged, so it wasn't used."
+
+
+def trouble(error: Exception, path: Path | None = None) -> str:
+    """What went wrong with a file, the data file unless told otherwise, in plain words."""
     if isinstance(error, MemoryError):
         return "Argus ran out of memory, so try again soon."
-    kind = getattr(error, "sqlite_errorcode", 0) & 0xff         # the low byte is the kind, the rest is detail
-    if kind in BROKEN:
-        return f"The data file {truth()} is damaged, so put a backup back with argus backup --restore FILE."
-    if kind in BUSY:
+    path = path or truth()
+    if kind(error) in BROKEN:
+        return broken(path)
+    if getattr(error, "sqlite_errorcode", 0) == sqlite3.SQLITE_READONLY_DBMOVED:
+        return "The data file was replaced by a backup just now, so nothing was saved. Try again."
+    if kind(error) in BUSY:
         return "Another program has kept Argus's data busy for over a minute, so try again soon."
-    if kind == sqlite3.SQLITE_FULL or getattr(error, "errno", None) == errno.ENOSPC:
+    if kind(error) == sqlite3.SQLITE_FULL or getattr(error, "errno", None) == errno.ENOSPC:
         return "The disk is full, so nothing was saved."
-    if kind in BARRED or isinstance(error, PermissionError):
-        return f"Argus couldn't open or save to {truth()}, so check the permissions of the file and its folder."
-    return f"The data file {truth()} couldn't be used ({error})."
+    if kind(error) in BARRED or isinstance(error, PermissionError):
+        return f"Argus couldn't open or save to {path}, so check the permissions of the file and its folder."
+    return f"The data file {path} couldn't be used ({error})."
 
 
 @contextmanager
-def plainly():
+def plainly(path: Path | None = None):
     try:
         yield
     except (sqlite3.Error, OSError) as error:
-        raise Damaged(trouble(error)) from error
+        raise Damaged(trouble(error, path)) from error
 
 
 @contextmanager
@@ -155,10 +174,39 @@ def begun(con) -> bool:
     filled = con.execute("select 1 from sqlite_master").fetchone()       # before the version, or a first save in between would look like tables without one
     version = con.execute("pragma user_version").fetchone()[0]
     if version == 0 and filled:
-        raise Damaged(f"{truth()} isn't a data file Argus made, so it was left alone.")
+        raise Damaged(f"{con.execute('pragma database_list').fetchone()[2]} isn't a data file Argus made, so it was left alone.")
     if version > VERSION:
         raise Damaged("The data was saved by a newer Argus, so update Argus to use it.")
     return version == VERSION
+
+
+def backups(path: Path) -> list[Path]:
+    """Every backup of a data file, oldest first."""
+    path = path.resolve()
+    try:
+        names = os.listdir(path.parent / "backups")         # glob() would call a folder Argus can't look in empty
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    return [path.parent / "backups" / name for name in sorted(names) if name.startswith(f"{path.stem}-") and name.endswith(".db")]
+
+
+def daily(path: Path) -> list[Path]:
+    """The backups named for a day and nothing else, which are the only ones ever removed."""
+    return [file for file in backups(path) if re.fullmatch(r"-[0-9]{4}-[0-9]{2}-[0-9]{2}", file.stem.removeprefix(path.resolve().stem))]
+
+
+def check_lost(path: Path) -> None:
+    """For a file that's missing or empty. If it has backups, something destroyed it, and starting afresh would push them out."""
+    if saved := daily(path) or backups(path):
+        raise Damaged(f"The data file {path} is missing or empty, but it has backups."
+                      f" Put the newest back with: argus backup --restore {shlex.quote(str(saved[-1]))}")
+
+
+def refuse_copy(marks: list[tuple], what: str, so: str) -> None:
+    """Refuse a file with the mark that `copy` leaves."""
+    if marks:
+        when = datetime.fromisoformat(marks[0][0])
+        raise Copy(f"{what} is a copy of the data from {when.day} {when:%B %Y}, so {so}.")
 
 
 def begin(con) -> None:
@@ -198,21 +246,21 @@ def saving():
     with plainly():
         path = place()
         path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists():
+            check_lost(path)        # before opening makes an empty one
     with plainly(), opened(path, "rwc") as con:
         begun(con)          # refuses a file that isn't ours before a setting can change it
         for setting in ("journal_mode=delete", "synchronous=full", "foreign_keys=on"):
             con.execute(f"pragma {setting}")
         con.execute("begin immediate")          # the others wait here, so what's held can't change under a save
         if not begun(con):
+            check_lost(path)
             begin(con)
             if own(path):
                 move_in(con)
             con.execute("commit")           # by itself, so a save that's refused can't undo it
             con.execute("begin immediate")
-        copied = con.execute("select value from about where key = 'copied_at'").fetchone()
-        if copied:
-            when = datetime.fromisoformat(copied[0])
-            raise Copy(f"This is a copy of the data from {when.day} {when:%B %Y}, so nothing can be saved to it.")
+        refuse_copy(con.execute(COPIED).fetchall(), "This", "nothing can be saved to it")
         yield con
         con.execute("commit")
 
@@ -221,11 +269,14 @@ def answers(path: Path, question: str, values: tuple) -> list[tuple] | None:
     """The answer, or None if there's no file or nothing was ever kept in it."""
     try:
         path.stat()             # exists() would call a folder Argus can't look in empty
+        with opened(path, "rw") as con:
+            con.execute("pragma query_only=on")     # not mode=ro, which can't put right a save that was killed
+            if begun(con):
+                return con.execute(question, values).fetchall()
     except FileNotFoundError:
-        return None
-    with opened(path, "rw") as con:
-        con.execute("pragma query_only=on")     # not mode=ro, which can't put right a save that was killed
-        return con.execute(question, values).fetchall() if begun(con) else None
+        pass
+    check_lost(path)
+    return None
 
 
 @plainly()
@@ -504,3 +555,121 @@ def fetched() -> list[tuple[str, datetime]]:
     """Every ticker with prices, and when they were last fetched, oldest first."""
     return [(ticker, datetime.fromisoformat(at)) for ticker, at in
             ask("select ticker, max(at) from fetch where what = 'prices' group by ticker order by 2, 1")]
+
+
+def existing() -> Path:
+    """The file, by its real name, once there's something in it."""
+    if not ask("select 1 from source"):
+        raise Damaged("Argus has no data yet, so there's nothing to copy.")
+    return place().resolve()
+
+
+def fetches(path: Path) -> int | None:
+    """How many downloads a file holds, or None if it can't be read."""
+    try:
+        rows = answers(path, "select count(*) from fetch", ())
+    except (sqlite3.Error, OSError, Damaged):
+        return None
+    return rows[0][0] if rows else None
+
+
+@contextmanager
+def duplicate(path: Path, folder: Path):
+    """A checked copy of a data file under a temporary name, to be renamed once the caller is happy with it too."""
+    with plainly(folder):
+        handle, name = tempfile.mkstemp(dir=folder, prefix=".argus.", suffix=".tmp")
+        os.close(handle)
+    try:
+        with plainly(path), opened(path, "rw") as old, opened(Path(name), "rw") as new:
+            old.execute("pragma query_only=on")
+            old.execute("begin")
+            if not begun(old):          # its first look takes the lock, which backup() would wait for without end
+                raise Damaged(f"{path} is empty, so it wasn't used.")
+            old.backup(new)
+            if new.execute("pragma integrity_check(1)").fetchall() != [("ok",)]:
+                raise Damaged(broken(path))
+        yield Path(name)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def spare(path: Path, why: str, now: datetime) -> Path:
+    """A name to move a data file to that no other has, nor its journal."""
+    stem, n = f"{path.stem}.{why}-{now.astimezone():%Y-%m-%d-%H%M%S}", 1
+    other = path.with_name(f"{stem}.db")
+    while other.exists() or Path(f"{other}-journal").exists():
+        n += 1
+        other = path.with_name(f"{stem}-{n}.db")
+    return other
+
+
+def backup(day: date) -> Path:
+    """Keep a checked copy of the whole file, named for the day, and the newest seven of them."""
+    path = existing()
+    folder = path.parent / "backups"
+    target = folder / f"{path.stem}-{day:%Y-%m-%d}.db"
+    with plainly(folder):
+        folder.mkdir(exist_ok=True)
+        with duplicate(path, folder) as new:
+            refuse_copy(answers(new, COPIED, ()), "This", "it isn't backed up")
+            holds = fetches(new)
+            last, most = next(((file, n) for file in reversed(daily(path)) if (n := fetches(file)) is not None), (None, 0))
+            if holds < most:            # rows are only ever added
+                raise Damaged(f"The data file holds {holds} download{'s' * (holds != 1)}, but {last.name} has {most}, so some were lost and it wasn't backed up."
+                              " Put a backup back with argus backup --restore FILE.")
+            os.replace(new, target)
+        for old in [file for file in daily(path) if file != target][:1 - KEPT]:
+            old.unlink(missing_ok=True)
+    return target
+
+
+def restore(path: Path, now: datetime) -> Path | None:
+    """Put a backup back. What was there is moved aside, and this says where, or None if nothing was."""
+    with plainly():
+        real = place().resolve()
+        real.parent.mkdir(parents=True, exist_ok=True)
+    if not path.is_file():
+        raise Damaged(f"There's no file {path}.")
+    if real.exists() and path.samefile(real):
+        raise Damaged(f"{path} is the data file itself, so there's nothing to put back.")
+    with duplicate(path, real.parent) as new, plainly():
+        with plainly(path):         # another program's file, with a version like ours, has no such table
+            refuse_copy(answers(new, COPIED, ()), str(path), "it can't be restored, or nothing could be saved afterwards")
+        if not real.exists():
+            swap(new, real, now)
+            return None
+        with opened(real, "rw") as con:
+            try:
+                con.execute("begin exclusive")          # nobody else reads or saves until it's closed. It also puts right a save that was killed
+            except sqlite3.Error as error:
+                if kind(error) in (*BUSY, *BARRED):
+                    raise           # anything else is damage, and nobody can be saving to that
+            return swap(new, real, now)
+
+
+def swap(new: Path, real: Path, now: datetime) -> Path:
+    """Killed anywhere in here, the file is still the old one or already the new one, whole."""
+    holds = fetches(new)
+    for file in daily(real):        # newer than what's restored, so they'd stop new backups, and fall out of the seven with what only they hold
+        if (fetches(file) or 0) > holds:
+            file.rename(spare(file, "kept", now))
+    old, journal = spare(real, "replaced", now), Path(f"{real}-journal")
+    if real.exists():
+        os.link(real, old)          # a second name, so there's never a moment without a file
+    if journal.exists():
+        journal.rename(f"{old}-journal")        # or SQLite would play it into the new file
+    os.replace(new, real)
+    return old
+
+
+def copy(path: Path, now: datetime) -> None:
+    """A copy to read elsewhere, marked with its date so that nothing is ever saved to it."""
+    real = existing()
+    if path.exists() or path.is_symlink():
+        raise Damaged(f"{path} already exists, so nothing was copied.")
+    if not path.parent.is_dir():
+        raise Damaged(f"There's no folder {path.parent}, so nothing was copied.")
+    with duplicate(real, path.parent) as new, plainly(path):
+        with opened(new, "rw") as con:
+            con.execute("insert or ignore into about values('copied_at', ?)", (stamp(now),))        # a copy of a copy keeps the first date
+        os.replace(new, path)
