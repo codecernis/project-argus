@@ -12,7 +12,7 @@ Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md]
 
 ## Next
 
-1. **5.9, a hunter's tool:** any AI agent can use Argus to breed and test strategies, while the app stays as it is. [Design](superpowers/specs/2026-12-26-hunter-design.md), waiting for Kyle's yes. Nothing built. Options is parked in [IDEAS.md](../IDEAS.md).
+1. **Agent-native Argus, 5.9 then 6.0:** any AI agent can collect and understand the data, test, and breed strategies, while the app stays as it is. [Development strategy](superpowers/specs/2026-12-26-hunter-design.md), waiting for Kyle's yes. [Research](research/2026-12-26-agent-native/README.md). Nothing built. Options is parked in [IDEAS.md](../IDEAS.md).
 
 ## Open
 
@@ -88,3 +88,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | 5.8 merged into `main` and installed, as Kyle approved in the handover. Not pushed: waiting for him to try it |
 | 2026-12-26 | 5.8 pushed, as Kyle asked |
 | 2026-12-26 | Kyle called options nice to have, not very useful, so it's parked. He asked for Argus to be a tool an independent AI agent can hunt with, the same as now for people, with strategies that keep evolving. He picked one engine with two doors. Design written, waiting for his yes |
+| 2026-12-26 | Kyle asked if the design follows best practice, then for agents to research it. Four did. The first design's exam let too many lucky strategies through, so it was replaced. Kyle: this is machine learning, and the data comes first, chosen by the agent. Development strategy written, waiting for his yes |
