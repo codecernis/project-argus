@@ -1,4 +1,5 @@
 """Moves what Argus kept before the store into it, once, and checks that it arrived. The old files are only ever read."""
+import errno
 import json
 import os
 from dataclasses import dataclass
@@ -13,6 +14,7 @@ from argus.files import truth
 
 NAMES = {"closes": "rates", "prices": "prices", "reply": "company figures"}
 FILES = {"prices": ("info.json", "prices.csv"), "reply": ("facts.json",)}       # in a ticker's folder
+ITS_OWN = (errno.ENOENT, errno.EISDIR, errno.ENOTDIR, errno.ELOOP, errno.EIO)        # faults of one file, not ones that can pass. EIO is a bad spot on the disk
 
 
 @dataclass(frozen=True)
@@ -27,25 +29,31 @@ class Old:
         return f"{whose}'s old {NAMES[self.what]}"
 
 
-def barred(path: Path) -> store.Damaged:
-    """Skipping what Argus may not read would lose it for good, so this stops everything."""
-    return store.Damaged(f"Argus couldn't open {path}, so check its permissions and try again.")
+def stopped(error: OSError, path: Path) -> store.Damaged:
+    """A skipped file is never tried again, so a fault that can be put right or can pass stops everything."""
+    path = error.filename or path
+    if isinstance(error, PermissionError):
+        return store.Damaged(f"Argus couldn't open {path}, so check its permissions and try again.")
+    return store.Damaged(f"Argus couldn't read {path} ({error.strerror}), so try again soon.")
 
 
-def names(folder: Path) -> list[str]:
-    """What's in a folder, hidden files aside."""
+def names(folder: Path, instead: list[str] | None = None) -> list[str]:
+    """What's in a folder, hidden files aside. `instead` is what to say of one that can't ever be listed."""
     try:
         return sorted(name for name in os.listdir(folder) if not name.startswith("."))
     except (FileNotFoundError, NotADirectoryError):
         return []
-    except PermissionError as error:
-        raise barred(folder) from error
+    except OSError as error:
+        if instead is not None and error.errno in ITS_OWN:
+            return instead
+        raise stopped(error, folder) from error
 
 
 def found(home: Path) -> list[Old]:
     """Everything kept before the store: rates, then prices, then figures."""
     closes = [Old("closes", rates.pair(name.removesuffix(".json")), home / "rates" / name) for name in names(home / "rates") if name.endswith(".json")]
-    folders = {ticker: (home / "tickers" / ticker, names(home / "tickers" / ticker)) for ticker in names(home / "tickers")}
+    every = [name for files in FILES.values() for name in files]        # so a folder that can't be listed is named, not passed over
+    folders = {ticker: (home / "tickers" / ticker, names(home / "tickers" / ticker, every)) for ticker in names(home / "tickers")}
     prices = [Old("prices", ticker, folder) for ticker, (folder, inside) in folders.items() if {*FILES["prices"]} & {*inside}]
     return closes + prices + [Old("reply", ticker, folder / "facts.json") for ticker, (folder, inside) in folders.items() if "facts.json" in inside]
 
@@ -69,6 +77,8 @@ def old_rates(path: Path) -> tuple[pd.Series, dict, datetime, list[str]]:
 def old_prices(folder: Path) -> tuple[pd.DataFrame, dict, datetime, list[str]]:
     info = load(folder / "info.json")
     frame = pd.read_csv(folder / "prices.csv", index_col=0)
+    if not (folder / "prices.csv").read_bytes().endswith(b"\n"):
+        raise ValueError("cut short, as Argus always ended the last line")
     frame.index = pd.to_datetime(frame.index, format="%Y-%m-%d")
     said = list(info["said"])
     if list(frame.columns) != store.COLUMNS or not all(isinstance(note, str) for note in said):
@@ -88,15 +98,21 @@ READERS = {"closes": old_rates, "prices": old_prices, "reply": old_figures}
 
 
 def read(old: Old) -> tuple[pd.Series | pd.DataFrame | dict, dict, datetime, list[str]] | None:
-    """What was sent, the facts, when, and what was said of it. None if it's damaged, whatever way."""
+    """What was sent, the facts, when, and what was said of it. None if it's damaged, whatever way.
+
+    A fault that can pass raises, as that says nothing about the file."""
     try:
         sent, facts, at, said = READERS[old.what](old.path)
         if data.clean(old.ticker) != old.ticker:
             return None         # a folder someone copied by hand
         store.check(None if old.what == "reply" else sent, facts)
         return sent, facts, at, said
-    except PermissionError as error:
-        raise barred(old.path) from error
+    except MemoryError as error:
+        raise store.Damaged(store.trouble(error)) from error
+    except OSError as error:
+        if error.errno in ITS_OWN:
+            return None
+        raise stopped(error, old.path) from error
     except Exception:
         return None
 
@@ -131,6 +147,22 @@ def apart(sent: pd.Series | pd.DataFrame, held: pd.Series | pd.DataFrame) -> int
     return int((~same).sum())
 
 
+def unlike(old: Old, got: tuple, fetch: store.Fetch):
+    """A sentence for each way an old file's contents, its time aside, aren't what one fetch gave."""
+    sent, facts, _, said = got
+    if old.what == "reply":
+        if store.reply(old.ticker, fetch.id)[2] != sent:
+            yield f"{old} differ from those held."
+    else:
+        held = store.prices(old.ticker, fetch.id) if old.what == "prices" else store.closes(old.ticker, fetch.id)
+        if old.what == "closes":
+            held = held[held.index.isin(sent.index)]        # the others came with prices moved before them
+        if days := apart(sent, held):
+            yield f"{old} differ from those held on {days} {'day' if days == 1 else 'days'}."
+    if (facts, said) != ({key: getattr(fetch, key) for key in store.FACTS}, fetch.said):
+        yield f"{old.ticker}'s old name, kind, currency, time zone or notes differ from those held."
+
+
 def differences(old: Old, upto: int):
     """A sentence for each way an old file isn't what the store held once everything had moved, by fetch `upto`."""
     got, fetch = read(old), store.newest(old.ticker, old.what, upto)
@@ -139,18 +171,8 @@ def differences(old: Old, upto: int):
     elif fetch is None:
         yield f"{old} weren't moved."
     else:
-        sent, facts, at, said = got
-        if old.what == "reply":
-            if store.reply(old.ticker, fetch.id)[2] != sent:
-                yield f"{old} differ from those held."
-        else:
-            held = store.prices(old.ticker, fetch.id) if old.what == "prices" else store.closes(old.ticker, fetch.id)
-            if old.what == "closes":
-                held = held[held.index.isin(sent.index)]        # the others came with prices moved before them
-            if days := apart(sent, held):
-                yield f"{old} differ from those held on {days} {'day' if days == 1 else 'days'}."
-        if (facts, said) != ({key: getattr(fetch, key) for key in store.FACTS}, fetch.said):
-            yield f"{old.ticker}'s old name, kind, currency, time zone or notes differ from those held."
+        yield from unlike(old, got, fetch)
+        at = got[2]
         if at != fetch.at:
             yield f"{old} are dated {data.day(at)} {at:%H:%M} UTC, but are held as from {data.day(fetch.at)} {fetch.at:%H:%M} UTC."
 
@@ -164,11 +186,17 @@ def check(home: Path) -> list[str]:
     return [line for old in files for line in differences(old, upto)]
 
 
+def stored(old: Old, upto: int) -> bool:
+    """Whether the store holds just what an old file has now. An older Argus may have written it since the move."""
+    fetch, got = store.newest(old.ticker, old.what, upto), read(old)
+    return bool(fetch and got) and not any(unlike(old, got, fetch))
+
+
 def unmoved(home: Path, ticker: str) -> list[str]:
-    """The files in a ticker's folder that the store never took in, so nobody deletes the only copy. Moves them first if that's still to come."""
-    files = [old for old in found(home) if old.ticker == ticker and old.what in FILES]
+    """The files in a ticker's folder that the store doesn't hold, so nobody deletes the only copy. Moves them first if that's still to come."""
+    files = [old for old in found(home) if old.ticker.upper() == ticker and old.what in FILES]      # a Mac's disk may ignore case
     if files and not store.own(store.place()):
         raise store.Damaged(f"{ticker}'s old files haven't been moved into {truth()}, so it wasn't removed.")
     upto = store.moved_upto() or 0
-    lost = [name for old in files if store.newest(ticker, old.what, upto) is None for name in FILES[old.what]]
-    return [name for name in names(home / "tickers" / ticker) if name in lost]
+    lost = [name for old in files if not stored(old, upto) for name in FILES[old.what]]
+    return [name for name in names(data.folder(ticker)) if name in lost]
