@@ -319,12 +319,6 @@ def at(ticker: str, version: int | None = None) -> Prices:
     return build(ticker, *held(fetch), fetch.at)
 
 
-@plainly()
-def settle(ticker: str) -> None:
-    """Make sure a ticker's folder holds nothing the store lacks, or refuse."""
-    store.settle(ticker)
-
-
 def today(zone: str, now: datetime):
     """The date at the exchange."""
     try:

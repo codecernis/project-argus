@@ -79,12 +79,16 @@ def show(args, folder, download, now, say) -> int:
 
 def remove(args, folder, download, now, say) -> int:
     try:
-        gone = report.remove(args.ticker)
+        kept = report.remove(args.ticker)
     except data.NoData as error:
         say(str(error))
         return 1
-    say(f"Removed {args.ticker.upper()}." if gone else f"{args.ticker.upper()} hasn't been tested.")
-    return 0 if gone else 1
+    if kept is None:
+        say(f"{args.ticker.upper()} hasn't been tested.")
+        return 1
+    but = f", but kept its old files that were never moved: {' and '.join(', '.join(kept).rsplit(', ', 1))}" if kept else ""
+    say(f"Removed {args.ticker.upper()}{but}.")
+    return 0
 
 
 def watches(args, folder, download, now, say) -> int:

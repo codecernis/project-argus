@@ -7,7 +7,7 @@ import zlib
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
-from functools import cache
+from functools import cache, partial
 from importlib import metadata
 from pathlib import Path
 
@@ -238,14 +238,6 @@ def ask(question: str, *values) -> list[tuple]:
     return got or []
 
 
-def settle(ticker: str) -> None:
-    """Make sure a ticker's old files are in the store before they're deleted, or refuse."""
-    from argus import move          # it needs this module first
-    if not own(place()) and any(old.ticker == ticker and old.what != "closes" for old in move.found(home())):
-        raise Damaged(f"{ticker}'s old files haven't been moved into {truth()}, so it wasn't removed.")
-    ask("select 1")
-
-
 def moved_upto() -> int | None:
     """The last fetch that came from the old files, or 0 if none did. None if this file never took them in."""
     found = ask("select value from about where key = 'moved_upto'")
@@ -303,9 +295,9 @@ def check(sent: pd.DataFrame | pd.Series | None, facts: dict) -> None:
         raise ValueError(f"facts must have text for {', '.join(FACTS)}")
 
 
-def moved(new: pd.Series, old: pd.Series) -> np.ndarray:
+def moved(new: pd.Series, old: pd.Series, noise=NOISE[0]) -> np.ndarray:
     """Which closes aren't the ones held, rounding noise aside."""
-    return ~np.isclose(new, old.reindex(new.index), rtol=NOISE[0], atol=0)
+    return ~np.isclose(new, old.reindex(new.index), rtol=noise, atol=0)
 
 
 def keep_prices(con, ticker: str, frame: pd.DataFrame | None, facts: dict, at: str, said, source="yahoo") -> int:
@@ -321,9 +313,9 @@ def keep_prices(con, ticker: str, frame: pd.DataFrame | None, facts: dict, at: s
     return fetch
 
 
-def keep_closes(con, ticker: str, close: pd.Series, facts: dict, at: str, said, source="yahoo") -> int:
+def keep_closes(con, ticker: str, close: pd.Series, facts: dict, at: str, said, source="yahoo", noise=NOISE[0]) -> int:
     fetch = add_fetch(con, source, "closes", ticker, at, facts, said)
-    new = close[moved(close, line(con.execute(CLOSES, (ticker, NEWEST)).fetchall()))]
+    new = close[moved(close, line(con.execute(CLOSES, (ticker, NEWEST)).fetchall()), noise)]
     add_rows(con, ticker, fetch, new.astype(float).to_frame("Close").reindex(columns=COLUMNS))
     return fetch
 
@@ -338,8 +330,9 @@ def keep_reply(con, ticker: str, body: bytes, facts: dict, at: str, said, source
     return fetch
 
 
-KEEP = {"prices": keep_prices, "closes": keep_closes,
-        "reply": lambda con, ticker, figures, *rest: keep_reply(con, ticker, packed(figures), *rest, form="facts")}      # how the old files go in
+# How the old files go in, to the last digit.
+KEEP = {"prices": keep_prices, "closes": partial(keep_closes, noise=0),
+        "reply": lambda con, ticker, figures, *rest: keep_reply(con, ticker, packed(figures), *rest, form="facts")}
 
 
 def save_prices(ticker: str, frame: pd.DataFrame | None, facts: dict, at: datetime, said=(), source="yahoo", seen=UNSAID) -> int:
