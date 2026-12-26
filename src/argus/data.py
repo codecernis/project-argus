@@ -130,6 +130,12 @@ def finished(frame: pd.DataFrame, zone: str, now: datetime) -> pd.DataFrame:
     return frame.iloc[:whole[-1] + 1] if len(whole) else frame.iloc[:0]
 
 
+def closed(frame: pd.DataFrame, zone: str, now: datetime) -> pd.Series:
+    """The closing price of each day that is over, even where that's all there is."""
+    close = frame.Close[(frame.Close > 0) & (frame.index < pd.Timestamp(today(zone, now)))]
+    return close[~close.index.duplicated(keep="last")].sort_index()
+
+
 def day(date) -> str:
     return f"{date.day} {date:%B %Y}"
 
@@ -295,6 +301,16 @@ def save(ticker: str, frame: pd.DataFrame | None, info: dict, seen: int | None) 
 
 
 @plainly()
+def save_closes(ticker: str, close: pd.Series, facts: dict, now: datetime) -> None:
+    """Keep the closes sent that the history lacks, for rates. If newer ones are held, those do."""
+    if len(close):
+        try:
+            store.save_closes(ticker, close, facts, now)
+        except (store.Late, store.Copy):
+            pass
+
+
+@plainly()
 def at(ticker: str, version: int | None = None) -> Prices:
     """The prices exactly as one fetch left them, or the newest ones. Never downloads."""
     ticker = clean(ticker)
@@ -352,7 +368,7 @@ def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
         if today(zone, checked) == today(zone, now) and timedelta(0) <= now - checked < timedelta(hours=12):
             return build(ticker, *saved, now)
     try:
-        frame, facts = download(ticker)
+        raw, facts = download(ticker)
     except (NoData, Offline) as error:
         if not saved:
             if isinstance(error, NoData):
@@ -360,7 +376,7 @@ def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
             raise NoData(f"Couldn't reach Yahoo for {ticker}; is the network on?") from error
         why = "Couldn't reach Yahoo" if isinstance(error, Offline) else "Yahoo sent nothing this time"
         return fallback(ticker, saved, f"{why}, so this uses the prices saved on {day(saved[1]['checked'])}.", now)
-    sent = finished(frame, facts["timezone"], now)
+    sent = finished(raw, facts["timezone"], now)
     for _ in range(TRIES):
         frame, info = choose(ticker, sent, facts, saved, now)      # a refused ticker raises here, before anything is written
         try:
@@ -373,6 +389,9 @@ def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
                 raise NoData(str(error)) from error
             return fallback(ticker, saved, str(error), now)
         else:
+            if ticker.endswith("=X"):       # rates read these too, and won't ask again today
+                close = closed(raw, facts["timezone"], now)
+                save_closes(ticker, close[~close.index.isin(sent.index)] if frame is sent else close, facts, now)
             return at(ticker, version)      # what's held, which passes over rounding noise, so the version gives this answer again
     raise NoData(f"Another program keeps saving prices for {ticker}, so try again soon.")
 
