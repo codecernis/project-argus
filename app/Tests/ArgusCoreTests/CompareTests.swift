@@ -40,7 +40,7 @@ private func row(_ c: Compared, _ name: String) throws -> CompareRow { try #requ
     #expect(try row(c, "Price").texts == ["$141.83 | RM591.02", "RM10.90", "$690.12 | RM2,875.80"])
     #expect(try row(c, "Growth, own currency").texts == ["+361%", "+71%", "+58%"])
     let converted = try row(c, "Growth, in MYR")
-    #expect(converted.texts == ["+358%", "same", "+57%"] && converted.notes == ["dollar −1%", nil, "dollar −1%"] && converted.best == 0)
+    #expect(converted.texts == ["+358%", "same", "+57%"] && converted.notes == ["dollar −1%", "already in MYR", "dollar −1%"] && converted.best == 0)
     #expect(try row(c, "Worst drop").texts == ["−66%", "−14%", "−24%"] && row(c, "Worst drop").notes[0] == "In MYR −64%" && row(c, "Worst drop").best == 1)
     #expect(try row(c, "Yearly swing").texts == ["52%", "13%", "17%"] && row(c, "Yearly swing").best == 1)
     // All three had the same bad month, so nobody is marked.
@@ -118,7 +118,7 @@ private func row(_ c: Compared, _ name: String) throws -> CompareRow { try #requ
     #expect(rows[0].texts == ["+410%", "+66%", "+61%"] && rows[0].beat == [false, false, false])
     #expect(rows[1].texts == ["+460%", "+31%", "+66%"] && rows[1].beat == [true, false, true])
     #expect(rows[2].texts == ["+220%", "Not tested", "+40%"] && rows[2].beat == [false, false, false])
-    #expect(grid.sentence == "Momentum beat just holding on 2 of 3.")
+    #expect(grid.sentence == "Momentum did better than just holding on 2 of 3.")
     #expect(grid.luck.contains("5 tries") && grid.luck.contains("luck"))
 }
 
@@ -127,11 +127,11 @@ private func row(_ c: Compared, _ name: String) throws -> CompareRow { try #requ
     let like = { (name: String, growth: [Double?]) in Compared.Grid.Strategy(id: name.lowercased(), name: name, description: "", growth: growth) }
     let two: [Double?] = [9, 9, 0]
     grid.strategies = [like("A", two), like("B", two)]
-    #expect(grid.sentence == "A and B each beat just holding on 2 of 3.")
+    #expect(grid.sentence == "A and B did better than just holding on 2 of 3.")
     grid.strategies += [like("C", two), like("D", two)]
-    #expect(grid.sentence == "4 strategies beat just holding on 2 of 3.")
+    #expect(grid.sentence == "4 strategies did better than just holding on 2 of 3.")
     grid.strategies = [like("A", [9, 0, 0]), like("B", [4.1001, 0.66, 0.6149])]      // the second shows the same as holding
-    #expect(grid.sentence == "No strategy beat just holding on more than one of them.")
+    #expect(grid.sentence == "No strategy did better than just holding on more than one of them.")
 }
 
 @Test func theRateInWords() {
@@ -142,4 +142,25 @@ private func row(_ c: Compared, _ name: String) throws -> CompareRow { try #requ
 @Test func signsForTheNewCurrencies() {
     #expect(money(12, "CNY") == "CN¥12" && money(12, "JPY") == "¥12")
     #expect(money(1234.5, "ILA", digits: 2) == "1,234.50 agorot" && wholes["ILA"] == "ILS" && money(3, "ILS") == "₪3")
+}
+
+@Test func theBoldDropNeverArguesWithTheLineUnderIt() throws {
+    var c = try example()
+    (c.tickers[0].drop, c.tickers[0].dropIn) = (-0.64, -0.59)
+    (c.tickers[1].drop, c.tickers[1].dropIn, c.tickers[1].coin) = (-0.58, -0.60, "USD")
+    (c.tickers[2].drop, c.tickers[2].dropIn) = (-0.7, -0.7)
+    #expect(try row(c, "Worst drop").best == nil)
+    c.converted = false
+    #expect(try row(c, "Worst drop").best == 1)
+}
+
+@Test func notesAreBrief() {
+    #expect(brief("Uses prices from 3 January 2012: on 3 January 2012 the price moved more than 10 times in a day with no split.", on: "HOGS.L") == "HOGS.L: Uses prices from 3 Jan 2012, when the price moved more than 10 times in a day with no split.")
+    #expect(brief("Uses prices from 4 May 2012: on 3 May 2012 the price moved.", on: "A") == "A: Uses prices from 4 May 2012: on 3 May 2012 the price moved.")
+    #expect(brief("ZS=F is a future, whose price jumps.", on: "ZS=F") == "ZS=F is a future, whose price jumps.")
+}
+
+@Test func thePanelNeverTakesTheColumnsAway() {
+    #expect(compareBeside(1200, 4) && compareBeside(1200, 2) && !compareBeside(836, 3) && compareBeside(836, 2))
+    #expect(compareColumns(700, 3).label == 180 && compareColumns(300, 3).blocks && !compareColumns(700, 4).blocks)
 }

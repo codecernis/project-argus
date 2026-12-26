@@ -74,7 +74,8 @@ final class Model: ObservableObject {
     // Comparing
     let comparing: Comparing
     /// The ticker whose page it was started from, and whether the page showing now was opened from it.
-    private var startedOn: String?, fromCompare = false
+    private var startedOn: String?
+    @Published private(set) var fromCompare = false
 
     let home: Home
     private let engine = Engine(), finder = Talker("serve"), tryer = Talker("try")
@@ -335,7 +336,7 @@ final class Model: ObservableObject {
     /// Escape closes one thing at a time.
     func escape() {
         if page == .compare {
-            if comparing.adding { comparing.close() } else if comparing.strategy != nil { comparing.strategy = nil } else if comparing.panel { comparing.panel = false } else { back() }
+            if comparing.adding { comparing.close() } else if comparing.testing != nil { comparing.stop() } else if comparing.strategy != nil { comparing.strategy = nil } else if comparing.panel { comparing.panel = false } else { back() }
             return
         }
         switch closes(chosen: selected != nil, panel: panel, full: full) {
@@ -363,15 +364,20 @@ final class Model: ObservableObject {
     func test(_ wanted: Found) {
         guard !busy else { return }
         let from = page
+        /// Back where it was started. A comparison carries on, and says for itself what went wrong.
+        let gone = { [self] (problem: String?) in
+            (page, trouble) = (from, problem)
+            if from == .compare { (fromCompare, trouble) = (false, nil); comparing.resume() }
+        }
         (testing, page) = (wanted, .testing)
         start(wanted.ticker) { [self] problem in
             reload()
-            if let problem { (page, trouble) = (from, problem) }
+            if let problem { gone(problem) }
             else if let fresh = try? home.result(wanted.ticker) { show(fresh) }
-            else { (page, trouble) = (from, "The results for \(wanted.ticker) can't be read. Test it again.") }
+            else { gone("The results for \(wanted.ticker) can't be read. Test it again.") }
         } stopped: { [self] in
             reload()        // it may have finished just as Stop was pressed
-            page = from
+            gone(trouble)
         }
     }
 

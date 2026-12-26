@@ -1,3 +1,4 @@
+import Accessibility
 import ArgusCore
 import SwiftUI
 
@@ -62,6 +63,11 @@ final class Comparing: ObservableObject {
         (live, remembers) = (true, remembering)
         if remembering, let told = UserDefaults.standard.string(forKey: "compare.currency"), Self.currencies.contains(told) { currency = told }
     }
+
+    /// Not tested yet, so it has no page to open.
+    func waits(_ ticker: String) -> Bool { unfinished.contains(ticker) }
+    /// Said aloud by VoiceOver, for what changes away from where it's reading.
+    private func say(_ text: String) { if live { AccessibilityNotification.Announcement(text).post() } }
 
     func has(_ ticker: String) -> Bool { picks.contains { $0.ticker == ticker } }
     /// A ticker's colour, or plain for one that has just been taken out.
@@ -135,6 +141,7 @@ final class Comparing: ObservableObject {
     /// The old answer goes too, or it would sit under choices it doesn't match.
     private func fail(_ why: String) {
         (reply, loading, trouble, panel, strategy) = (nil, false, why, false, nil)
+        say(why)
         answered()
     }
 
@@ -152,6 +159,7 @@ final class Comparing: ObservableObject {
         }
         guard let got = try? read.decode(Compared.self, from: line) else { return fail("The answer couldn't be read.") }
         (reply, loading) = (got, false)
+        say("Compared \(got.tickers.map(\.ticker).joined(separator: ", ")).")
         if let strategy, got.grid?.strategies.contains(where: { $0.id == strategy }) != true { self.strategy = nil }
         if got.grid == nil { panel = false }
         answered()
@@ -161,6 +169,7 @@ final class Comparing: ObservableObject {
         guard has(ticker) else { return }
         picks.removeAll { $0.ticker == ticker }
         leftOut.append("\(ticker) was left out: \(why)")
+        say("\(ticker) was left out: \(why)")
     }
 
     // MARK: Testing what isn't tested
@@ -176,6 +185,7 @@ final class Comparing: ObservableObject {
                 let one = Engine()
                 engine = one
                 testing = Running(ticker: ticker, at: i + 1, of: all.count, line: "Starting")
+                say("Testing \(ticker), \(i + 1) of \(all.count)")
                 var last = "", problem: String?
                 do {
                     let code = try await one.run(["run", ticker]) { last = $0; if !Task.isCancelled { testing?.line = $0 } }
@@ -194,7 +204,7 @@ final class Comparing: ObservableObject {
     private func halt() {
         work?.cancel()
         engine?.stop()
-        (work, testing, engine) = (nil, nil, nil)
+        (work, testing, engine, unfinished) = (nil, nil, nil, [])
     }
 
     /// The Stop button: those not finished are left out, and it carries on with the rest.
@@ -203,7 +213,7 @@ final class Comparing: ObservableObject {
         let gone = unfinished.filter(has)
         halt()
         picks.removeAll { gone.contains($0.ticker) }
-        if !gone.isEmpty { leftOut.append("Stopped. \(gone.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))) \(gone.count == 1 ? "was" : "were") left out, because \(gone.count == 1 ? "it wasn't" : "they weren't") tested.") }
+        if !gone.isEmpty { leftOut.append("Stopped. \(gone.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))) \(gone.count == 1 ? "was" : "were") left out, because \(gone.count == 1 ? "it wasn't" : "they weren't") tested."); say(leftOut.last!) }
         finished()      // one may have finished just as Stop was pressed
         ask()
     }
@@ -249,7 +259,9 @@ final class Comparing: ObservableObject {
     }
     func isTested(_ ticker: String) -> Bool { tested.contains { $0.ticker == ticker } }
 
-    func move(_ by: Int) { marked = min(max(0, marked + by), max(0, choices.count - 1)) }
+    func move(_ by: Int) { marked = min(max(0, marked + by), max(0, choices.count - 1)); sayMarked() }
+    /// The row Return takes, since the typing stays in the box.
+    private func sayMarked() { let all = choices; if all.indices.contains(marked) { say("\(all[marked].ticker), \(all[marked].name), \(marked + 1) of \(all.count)") } }
     func enter() {
         let all = choices
         if !searching || isTested(all.indices.contains(marked) ? all[marked].ticker : ""), all.indices.contains(marked) { add(all[marked]) }
@@ -268,6 +280,7 @@ final class Comparing: ObservableObject {
                 try finder.start { [self] line in
                     guard let got = try? JSONDecoder().decode(Answer.self, from: line), got.id == searched else { return }
                     (found, searchTrouble, searching) = (got.found, got.trouble, false)
+                    if choices.isEmpty { say(got.trouble ?? "Nothing found") } else { sayMarked() }
                 } ended: { [self] in
                     if searching { (searching, searchTrouble) = (false, "The search stopped. Type again to restart it.") }
                 }

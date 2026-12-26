@@ -91,7 +91,7 @@ struct Detail: View {
 
     @ViewBuilder private var title: some View {
         Button { m.back() } label: { Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 30, height: 30).background(Theme.surface, in: .circle).contentShape(.circle) }
-            .buttonStyle(PressStyle()).help("Back to search").accessibilityLabel("Back to search")
+            .buttonStyle(PressStyle()).help(m.fromCompare ? "Back to the comparison" : "Back to search").accessibilityLabel(m.fromCompare ? "Back to the comparison" : "Back to search")
             .background(Button("") { m.escape() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true))
         Image(systemName: symbol(kind: r.kind)).font(.system(size: 17)).foregroundStyle(Theme.subtext).accessibilityHidden(true)
         Text(r.ticker).serif(28).lineLimit(1).fixedSize()

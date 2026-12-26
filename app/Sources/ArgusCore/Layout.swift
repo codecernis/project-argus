@@ -37,6 +37,17 @@ public func panelBeside(_ inside: Double) -> Bool { inside - panelWidth(inside) 
 /// How wide the page is.
 public func pageWidth(_ inside: Double, panel: Bool) -> Double { min(Space.widest, panel && panelBeside(inside) ? inside - panelWidth(inside) - Space.cards : inside) }
 
+/// The comparison table: how wide its row names and each ticker's column are, in a card this wide. Under 98 points a column can't hold a figure, so each row becomes a block.
+public func compareColumns(_ width: Double, _ count: Int) -> (label: Double, column: Double, blocks: Bool) {
+    let label = width >= 700 ? 180.0 : 130, column = ((width - label) / Double(max(1, count)) - 12).rounded(.down)
+    return (label, column, column < 98)
+}
+/// Whether the strategies fit beside a comparison without taking its table's columns away.
+public func compareBeside(_ inside: Double, _ count: Int) -> Bool {
+    let blocks = { (panel: Bool) in compareColumns(pageWidth(inside, panel: panel) - Space.inside * 2, count).blocks }
+    return panelBeside(inside) && (!blocks(true) || blocks(false))
+}
+
 /// What Escape can close, the latest first.
 public enum Layer: Sendable { case strategy, panel, chart, page }
 public func closes(chosen: Bool, panel: Bool, full: Bool) -> Layer { chosen ? .strategy : panel ? .panel : full ? .chart : .page }

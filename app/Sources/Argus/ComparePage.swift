@@ -17,12 +17,14 @@ struct ComparePage: Explains {
     private var inside: Double { window.width - Space.edge * 2 }
     /// Only an answer with a grid has strategies to show.
     private var panel: Bool { c.panel && c.reply?.grid != nil }
-    private var beside: Bool { panel && panelBeside(inside) }
-    private var content: Double { pageWidth(inside, panel: panel) }
+    private var beside: Bool { panel && compareBeside(inside, c.picks.count) }
+    private var content: Double { pageWidth(inside, panel: beside) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
+            // Above what scrolls, so Stop is always in reach.
+            if let t = c.testing { testing(t).frame(maxWidth: content).frame(maxWidth: .infinity).padding(.top, 4) }
             ZStack(alignment: .topTrailing) {
                 HStack(alignment: .top, spacing: Space.cards) {
                     page.disabled(panel && !beside).accessibilityHidden(panel && !beside)
@@ -90,7 +92,7 @@ struct ComparePage: Explains {
                         Circle().fill(p.color).frame(width: 8, height: 8)
                         Text(p.ticker).font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
                     }.padding(.leading, 11).padding(.trailing, 4).frame(height: 30).contentShape(.rect)
-                }.buttonStyle(PressStyle()).help("Open \(p.name)").accessibilityLabel("\(p.ticker), \(p.name). Open its page")
+                }.buttonStyle(PressStyle()).disabled(c.waits(p.ticker)).help(c.waits(p.ticker) ? "Its page opens once it's tested" : "Open \(p.name)").accessibilityLabel("\(p.ticker), \(p.name). Open its page")
                 Button { c.remove(p.ticker) } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.subtext).frame(width: 28, height: 30).contentShape(.rect) }
                     .buttonStyle(PressStyle()).help("Take \(p.ticker) out").accessibilityLabel("Remove \(p.ticker) from the comparison")
             }
@@ -128,8 +130,11 @@ struct ComparePage: Explains {
         scrolling {
             VStack(alignment: .leading, spacing: Space.cards) {
                 said
-                if let t = c.testing { testing(t) }
-                if let trouble = c.trouble { failed(trouble) }
+                if let trouble = c.trouble {
+                    failed(trouble)
+                    // The range or the currency may be what's wrong, so both can still be changed.
+                    Chips { menu; ranging(c) }
+                }
                 if c.picks.count < 2 {
                     plainly(c.picks.isEmpty ? "Add a ticker to compare." : "Add another to compare it with.", "Up to \(Comparing.most), side by side.")
                 } else if let r = c.reply {
@@ -154,7 +159,7 @@ struct ComparePage: Explains {
         let shown = c.reply?.tickers.filter { c.has($0.ticker) } ?? []
         let warned = c.leftOut + shown.flatMap { t in
             (age(through: t.through, today: today).old ? ["\(t.ticker)'s prices stop on \(day(t.through)). Open it and test again for newer ones."] : [])
-                + placed(t.notes).top.map { "\(t.ticker): \($0)" }
+                + placed(t.notes).top.map { brief($0, on: t.ticker) }
         }
         if !warned.isEmpty { VStack(alignment: .leading, spacing: 4) { ForEach(warned, id: \.self) { warning($0).font(.system(size: 12)) } } }
     }
@@ -266,6 +271,10 @@ private struct AddCard: View {
     }
 }
 
+private func ranging(_ c: Comparing) -> some View {
+    Choices(all: Comparing.ranges.map { ($0, $0) }, now: c.range, label: { ["YTD": "This year so far", "1Y": "One year", "5Y": "Five years"][$0] ?? "All the history they share" }) { c.show(range: $0) }
+}
+
 /// Every ticker's worth from 100, on one chart.
 private struct CompareChart: View {
     @ObservedObject var c: Comparing
@@ -275,7 +284,7 @@ private struct CompareChart: View {
         let shown = r.tickers.filter { c.has($0.ticker) && $0.line?.count == r.dates.count }
         let start = "All start at 100, \(r.converted ? "in \(r.currency)" : "each in its own currency")"
         let ends = shown.map { "\($0.ticker) ends at \(index($0.line?.last ?? 0))" }.joined(separator: ", ")
-        let choices = Choices(all: Comparing.ranges.map { ($0, $0) }, now: c.range, label: { ["YTD": "This year so far", "1Y": "One year", "5Y": "Five years"][$0] ?? "All the history they share" }) { c.show(range: $0) }
+        let choices = ranging(c)
         let dates = quiet("\(day(r.from)) to \(day(r.to))")
         VStack(alignment: .leading, spacing: 8) {
             ViewThatFits(in: .horizontal) {
@@ -323,22 +332,25 @@ private struct CompareTable: Explains {
     @ObservedObject var c: Comparing
     let r: Compared, width: Double
 
-    private var label: Double { width >= 700 ? 180 : 130 }
     private let gap = 12.0
 
     var body: some View {
         let shown = r.tickers.indices.filter { c.has(r.tickers[$0].ticker) }
-        let column = ((width - label) / Double(max(1, shown.count)) - gap).rounded(.down), blocks = column < 98
+        let (label, column, blocks) = compareColumns(width, shown.count)
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Which one suits you?").serif(17, .semibold).whole().accessibilityAddTraits(.isHeader)
                 quiet("Bold is the best in its row, not advice.")
             }
-            if !blocks {
-                HStack(spacing: gap) {
+            if blocks {
+                VStack(alignment: .leading, spacing: 6) { ForEach(shown, id: \.self) { i in HStack(alignment: .firstTextBaseline, spacing: gap) { called(i, size: 12).frame(width: 90, alignment: .leading); quiet(r.tickers[i].name) } } }
+            } else {
+                HStack(alignment: .top, spacing: gap) {
                     Color.clear.frame(width: label, height: 1)
-                    ForEach(shown, id: \.self) { i in Named(ticker: r.tickers[i].ticker, color: c.color(r.tickers[i].ticker)).frame(width: column, alignment: .leading) }
-                }.accessibilityHidden(true)
+                    ForEach(shown, id: \.self) { i in
+                        VStack(alignment: .leading, spacing: 2) { called(i); Text(r.tickers[i].name).font(.system(size: 11)).foregroundStyle(Theme.subtext).lineLimit(2).multilineTextAlignment(.leading) }.frame(width: column, alignment: .leading)
+                    }
+                }
             }
             ForEach(r.rows, id: \.name) { row in
                 let key = "help/compare-\(row.name)"
@@ -369,6 +381,8 @@ private struct CompareTable: Explains {
         }
         .padding(Space.inside).frame(maxWidth: .infinity, alignment: .leading).card(14)
     }
+
+    private func called(_ i: Int, size: CGFloat = 13) -> some View { Named(ticker: r.tickers[i].ticker, color: c.color(r.tickers[i].ticker), size: size) }
 
     private func name(_ row: CompareRow, key: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
