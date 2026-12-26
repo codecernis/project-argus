@@ -342,14 +342,62 @@ class Run(Home):
                 self.run_all(Yahoo())
                 self.assertEqual(self.job(bad).state, "done")
 
-    def test_one_that_was_stopped_takes_its_turn_again_the_next_day(self):
+    def runs(self, hours, count, bad=(), cut=99, again=(), daily=()):
+        """What each run asked for, with runs that end after so many downloads, and tickers that crash them."""
+        now, got = [NOW], []
+        with mock.patch.object(collect, "clock", lambda: now[0]):
+            for n in range(count):
+                now[0], asked = now[0] + timedelta(hours=hours), []
+
+                def download(ticker):
+                    if len(asked) == cut:
+                        raise data.Offline("no network")
+                    asked.append(ticker)
+                    if ticker in bad:
+                        raise SystemExit
+                    return made(3), facts("FUTURE")
+                store.queue(list(daily), "prices", now[0])
+                collect.queue(again)
+                try:
+                    collect.run(download, company.nothing, now[0], self.slept.append, self.said.append)
+                except SystemExit:
+                    pass
+                got.append(asked)
+        return got
+
+    def test_one_cut_off_does_not_wait_behind_one_that_always_crashes(self):
+        collect.queue(["BAD", "GOOD"])
+        store.begin_job("BAD", "prices", NOW)
+        store.begin_job("GOOD", "prices", NOW + timedelta(seconds=1))         # a power cut
+        self.assertEqual(self.runs(8, 2, bad=["BAD"]), [["BAD"], ["GOOD", "BAD"]])
+
+    def test_one_cut_off_gets_its_turn_again_though_runs_are_short(self):
+        for again in ([], ["GOOD"]):
+            with self.subTest(again), tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, ARGUS_HOME=folder):
+                collect.queue(["GOOD"])
+                store.begin_job("GOOD", "prices", NOW)
+                got = self.runs(24, 10, cut=5, again=again, daily=TEN)
+                self.assertIn("GOOD", sum(got[:3], []))
+
+    def test_ones_that_crash_it_cannot_hold_back_the_rest(self):
+        bad, many = ["B1", "B2"], [f"R{n}" for n in range(30)]
+        for hours, cut, rest, least in ((24, 99, TEN, 28), (24, 5, TEN, 6), (25, 5, TEN, 6), (1, 1, many, 0)):         # with many, some are always due
+            with self.subTest(hours=hours, cut=cut), tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, ARGUS_HOME=folder):
+                got = self.runs(hours, 30, bad, cut, bad, [*rest, *bad])
+                for one, after in zip(got, got[1:]):
+                    self.assertTrue(set(one + after) & set(rest), got)
+                self.assertGreaterEqual(min(sum(ticker in asked for asked in got) for ticker in rest[:10]), least, got)
+                if hours == 1:
+                    self.assertLessEqual(sum(asked[0] in bad for asked in got[:24]), 2, got)            # once a day each
+
+    def test_a_mark_from_a_clock_set_wrong_does_not_last(self):
         collect.queue(["A"])
-        store.begin_job("A", "prices", NOW)
-        store.queue(["A", "B"], "prices", NOW + timedelta(minutes=1))           # still being downloaded
-        self.assertEqual(self.job("A").begun, NOW)
-        store.queue(["A", "B"], "prices", LATER)
-        self.assertEqual((self.job("A").begun, self.job("A").tried, self.job("A").named), (None, NOW, False))
-        self.assertEqual([job.ticker for job in store.jobs()], ["B", "A"])
+        store.begin_job("A", "prices", NOW + timedelta(days=30))
+        self.assertIn("A", sum(self.runs(24, 3, cut=5, daily=TEN), []))
+
+    def test_a_slow_down_never_lasts_longer_than_the_longest(self):
+        store.note("slow_until", (collect.clock() + timedelta(days=30)).isoformat())
+        self.assertEqual(collect.slow(), 30)
 
     def test_a_slow_down_is_noted_until_yahoo_answers(self):
         until, yahoo = [], Yahoo(A=[data.Busy("slow down"), made()])

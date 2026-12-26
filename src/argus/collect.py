@@ -19,6 +19,7 @@ from argus.files import home
 OLD = {"prices": timedelta(hours=12), "reply": timedelta(days=7)}       # collected again after this
 PAUSE = 2                   # seconds between downloads
 WAITS = (60, 300, 1800)     # seconds, each time Yahoo says to slow down
+STUCK = timedelta(days=1)   # one that stopped a collector is behind the others for this long
 LOST = 3                    # downloads in a row that couldn't reach Yahoo, before giving up
 SIZE = 200                  # tickers in the whole list
 LOG = 1_000_000             # bytes, before a new log is begun
@@ -165,7 +166,8 @@ def collecting() -> bool:
 def slow() -> int:
     """How many more minutes Yahoo's last word to slow down lasts."""
     until = store.noted("slow_until")
-    return max(0, math.ceil((datetime.fromisoformat(until) - clock()).total_seconds() / 60)) if until else 0
+    left = (datetime.fromisoformat(until) - clock()).total_seconds() if until else 0
+    return max(0, math.ceil(min(left, WAITS[-1]) / 60))          # the clock may have been set back since
 
 
 def outcome(job: store.Job, download, figures, now: datetime) -> tuple[str, str | None]:
@@ -202,9 +204,14 @@ class Collector:
         self.download, self.figures, self.now, self.sleep, self.say = download, figures, now, sleep, say
         self.counts, self.tried, self.waits = {"done": 0, "failed": 0}, set(), iter(WAITS)
         self.lost, self.pause, self.stopped = 0, 0, False
+        self.began, self.crashed = clock(), store.noted("doing") is not None          # whether the last run ended partway through a ticker
 
     def clock(self) -> datetime:
         return self.now or clock()
+
+    def stuck(self, job: store.Job) -> float:
+        """When it stopped a collector, if it's to wait behind the others for that, or 0. Right after a crash all such do, or two of them could take every run between them."""
+        return job.begun.timestamp() if job.begun and (self.crashed or abs(self.began - job.begun) < STUCK) else 0
 
     def next(self) -> store.Job | None:
         """Looked up each time, so what's queued meanwhile is done too. A job is tried once each time it's asked for."""
@@ -212,8 +219,8 @@ class Collector:
         prices = {job.ticker for job in left if job.what == "prices"}
         turn = store.noted("turn")
         ready = [job for job in left if job.what == "prices" or job.ticker not in prices]      # company figures use the prices held when they come
-        # One that stopped a collector goes last, as it may again. If any were lost, one that was reached last time tells a lost network from a few tickers that never answer. Then by name and not, in turn.
-        return min(ready, key=lambda job: (job.begun is not None, self.lost > 0 and job.said is not None, turn == ("named" if job.named else "daily")), default=None)
+        # Those that stopped a collector go last, the longest ago first, as one may only have been cut off. If any were lost, one that was reached last time tells a lost network from a few tickers that never answer. Then by name and not, in turn.
+        return min(ready, key=lambda job: (self.stuck(job), self.lost > 0 and job.said is not None, turn == ("named" if job.named else "daily")), default=None)
 
     def stop(self, why: str) -> None:
         self.stopped = True
