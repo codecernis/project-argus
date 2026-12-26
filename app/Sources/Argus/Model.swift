@@ -336,7 +336,7 @@ final class Model: ObservableObject {
     /// Escape closes one thing at a time.
     func escape() {
         if page == .compare {
-            if comparing.adding { comparing.close() } else if comparing.testing != nil { comparing.stop() } else if comparing.strategy != nil { comparing.strategy = nil } else if comparing.panel { comparing.panel = false } else { back() }
+            if comparing.adding { comparing.close() } else if comparing.strategy != nil { comparing.strategy = nil } else if comparing.panel { comparing.panel = false } else if comparing.testing != nil { comparing.stop() } else { back() }
             return
         }
         switch closes(chosen: selected != nil, panel: panel, full: full) {

@@ -37,6 +37,17 @@ class Tidy(unittest.TestCase):
         raw = series([3.0, 3.9, 3.95, 4.0, 3.02, 3.0, 3.0, 3.0, 3.0])
         self.assertEqual(list(rates.tidy(raw)), [3.0, 3.02, 3.0, 3.0, 3.0, 3.0])
 
+    def test_a_mistake_of_two_sizes_is_left_out_whole(self):
+        raw = series([3.0, 12.8, 6.0, 3.01, 3.0, 3.0, 3.0, 3.0])
+        self.assertEqual(list(rates.tidy(raw)), [3.0, 3.01, 3.0, 3.0, 3.0, 3.0])
+
+    def test_a_smaller_mistake_goes_only_if_the_next_day_is_back(self):
+        self.assertEqual(list(rates.tidy(series([0.736, 0.669, 0.735, 0.74]))), [0.736, 0.735, 0.74])     # euros, 8 October 2008
+        self.assertEqual(list(rates.tidy(series([6.43, 5.86, 6.47, 6.46]))), [6.43, 6.47, 6.46])          # yuan, 18 July 2011
+        real = [1.0, 0.93, 0.95, 0.99, 1.0]
+        self.assertEqual(list(rates.tidy(series(real))), real)
+        self.assertEqual(list(rates.tidy(series([1.0, 1.0, 0.93]))), [1.0, 1.0])       # can't be told yet
+
     def test_a_real_devaluation_is_kept(self):
         raw = series([2.5, 2.5, 3.8, 3.85, 3.8, 3.9, 3.8, 3.82, 3.8])
         self.assertEqual(list(rates.tidy(raw)), list(raw))

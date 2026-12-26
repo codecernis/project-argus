@@ -152,3 +152,25 @@ The explanations, keywords and sources are kept. The tabs, the sliding list and 
 | Pictures share a scale that starts at zero, or never zooms in on a small gap | Stretching each one made small moves look large |
 | Below a certain width, the buttons over the chart keep only their symbols | Otherwise they push the sidebar off the edge |
 | Strategies keep their colours, including a green and a red | The beginner agent found them misleading. They're only names for lines, and changing them is Kyle's call |
+
+## 5.8: comparing tickers
+
+Calls made while building from the [handover](docs/superpowers/specs/2026-12-26-compare-handover.md). The exact rules are in the [plan](docs/superpowers/plans/2026-12-26-compare.md), under "What the plan settles".
+
+| Call | Why |
+|---|---|
+| A range starts on the first day every ticker has a price no more than 7 days old, and says what shortened it | Markets close on different days, and a comparison from different starts isn't one |
+| If a ticker's days are exactly its page's, its page's saved figures are used | They match to the last digit |
+| Strategies are compared over the days all their saved balances cover, and say so | They start two years after the prices do |
+| "Do they move together?" always uses up to five years, by the week | A year to date is too short to say, and markets close at different hours |
+| A rate that leaps over 10% in the last 5 days waits, and the day before's is shown with its date | Yahoo's mistakes look the same as a real leap until the next days come in |
+| A rate that's 5 to 10% out for one day, then wholly back the next, is dropped too | The handover's rule starts at 10%. The sums check found Yahoo's euro on 8 October 2008 and yuan on 18 July 2011 just under it |
+| If any rate is missing, everything goes back to own currencies | Half converted would be worse than not at all |
+| Each ticker keeps its colour while others come and go | A colour that moves to another line misleads |
+| "Worst drop" is bold only if the same ticker is mildest in both currencies | The bold would argue with the line under it |
+| "Did better than just holding", never "beat" | It's often a smaller loss |
+| The strategies go over the page when standing beside it would break the table | The columns are the point of the page |
+| Escape closes the panel, then stops a test, then leaves | One thing at a time, the nearest first |
+| The small program that clicks through the window isn't in the repo | It's a test tool with one user, and would need upkeep |
+
+For Kyle, from the reviewers: they'd like the comparison to start with where each ticker stands now. It's in [IDEAS.md](IDEAS.md), not built.

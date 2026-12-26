@@ -8,6 +8,19 @@ From building Argus 5:
 - Interest on cash, so strategies that sit out aren't marked down for it.
 - Your own costs, per ticker.
 
+From the reviews of 5.8's comparison (role-played reviewers):
+
+- A "now" row: how far below its year's high, last month's move, and the next results date. The engine already sends all three.
+- In the strategy grid, each one's worst drop and number of trades beside its growth, and the trading cost as a figure.
+- A sign that a strategy's row can be clicked, such as a small arrow, with 5.7's icons and kinds.
+- A Full chart button on the comparison, and ticker names in the table that open their pages.
+- In a narrow window, dashes as well as colours for the lines, or a tap to pick one out.
+- The chart's in-between values for VoiceOver.
+- Compare opens the last comparison again. Saving one as a watchlist covers most of this.
+- The pairs' words closer to their names in a wide window.
+- YTD, "split" and "future" explained where they're used.
+- "In its own currency" under "A bad month" too.
+
 From planning the sidebar:
 
 - The number filter on the tickers you've tested, such as `drop<40`. More useful there than on six strategies.

@@ -177,8 +177,9 @@ extension Compared {
 
         out.append(row("Growth, own currency", "growth in its own currency", tickers.map { $0.growth.map(percent) ?? notKnown },
                        help: ["\(starting), in the currency each one is priced in.", holding], best: best(tickers.map(\.growth))))
-        if converted {
-            let own = { (t: Ticker) in t.coin == currency }
+        let own = { (t: Ticker) in t.coin == currency }
+        // With every one already in it, the row would only repeat the one above.
+        if converted, !tickers.allSatisfy(own) {
             out.append(row("Growth, in \(currency)", "growth in \(currency)", tickers.map { own($0) ? ($0.growth == nil ? notKnown : "same") : $0.growthIn.map(percent) ?? notKnown },
                            help: ["\(starting): its own growth times the change in the exchange rate, each day at that day's own rate. Today's rate is only used for today's price.",
                                   "The small line says how much the other currency itself moved against the \(currencyWord(currency)). Growth that's only the currency isn't the stock's own."],
