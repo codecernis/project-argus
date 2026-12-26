@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from pandas.testing import assert_frame_equal
 
-from argus import data, store
+from argus import store
 from argus.files import home, truth
 from tests import test_report
 from tests.test_data import LATER, NOW, PRICES, Home, facts, made, put
@@ -87,10 +87,7 @@ class Prices(Store):
         put(frame, 700, "Close", np.nan)
         put(frame, 900, "Dividends", 0.1 + 0.2)
         self.save(frame)
-        got = store.prices("SPY")
-        self.same(got, frame)
-        data.save("SPY", frame, facts() | {"checked": NOW, "said": []})
-        self.assertEqual(got.index.dtype, data.load("SPY")[0].index.dtype)
+        self.same(store.prices("SPY"), frame)
 
     def test_the_same_again_adds_a_fetch_and_no_prices(self):
         frame = made()
@@ -471,6 +468,21 @@ class Safe(Store):
         self.save(made(60))
         store.prices("SPY")
         self.assertEqual([path.name for path in home().iterdir()], ["argus.db"])
+
+    def test_a_first_save_between_two_questions(self):
+        """Tables must never be seen without their version, or Argus would refuse its own file."""
+        class Overtaken(sqlite3.Connection):
+            asked = 0
+
+            def execute(self, *question):
+                self.asked += 1
+                if self.asked == 2:
+                    store.save_prices("SPY", made(60), facts(), NOW)
+                return super().execute(*question)
+        truth().touch()
+        con = sqlite3.connect(truth(), factory=Overtaken, autocommit=True)
+        self.addCleanup(con.close)
+        self.assertTrue(store.begun(con))
 
     def test_reading_makes_nothing(self):
         for place in (home() / "argus.db", home() / "not yet" / "argus.db"):

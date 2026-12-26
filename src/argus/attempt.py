@@ -22,18 +22,22 @@ class Trouble(Exception):
 
 
 class Prices:
-    """The last ticker asked about, kept until its file changes."""
+    """The last ticker asked about, kept until its result names another version of its prices."""
     def __init__(self):
-        self.key = None
+        self.seen = self.key = None
 
     def get(self, ticker: str, through: str):
         ticker = data.clean(ticker)
+        path = data.folder(ticker) / "result.json"
         try:
-            key = ticker, (data.folder(ticker) / "prices.csv").stat().st_mtime_ns
-        except OSError as error:
+            seen = ticker, path.stat().st_mtime_ns
+            if seen != self.seen:
+                self.version, self.seen = json.loads(path.read_text(encoding="utf-8")).get("data"), seen       # results from before the store name none
+        except (OSError, ValueError) as error:
             raise Trouble(STALE) from error
+        key = ticker, self.version
         if key != self.key:
-            p = data.get(ticker, data.saved_only)
+            p = data.at(*key)
             self.frame, self.market, self.key = data.adjust(p.frame), p.market, key
         if str(self.frame.index[-1].date()) != through:
             raise Trouble(STALE)

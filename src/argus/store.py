@@ -16,7 +16,7 @@ import pandas as pd
 
 from argus.files import truth
 
-COLUMNS = ["Open", "High", "Low", "Close", "Volume", "Dividends", "Splits"]     # as in data.py, which will import this file
+COLUMNS = ["Open", "High", "Low", "Close", "Volume", "Dividends", "Splits"]
 VERSION = 1
 NOISE = np.array([1e-7] * 4 + [0] * 3)      # the four prices carry rounding noise of about this size, the rest don't
 FACTS = ("name", "kind", "currency", "timezone")
@@ -133,8 +133,9 @@ def opened(path: Path, mode: str):
 
 def begun(con) -> bool:
     """Whether the file has its tables. A first save that was stopped leaves an empty file."""
+    filled = con.execute("select 1 from sqlite_master").fetchone()       # before the version, or a first save in between would look like tables without one
     version = con.execute("pragma user_version").fetchone()[0]
-    if version == 0 and con.execute("select 1 from sqlite_master").fetchone():
+    if version == 0 and filled:
         raise Damaged(f"{truth()} isn't a data file Argus made, so it was left alone.")
     if version > VERSION:
         raise Damaged("The data was saved by a newer Argus, so update Argus to use it.")

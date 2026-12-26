@@ -1,6 +1,6 @@
 """Tickers side by side. Answers the app while it's open.
 
-It reads the saved results, never prices.csv, and downloads only exchange rates."""
+It reads the saved results, never the prices behind them, and downloads only exchange rates."""
 import json
 from itertools import combinations
 
