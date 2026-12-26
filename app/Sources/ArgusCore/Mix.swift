@@ -119,7 +119,7 @@ extension Mixed {
     /// How often a chosen strategy's timing stood out from luck.
     public var luck: String? {
         let known = (stood ?? []).compactMap(\.self)
-        return known.isEmpty ? nil : "Its timing stood out from luck on \(known.count { $0 }) of \(known.count)."
+        return known.isEmpty ? nil : "Its timing clearly beat random timing on \(known.count { $0 }) of these \(known.count), over all their tested years."
     }
 
     /// Behind the "?".
@@ -134,7 +134,7 @@ extension Mixed {
             "Buying at the start costs next to nothing here.",
             january,
             "Tax isn't counted, nor is changing money.",
-            "While the mix is open, the chart's lines are counted as the mix is: over its days, at each day's open. The last day's own move isn't in them, so after a big day they can differ from the chart without the mix by several points.",
+            "While the mix is open, the chart's lines are counted as the mix is: over its days, at each day's open. The chart without the mix uses closing prices, so the two can differ by several points.",
             "Past results, not advice.",
         ]
     }

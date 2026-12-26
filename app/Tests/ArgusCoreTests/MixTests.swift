@@ -95,7 +95,7 @@ private func splits(_ n: Int, of total: Int = 100) -> [[Int]] {
     m.stood = nil
     #expect(m.luck == nil)
     m.stood = [true, nil, false]
-    #expect(m.luck == "Its timing stood out from luck on 1 of 2.")
+    #expect(m.luck == "Its timing clearly beat random timing on 1 of these 2, over all their tested years.")
     m.stood = [nil, nil]
     #expect(m.luck == nil)
 }

@@ -68,9 +68,9 @@ def later(books: list[Book], strategy: str, wanted, start) -> str | None:
         return None
     late = max(books, key=lambda b: b.tested[0])
     if start - late.tested[0] > CARRY:
-        return f"Starts {month(start)}, the first day all of them have results{' and exchange rates' if len({b.coin for b in books}) > 1 else ''}. Anything that fell before then isn't counted."
+        return f"Starts {month(start)}, the first day all of them have results{' and exchange rates' if len({b.coin for b in books}) > 1 else ''}. Any fall before then isn't counted."
     even = ", even when you just hold" if strategy == "hold" else ""
-    return f"Starts {month(start)}, not {month(wanted)}, because Argus keeps {late.r['ticker']}'s first two years for strategies to learn from{even}. Anything that fell before then isn't counted."
+    return f"Starts {month(start)}, not {month(wanted)}, because Argus keeps {late.r['ticker']}'s first two years for strategies to learn from{even}. Any fall before then isn't counted."
 
 
 def stood(book: Book, strategy: str) -> bool | None:

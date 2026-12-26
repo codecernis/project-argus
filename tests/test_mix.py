@@ -177,7 +177,7 @@ class Longer(Mixes):
         young = self.book("MP", walk("2020-06-22", seed=3), cost=10)
         got = self.mix("AAA", "MP", range="Max")
         self.assertEqual(got["from"], str(young.index[505].date()))
-        self.assertEqual(got["note"], f"Starts {young.index[505]:%B %Y}, not June 2020, because Argus keeps MP's first two years for strategies to learn from, even when you just hold. Anything that fell before then isn't counted.")
+        self.assertEqual(got["note"], f"Starts {young.index[505]:%B %Y}, not June 2020, because Argus keeps MP's first two years for strategies to learn from, even when you just hold. Any fall before then isn't counted.")
         self.assertEqual([t["line"][0] for t in got["tickers"]], [100, 100])
         self.assertIsNone(self.mix("AAA", "MP", range="1Y")["note"])
 

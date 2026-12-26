@@ -48,3 +48,24 @@ Nothing goes against the Decided table.
 
 - **Arrow keys on the sliders:** my offscreen harness couldn't deliver key presses. `sharing` snaps to 5%, so if macOS steps a slider by less than 3 points per press, the arrows would do nothing. Drive this once in the real window.
 - **Closing animation:** `drive/86.png` shows the panel closing behind the cards, but it predates the `zIndex` fix in `9ed1a49`. I haven't seen the fix run.
+
+## Second look, after the fixes
+
+**All four should-fixes are fixed. Nothing blocks, and nothing new needs fixing before this stage passes.** I changed nothing.
+
+1. **Line hidden behind the panel: fixed.** `beside` now uses `panelBeside` for the mix, which holds at the 900 minimum. In 90, 96 and 98 the dashed line is in clear view with the controls usable.
+2. **Result below the fold: fixed.** Growth and Worst drop are pinned above the sliders (`mix-4-900`, `mix-late-900`, 93 to 95).
+3. **Blank panel while testing: fixed.** 99 shows "The mix waits until KO is tested."
+4. **Weights lost: fixed.** 96 and 97 show MU taken out and put back at 40/30/20/10, and "Saved" returns. By the code, going to five and back, and shutting the panel, keep the split too.
+
+Arrow keys, which I couldn't check last time, work: three right takes NVDA from 40 to 55, and three left restores 40/30/20/10 exactly (93 to 95).
+
+My two Ideas (Try again, "· mix" on tiles) are in `IDEAS.md`.
+
+**New, all Ideas**
+
+- **The table stacks into blocks when the mix opens in a small window** (90, four tickers), so side-by-side reading is lost until the mix is shut. It's a fair price for seeing the line.
+- **At 900×640 the late-start warning sits below the fold, cut off mid-sentence** (`mix-late-900`), while the figures it qualifies are pinned. The chart does say where the lines start. A short "from Jun 2022" inside the figures card would cover it.
+- **With a strategy chosen, the luck sentence drops out while each new answer is pending** (`MixPanel.choices`, `c.mixFresh ? …`). That should change its height and nudge the switch and cards below during a drag. This is from the code; I haven't seen it happen. Keep the sentence while the answer's strategy still matches.
+
+The luck sentence now stays put through a drag. The other two are in `IDEAS.md`.
