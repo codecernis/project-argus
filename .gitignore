@@ -6,3 +6,6 @@ dist/
 .DS_Store
 # prices belong to Yahoo, not to this repo
 *.csv
+# the data store
+*.db
+*.db-journal
