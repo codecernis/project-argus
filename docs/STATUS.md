@@ -10,7 +10,7 @@ Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md]
 
 ## Next
 
-1. **5.8, comparing tickers:** two to eight side by side in two currencies, with watchlists and mixes. [Handover](superpowers/specs/2026-12-26-compare-handover.md), on the unmerged branch `feat/compare`. Kyle said yes on 26 December, including merging and installing what's proven, but not pushing. Being built by a team of Sonnets, with trader, design and beginner reviews after every stage.
+1. **5.8, comparing tickers:** two to eight side by side in two currencies, with watchlists and mixes. [Handover](superpowers/specs/2026-12-26-compare-handover.md), on the unmerged branch `feat/compare`. Kyle said yes on 26 December, including merging and installing what's proven, but not pushing. Being built by a team of Sonnets, with trader, design and beginner reviews after every stage. **Stage 1:** the engine half (`argus compare`) is merged into the branch and matches a separate rebuild; the app half is being built on `feat/compare-app`. Nothing is in `main` or installed. [Plan](superpowers/plans/2026-12-26-compare.md).
 2. **5.9, options** (was 5.8)**:** delta, theta and the rest, for US tickers only. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). Not started. Waits for his word.
 
 ## Open
@@ -82,3 +82,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | On Kyle's word: 5.7 merged into `main` and installed from there. Then pushed, as Kyle asked |
 | 2026-12-26 | Kyle asked for a handover to compare several tickers while he's out, and was interviewed for it: all three questions, two currencies, up to eight tickers, watchlists and mixes. It goes ahead of options. Nothing built |
 | 2026-12-26 | Kyle said yes to the handover ("do as you will") while he's out, and added: built by a team of Sonnets, with steady reviews of trader experience, design and beginner accessibility |
+| 2026-12-26 | 5.8 started on `feat/compare`. The builders stopped once on a Claude account error and were restarted. The engine for two to four tickers is done and checked against a separate rebuild |
