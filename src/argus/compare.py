@@ -219,9 +219,9 @@ def grid(books: list[Book], start, end) -> dict | None:
         return None
     ends = days[[0, -1]]
 
-    def growth(book: Book, balance: np.ndarray) -> float:
+    def growth(book: Book, balance: np.ndarray) -> float | None:
         first, last = asof(book.tested, balance, ends)
-        return float(last / first - 1)
+        return float(last / first - 1) if first > 0 else None      # one that had lost everything has nothing to grow
     about = {}
     for book in books:
         for s in book.r["strategies"]:
