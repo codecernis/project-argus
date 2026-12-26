@@ -246,7 +246,7 @@ class Get(Home):
             self.get(lambda t: raw(marketCap=size), now=NOW + timedelta(days=7 * week))
         last = store.latest("AAA", "reply")
         self.assertEqual([store.reply("AAA", upto)[2] for upto in (last.id - 1, last.id)], [company.plain(raw(marketCap=size)) for size in (1.0, 2.0)])
-        self.assertEqual([p.name for p in self.home.iterdir()], ["argus.db"])
+        self.assertEqual(sorted(p.name for p in self.home.iterdir()), ["argus.db", "argus.lock"])
 
     def test_a_reply_from_before_every_price_has_nothing_worked_out(self):
         self.get(lambda t: raw(dividendYield=None))

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import sysconfig
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from argus.files import home
@@ -17,6 +18,14 @@ TRIES = 5       # a second apart
 
 class Refused(Exception):
     """Its text is one plain sentence for Kyle."""
+
+
+@contextmanager
+def plainly():
+    try:
+        yield
+    except OSError as error:
+        raise Refused(f"The daily run couldn't be changed ({error}).") from error
 
 
 def launchctl(*words: str) -> subprocess.CompletedProcess:
@@ -44,6 +53,7 @@ def job(hour: int, minute: int) -> dict:
     return said | ({"EnvironmentVariables": {"ARGUS_HOME": str(folder)}} if os.environ.get("ARGUS_HOME") else {})
 
 
+@plainly()
 def on(at: str) -> str:
     """Switch it on, or change its time."""
     file, domain, service = names()
@@ -54,18 +64,23 @@ def on(at: str) -> str:
     hour, minute = map(int, found.groups())
     home().mkdir(parents=True, exist_ok=True)       # macOS makes the logs, but not their folder
     file.parent.mkdir(parents=True, exist_ok=True)
-    launchctl("bootout", service)       # fails if it wasn't on, which is fine
-    file.write_bytes(plistlib.dumps(job(hour, minute)))
+    new = file.with_suffix(".new")
+    try:
+        new.write_bytes(plistlib.dumps(job(hour, minute)))
+        os.replace(new, file)
+    finally:
+        new.unlink(missing_ok=True)
+    launchctl("bootout", service)       # only now, so a failure above leaves it on. Fails if it wasn't, which is fine
     for turn in range(TRIES):
         if turn:
             time.sleep(1)       # macOS can take a moment to let go of the old one
         got = launchctl("bootstrap", domain, str(file))
         if got.returncode == 0:
             return f"The daily run is on, at {hour:02}:{minute:02}."
-    file.unlink()       # or it would start by itself at the next login
-    raise Refused(f"macOS wouldn't switch the daily run on, so it's off ({got.stderr.strip()}).")
+    raise Refused(f"macOS wouldn't start the daily run ({got.stderr.strip()}). Try again, or it should start when you next log in.")
 
 
+@plainly()
 def off() -> str:
     file, _, service = names()
     got = launchctl("bootout", service)

@@ -195,7 +195,7 @@ def backs_up(args, folder, download, now, say) -> int:
         if args.restore is None:
             say(f"Backed up to {store.backup(now.astimezone().date())}.")
         else:
-            old = store.restore(Path(args.restore), now)
+            old = store.restore(Path(args.restore), now, say)
             say(f"Put back {args.restore}.{f' What was there before is now {old}.' if old else ''}")
     except (store.Damaged, store.Copy) as error:
         say(str(error))

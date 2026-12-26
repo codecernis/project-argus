@@ -41,6 +41,16 @@ class Backup(Commands):
         self.assertEqual((self.argus("backup", "--restore", str(saved)), self.said), (0, [f"Put back {saved}."]))
         self.assertEqual((self.argus("backup", "--restore", "nothing.db"), self.said), (1, ["There's no file nothing.db."]))
 
+    def test_backups_set_aside_are_named(self):
+        for day in range(2):
+            self.fill()
+            self.argus("backup", now=NOW + timedelta(days=day))
+        first, second = sorted((home() / "backups").iterdir())
+        self.argus("backup", "--restore", str(first))
+        self.assertEqual(len(self.said), 2)
+        aside = next(path for path in (home() / "backups").iterdir() if ".kept-" in path.name)
+        self.assertEqual(self.said[0], f"{second.name} has more downloads than {first.name}, so it's now called {aside.name}, and is never cleared away.")
+
     def test_a_copy(self):
         self.fill()
         copy = home() / "copy.db"
@@ -146,14 +156,24 @@ class Daily(Commands):
     def test_macos_refuses(self):
         self.fails = 99
         self.assertEqual(self.argus("data", "--daily", "on"), 1)
-        self.assertEqual(self.said, ["macOS wouldn't switch the daily run on, so it's off (Bootstrap failed: 5: Input/output error)."])
-        self.assertFalse(self.file.exists())
+        self.assertEqual(self.said, ["macOS wouldn't start the daily run (Bootstrap failed: 5: Input/output error). Try again, or it should start when you next log in."])
+        self.assertTrue(self.file.exists())
         self.fails = 0
         self.argus("data", "--daily", "on")
         real = self.launchctl
         with mock.patch.object(daily, "launchctl", lambda what, *rest: subprocess.CompletedProcess(what, 1, "", "No\n") if what == "bootout" else real(what, *rest)):
             self.assertEqual((self.argus("data", "--daily", "off"), self.said), (1, ["macOS wouldn't switch the daily run off, so it's still on (No)."]))
         self.assertTrue(self.file.exists())
+
+    def test_a_file_that_cannot_be_written_leaves_it_on(self):
+        self.argus("data", "--daily", "on")
+        before = self.file.read_bytes()
+        for where, step in ((Path, "write_bytes"), (daily.os, "replace"), (Path, "mkdir")):
+            with self.subTest(step), mock.patch.object(where, step, side_effect=PermissionError(13, "Permission denied")):
+                self.assertEqual(self.argus("data", "--daily", "on", "--at", "9:00"), 1)
+                self.assertRegex(self.said[0], "^The daily run couldn't be changed .*Permission denied")
+            self.assertEqual(self.loaded["StartCalendarInterval"]["Hour"], 13)
+            self.assertEqual([(path.name, path.read_bytes()) for path in self.file.parent.iterdir()], [(self.file.name, before)])
 
     def test_an_engine_that_is_not_there(self):
         self.engine.unlink()
