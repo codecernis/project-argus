@@ -80,7 +80,9 @@ struct Detail: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { title; date.map { quiet($0).fixedSize() }; Spacer(minLength: 8); buttons }
                 VStack(alignment: .leading, spacing: 8) { HStack(spacing: 12) { title; Spacer(minLength: 8); buttons }; date.map(quiet) }
-                VStack(alignment: .leading, spacing: 12) { HStack(spacing: 12) { title; Spacer(minLength: 0) }; HStack(spacing: 12) { date.map(quiet); Spacer(minLength: 0); buttons } }
+                VStack(alignment: .leading, spacing: 12) { HStack(spacing: 12) { title; Spacer(minLength: 0) }; HStack(spacing: 12) { date.map(quiet).fixedSize(); Spacer(minLength: 0); buttons } }
+                // Too many buttons to share a line with the date.
+                VStack(alignment: .leading, spacing: 12) { HStack(spacing: 12) { title; Spacer(minLength: 0) }; date.map(quiet); HStack(spacing: 8) { buttons } }
             }
             let notes = (age.old ? [age.text] : []) + placed(r.notes).top
             if !notes.isEmpty { VStack(alignment: .leading, spacing: 4) { ForEach(notes, id: \.self) { warning($0).font(.system(size: 12)) } } }
@@ -102,6 +104,8 @@ struct Detail: View {
         if earlierDay(r.ran, now: .now) {
             Button { m.test(Found(ticker: r.ticker, name: r.name)) } label: { Label("Test again", systemImage: "arrow.clockwise") }.buttonStyle(Pill()).accessibilityLabel("Test \(r.ticker) again with the newest prices")
         }
+        Button { m.compare() } label: { Label("Compare", systemImage: "square.split.2x1") }.buttonStyle(Pill())
+            .help("Put \(r.ticker) beside others").accessibilityLabel("Compare \(r.ticker) with others")
         Button { m.showStrategies() } label: { Label("Strategies", systemImage: m.panel ? "xmark" : "sidebar.right") }.buttonStyle(Pill())
             .help(m.panel ? "Close the strategies" : "Show the strategies").accessibilityLabel(m.panel ? "Close the strategies" : "Show the strategies")
     }

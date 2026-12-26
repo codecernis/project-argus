@@ -96,7 +96,7 @@ extension Compared.Pair {
     public var word: String {
         together.map(ArgusCore.together) ?? (weeks < 52 ? "Not enough shared weeks to say" : "One never moved, so there's nothing to say")
     }
-    public var number: String? { together.map(score) }
+    public var number: String? { together.map { score($0).replacingOccurrences(of: "-", with: "−") } }
 }
 
 // MARK: The table
@@ -153,7 +153,8 @@ extension Compared {
         func row(_ name: String, _ spoken: String, _ texts: [String], help: [String], aside: String? = nil, notes: [String?]? = nil, best: Int? = nil) -> CompareRow {
             CompareRow(name: name, spoken: spoken, aside: aside, texts: texts, notes: notes ?? tickers.map { _ in nil }, best: best, help: help)
         }
-        let period = "From \(day(from)) to \(day(to))"
+        /// "from 27 Dec 2021 to 24 Dec 2026"
+        let period = "from \(day(from)) to \(day(to))", starting = "F" + period.dropFirst()
         let holding = "Growth counts dividends. Strategies, and just holding beside them, trade at the next day's open, so they can differ a little from it."
 
         var out = [row("Price", "price", tickers.map { t in
@@ -163,21 +164,21 @@ extension Compared {
         }, help: ["The last close each one has, in its own currency." + (converted ? " The second figure is that in \(currency), at the newest rate." : ""), holding])]
 
         out.append(row("Growth, own currency", "growth in its own currency", tickers.map { $0.growth.map(percent) ?? notKnown },
-                       help: ["\(period), in the currency each one is priced in.", holding], best: best(tickers.map(\.growth))))
+                       help: ["\(starting), in the currency each one is priced in.", holding], best: best(tickers.map(\.growth))))
         if converted {
             let own = { (t: Ticker) in t.coin == currency }
             out.append(row("Growth, in \(currency)", "growth in \(currency)", tickers.map { own($0) ? ($0.growth == nil ? notKnown : "same") : $0.growthIn.map(percent) ?? notKnown },
-                           help: ["\(period): its own growth times the change in the exchange rate, each day at that day's own rate. Today's rate is only used for today's price.",
+                           help: ["\(starting): its own growth times the change in the exchange rate, each day at that day's own rate. Today's rate is only used for today's price.",
                                   "The small line says how much the other currency itself moved against the \(currencyWord(currency)). Growth that's only the currency isn't the stock's own."],
                            notes: tickers.map { t in own(t) ? nil : t.rate.map { "\(currencyWord(t.coin)) \(percent($0))" } },
                            best: best(tickers.map { own($0) ? $0.growth : $0.growthIn })))
         }
         out.append(row("Worst drop", "worst drop", tickers.map { t in t.drop.map { percent($0) == "0%" ? "None" : percent($0) } ?? notKnown },
-                       help: ["The deepest fall from a high to the low after it, \(period.lowercased()), in its own currency."] + help(["Worst drop"]),
+                       help: ["The deepest fall from a high to the low after it, \(period), in its own currency."] + help(["Worst drop"]),
                        notes: tickers.map { t in t.dropIn.flatMap { d in t.drop.map(percent) == percent(d) ? nil : "In \(currency) \(percent(d))" } },
                        best: best(tickers.map(\.drop))))
         out.append(row("Yearly swing", "yearly swing", tickers.indices.map { found($0, "Yearly swing (volatility)")?.value ?? notKnown },
-                       help: help(["Yearly swing (volatility)"]) + ["Judged \(period.lowercased()), in its own currency."], aside: "How much it jumps around",
+                       help: help(["Yearly swing (volatility)"]) + ["Judged \(period), in its own currency."], aside: "How much it jumps around",
                        best: best(tickers.map(\.swing), most: false)))
         // A month that was never lost is a mild one, not a missing one.
         out.append(row("A bad month", "a bad month", tickers.indices.map { tickers[$0].lately == nil ? notKnown : found($0, "A bad month")?.value ?? "No loss" },
@@ -218,7 +219,7 @@ extension Compared {
 // MARK: The strategies
 
 /// Just holding or a strategy, across the tickers.
-public struct GridRow: Sendable, Identifiable {
+public struct StrategyRow: Sendable, Identifiable {
     public let id, name: String
     public let texts: [String]
     /// Whether it made more than just holding, as shown.
@@ -226,14 +227,14 @@ public struct GridRow: Sendable, Identifiable {
 }
 
 extension Compared.Grid {
-    private func row(_ id: String, _ name: String, _ growth: [Double?]) -> GridRow {
+    private func row(_ id: String, _ name: String, _ growth: [Double?]) -> StrategyRow {
         let shown = { (v: Double) in (v * 100).rounded() }
-        return GridRow(id: id, name: name, texts: growth.map { $0.map(percent) ?? "Not tested" },
+        return StrategyRow(id: id, name: name, texts: growth.map { $0.map(percent) ?? "Not tested" },
                        beat: zip(growth, hold).map { mine, held in mine.flatMap { m in held.map { shown(m) > shown($0) } } ?? false })
     }
 
     /// Just holding first.
-    public var rows: [GridRow] { [row("hold", "Just holding", hold)] + strategies.map { row($0.id, $0.name, $0.growth) } }
+    public var rows: [StrategyRow] { [row("hold", "Just holding", hold)] + strategies.map { row($0.id, $0.name, $0.growth) } }
 
     public var sentence: String {
         let all = rows.dropFirst().map { ($0.name, $0.beat.count { $0 }) }, most = all.map(\.1).max() ?? 0

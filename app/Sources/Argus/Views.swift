@@ -36,6 +36,7 @@ struct Root: View {
             case .search: SearchPage(m: m).modifier(Arrive())
             case .testing: Testing(m: m).modifier(Arrive())
             case .result: if let r = m.result { Detail(m: m, r: r, window: .init(width: space.size.width, height: space.size.height + space.safeAreaInsets.top)).modifier(Arrive()) }
+            case .compare: ComparePage(m: m, c: m.comparing, window: .init(width: space.size.width, height: space.size.height + space.safeAreaInsets.top)).modifier(Arrive())
             }
         }
         .padding(.horizontal, Space.edge).padding(.top, 12).padding(.bottom, Space.cards).frame(maxWidth: .infinity, maxHeight: .infinity) }
