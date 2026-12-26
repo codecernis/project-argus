@@ -33,3 +33,22 @@ A role-played reviewer (a fresh subagent), word for word.
 10. **Idea.** There's no Full chart button, though the ticker page has one. The ticker names in the table headers don't open their pages (only the chips do). At 1280 and wider, "Do they move together?" leaves the verdict a long way from its pair.
 
 **What works:** The layout holds from 418 to 1900. The blocks layout is very readable when narrow. Ticker colours carry through chips, chart, table and panel, always with a name. The partial-failure and Stop messages say plainly what was left out and why, and the adder matches Argus's search.
+
+## Second look, after the fixes
+
+**Second look at `053e17d`.** I read the diff and six new pictures. I changed nothing and didn't open the app, so click paths come from code.
+
+1. **Blank page after Stop or failure: partly.** The dead end is gone (`Model.test` now resumes). Waiting chips are disabled only for tickers already in `unfinished`. See A.
+2. **Why strategies start later: fixed.** `compare-4-1280-panel` and `4-418-panel` show it above the grid, with the holding difference explained.
+3. **Controls lost on failure: fixed.** `compare-trouble-418` shows currency and range.
+4. **Stop out of sight: fixed.** `compare-testing-old-900`, and the card is outside the scroll in code.
+5. **Table turning to blocks: fixed.** `compare-3-900-panel` lays the panel over; `compareBeside` matches the table's own rule.
+6. **Warnings: fixed.** `compare-4-900-page` shows short dates and no doubled ticker.
+7. **Back label: fixed**, from code (`Detail.title`).
+
+8 to 10: ideas list, not rechecked.
+
+**New**
+
+- **A. Should fix (code).** A ticker added mid-test, or clicked before the engine reports it untested, can still be opened. Stop on its Testing page now resumes the comparison, which immediately starts testing it again.
+- **B. Should fix (code, `Model.escape`).** Escape now stops the test and removes every unfinished ticker, even when you meant to close the strategies panel or go back. Close the panel or strategy first. I'd leave stopping to the Stop button.

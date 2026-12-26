@@ -37,3 +37,24 @@ A role-played reviewer (a fresh subagent), word for word.
 - **Small text:** the notes are 11 pt with good contrast. Some figures can shrink to about 8 pt if space is very tight; I didn't see that in the pictures I opened.
 
 **What works:** each table cell is read as ticker, measure, value and "best in this row"; colour always has a name beside it in the table and pairs; and the **?** texts turn figures into money ("$1,000 of it lost $145 or more"), which is where I actually understood them.
+
+## Second look, after the fixes
+
+**Second look at `053e17d`** (diff plus a sample of the new pictures; app not run, VoiceOver unheard).
+
+1. **Names: fixed.** compare-4 tall and 1280 panel, compare-3 at 418. At 566, SPY's name is cut to "ETF Tr..." (testing-old).
+2. **"Made more" on losses: fixed.** New headline, dot note "even if both lost", spoken label.
+3. **Luck line: fixed.** Visible under the headline (compare-4 panel).
+4. **Search row spoken: fixed in code** (`sayMarked`). On first opening, the default row isn't said until an arrow or a result.
+5. **Announcements: partly.** They exist. But "left out" is followed at once by "Testing …" or "Compared …" (`Comparing.test`, `stuck`, `stop`), which may cut it off.
+6. **Escape means Stop: fixed** (`Model.escape`).
+- **"already in MYR": fixed** (compare-3 418).
+
+**7, 9, 10: not fixed, deferred.** I couldn't find them in `IDEAS.md` or elsewhere in docs outside my review file.
+**8: not fixed**, waiting for stage 2.
+
+**New**
+- **Should fix:** during a re-test the old answer and Strategies button remain. With the panel open, Escape stops the test and drops the untested tickers instead of closing the panel (`Model.escape` checks testing first).
+- **Idea:** a ticker waiting for its test has a disabled pill, but VoiceOver still says "Open its page".
+
+Nothing blocks. The working tree also has uncommitted edits to `Compare.swift` and `CompareTests.swift` (hides the MYR growth row when every ticker is in MYR). They aren't mine and I didn't review them as part of this.

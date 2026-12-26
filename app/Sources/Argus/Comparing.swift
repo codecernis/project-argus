@@ -65,9 +65,14 @@ final class Comparing: ObservableObject {
     }
 
     /// Not tested yet, so it has no page to open.
-    func waits(_ ticker: String) -> Bool { unfinished.contains(ticker) }
+    func waits(_ ticker: String) -> Bool { unfinished.contains(ticker) || (loading || testing != nil) && reply?.tickers.contains { $0.ticker == ticker } != true }
     /// Said aloud by VoiceOver, for what changes away from where it's reading.
-    private func say(_ text: String) { if live { AccessibilityNotification.Announcement(text).post() } }
+    private func say(_ text: String, first: Bool = false) {
+        guard live else { return }
+        var said = AttributedString(text)
+        if first { said.accessibilitySpeechAnnouncementPriority = .high }       // or the next one would cut it off
+        AccessibilityNotification.Announcement(said).post()
+    }
 
     func has(_ ticker: String) -> Bool { picks.contains { $0.ticker == ticker } }
     /// A ticker's colour, or plain for one that has just been taken out.
@@ -141,7 +146,7 @@ final class Comparing: ObservableObject {
     /// The old answer goes too, or it would sit under choices it doesn't match.
     private func fail(_ why: String) {
         (reply, loading, trouble, panel, strategy) = (nil, false, why, false, nil)
-        say(why)
+        say(why, first: true)
         answered()
     }
 
@@ -169,7 +174,7 @@ final class Comparing: ObservableObject {
         guard has(ticker) else { return }
         picks.removeAll { $0.ticker == ticker }
         leftOut.append("\(ticker) was left out: \(why)")
-        say("\(ticker) was left out: \(why)")
+        say("\(ticker) was left out: \(why)", first: true)
     }
 
     // MARK: Testing what isn't tested
@@ -213,7 +218,7 @@ final class Comparing: ObservableObject {
         let gone = unfinished.filter(has)
         halt()
         picks.removeAll { gone.contains($0.ticker) }
-        if !gone.isEmpty { leftOut.append("Stopped. \(gone.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))) \(gone.count == 1 ? "was" : "were") left out, because \(gone.count == 1 ? "it wasn't" : "they weren't") tested."); say(leftOut.last!) }
+        if !gone.isEmpty { leftOut.append("Stopped. \(gone.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))) \(gone.count == 1 ? "was" : "were") left out, because \(gone.count == 1 ? "it wasn't" : "they weren't") tested."); say(leftOut.last!, first: true) }
         finished()      // one may have finished just as Stop was pressed
         ask()
     }

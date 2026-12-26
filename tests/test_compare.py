@@ -140,6 +140,23 @@ class Days(Saved):
         self.assertNotIn("2026-03-09", dates)
         self.assertIn("2026-03-23", dates)
 
+    def test_a_gap_hides_no_fall_and_is_said(self):
+        crash = walk()
+        crash["2026-03-10":"2026-03-11"] /= 2
+        self.book("AAA", crash)
+        self.book("BBB", (gap := walk(seed=2)).drop(gap["2026-02-27":"2026-03-20"].index))
+        got = self.ask("AAA", "BBB", range="YTD", currency="MYR")
+        aaa = self.ticker(got, "AAA")
+        self.assertLess(aaa["drop"], -0.48)
+        self.assertLess(aaa["drop_in"], -0.45)
+        self.assertEqual(got["notes"], ["The chart leaves out 11 days, because of gaps in BBB's prices."])
+
+    def test_a_gap_at_the_start_blames_the_right_one(self):
+        self.book("AAA", walk(end="2026-02-17"))
+        shut = walk(seed=2, end="2026-02-17")
+        self.book("SHUT", shut.drop(shut["2025-02-14":"2025-02-28"].index))
+        self.assertEqual(self.ask("AAA", "SHUT", range="1Y")["notes"], ["Starts March 2025, after a gap in SHUT's prices."])
+
     def test_a_young_ticker_shortens_and_is_named(self):
         self.book("AAA")
         self.book("MP", walk("2020-06-22", seed=3))
@@ -172,7 +189,7 @@ class Days(Saved):
         self.book("AAA", walk(seed=2))
         self.book("HOLE", close.drop(close["2026-12-07":"2026-12-28"].index))
         got = self.ask("AAA", "HOLE")
-        self.assertEqual((got["to"], got["notes"]), ("2026-12-11", ["Ends 11 December 2026, after a gap in HOLE's prices."]))
+        self.assertEqual((got["to"], got["notes"]), ("2026-12-11", ["Ends 11 December 2026, because of a gap in HOLE's prices from 4 December 2026."]))
 
     def test_a_coin_beside_a_share(self):
         share = self.book("AAA")
@@ -209,9 +226,21 @@ class Rates(Saved):
         self.feed.have["MYR=X"] = self.feed.have["MYR=X"][:"2026-12-04"]
         got = self.ask("AAA", "MMM", currency="MYR")
         self.assertEqual(got["to"], "2026-12-11")
-        self.assertEqual(got["notes"], ["Ends 11 December 2026, when Argus's ringgit rates do."])
+        why = ["Ends 11 December 2026, because Argus's ringgit rates stop on 4 December 2026."]
+        self.assertEqual(got["notes"], why)
         self.book("MMM", walk("2000-01-03", "2026-12-31", seed=2), currency="MYR")     # one ticker newer than the other
-        self.assertEqual(self.ask("AAA", "MMM", currency="MYR")["notes"], ["Ends 11 December 2026, when Argus's ringgit rates do."])
+        self.assertEqual(self.ask("AAA", "MMM", currency="MYR")["notes"], why)
+        self.book("CCC", walk("2000-01-03", "2026-12-23", seed=5))      # and it isn't the ticker that ends first
+        self.assertEqual(self.ask("AAA", "MMM", "CCC", currency="MYR")["notes"], why)
+
+    def test_old_rates_are_not_the_tickers_fault(self):
+        self.feed.have["MYR=X"] = self.feed.have["MYR=X"][:"2025-12-01"]
+        self.assertIn("no exchange rates for these days", self.ask("AAA", "MMM", currency="MYR", range="YTD")["trouble"])
+
+    def test_a_ticker_with_no_currency_is_named(self):
+        self.book("ODD", walk("2000-01-03", seed=5), currency="")
+        got = self.ask("AAA", "ODD", currency="MYR")
+        self.assertEqual((got["converted"], got["notes"]), (False, ["Yahoo doesn't say what currency ODD is in, so everything is in its own currency."]))
 
     def test_no_network_and_none_saved(self):
         self.feed.down = True

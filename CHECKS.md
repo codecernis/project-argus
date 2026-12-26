@@ -2,6 +2,38 @@
 
 Every fault found becomes a check, so it can't come back. Rows from before the rewrite are kept where the part survived; the full old list is in git, on `main` before Argus 5.
 
+## Argus 5.8
+
+Found on 2026-12-26 by three role-played reviewers a stage, by a separate check of the sums, by looking at pictures and by driving the window. The reviews are in [docs/reviews/2026-12-compare](docs/reviews/2026-12-compare/README.md).
+
+### Stage 1: two to four tickers
+
+| Fault | Check |
+|---|---|
+| Maybank's warning that its opens only repeat the last close was missing from the comparison, where it flattered every strategy | Looked at, in `compare-3-1280-panel`. No automatic test |
+| Clicking a ticker that was still waiting for its test led to a blank page | Driven. No automatic test |
+| "Beat" and "made more than just holding" were said of losses | `theSentenceWithTiesAndNone`, and the dot's note says "even if both lost" |
+| The warning about luck was hidden behind the **?** | Looked at |
+| Bold on "Worst drop" could disagree with the ringgit figure under it | `theBoldDropNeverArguesWithTheLineUnderIt` |
+| Trading costs weren't mentioned in sight | Looked at |
+| Nothing on the page said what 1155.KL is | Names under the tickers. Looked at |
+| Why the strategies start later was under the grid, where the figures already looked wrong | Looked at, in `compare-4-1280-panel` |
+| A failed answer took away the currency and range that may have caused it | Looked at, in `compare-trouble` |
+| Stop scrolled out of sight | It's above what scrolls. Looked at |
+| The strategies panel turned a three-ticker table into blocks | `thePanelNeverTakesTheColumnsAway` |
+| Warnings gave the ticker twice, and the same date twice | `notesAreBrief` |
+| Back said "Back to search" when it goes to the comparison | Read in the code |
+| VoiceOver wasn't told of search rows, tests, answers or tickers left out | In the code. Not heard |
+| Escape during a test left the page. The first fix then stopped the test when he meant to close the panel | It closes the panel first, then stops the test, then leaves. Driven for the test |
+| "Growth, in USD" said "same" for every ticker when all were in USD | `noSecondGrowthWhenAllAreInThatCurrency` |
+| A gap in one ticker's prices hid another's fall in ringgit | `test_a_gap_hides_no_fall_and_is_said` |
+| Yahoo's wrong euro and yuan days, 9% out for one day, got past the 10% rule | `test_a_smaller_mistake_goes_only_if_the_next_day_is_back` |
+| A rate mistake of two sizes kept its second day | `test_a_mistake_of_two_sizes_is_left_out_whole` |
+| "Starts" could blame the wrong ticker for a gap | `test_a_gap_at_the_start_blames_the_right_one` |
+| "Ends" blamed a ticker, or nothing, when old rates ended the chart | `test_rates_over_a_week_old_end_the_chart` |
+| Old rates were reported as tickers sharing too few days | `test_old_rates_are_not_the_tickers_fault` |
+| A ticker with no currency was reported as a failed download | `test_a_ticker_with_no_currency_is_named` |
+
 ## Argus 5.7
 
 Found on 2026-12-26 by a review agent, by looking at pictures and by driving the window.

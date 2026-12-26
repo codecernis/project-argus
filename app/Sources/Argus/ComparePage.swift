@@ -92,7 +92,7 @@ struct ComparePage: Explains {
                         Circle().fill(p.color).frame(width: 8, height: 8)
                         Text(p.ticker).font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
                     }.padding(.leading, 11).padding(.trailing, 4).frame(height: 30).contentShape(.rect)
-                }.buttonStyle(PressStyle()).disabled(c.waits(p.ticker)).help(c.waits(p.ticker) ? "Its page opens once it's tested" : "Open \(p.name)").accessibilityLabel("\(p.ticker), \(p.name). Open its page")
+                }.buttonStyle(PressStyle()).disabled(c.waits(p.ticker)).help(c.waits(p.ticker) ? "Its page opens once it's tested" : "Open \(p.name)").accessibilityLabel("\(p.ticker), \(p.name). \(c.waits(p.ticker) ? "Waiting to be tested" : "Open its page")")
                 Button { c.remove(p.ticker) } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.subtext).frame(width: 28, height: 30).contentShape(.rect) }
                     .buttonStyle(PressStyle()).help("Take \(p.ticker) out").accessibilityLabel("Remove \(p.ticker) from the comparison")
             }

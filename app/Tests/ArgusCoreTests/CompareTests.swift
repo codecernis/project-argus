@@ -164,3 +164,9 @@ private func row(_ c: Compared, _ name: String) throws -> CompareRow { try #requ
     #expect(compareBeside(1200, 4) && compareBeside(1200, 2) && !compareBeside(836, 3) && compareBeside(836, 2))
     #expect(compareColumns(700, 3).label == 180 && compareColumns(300, 3).blocks && !compareColumns(700, 4).blocks)
 }
+
+@Test func noSecondGrowthWhenAllAreInThatCurrency() throws {
+    var c = try example()
+    for i in c.tickers.indices { c.tickers[i].coin = "MYR" }
+    #expect(!c.rows.contains { $0.name == "Growth, in MYR" })
+}

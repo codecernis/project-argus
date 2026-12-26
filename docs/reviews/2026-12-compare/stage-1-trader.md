@@ -43,3 +43,17 @@ A role-played reviewer (a fresh subagent), word for word.
 5. **Idea: add a "now" row** with distance from the 52-week high, last month's move and the next results date. The engine already sends these in `lately` and `company.next`.
 
 **What works:** dates, rates and short history are stated plainly ("Starts June 2020, when MP does"). The footnotes explain why a ticker's own page differs. The dollar's effect sits beside the growth it affects. Every price figure I recomputed matched.
+
+## Second look, after the fixes
+
+**Second look, commit `053e17d`.** I read its app diff and the new `compare-2-1280-panel`, `compare-2-1280-one`, `compare-3-1280-tall`, `compare-2-418-panel` and `compare-4-900-panel` pictures. I did not run the tests or the app.
+
+1. **Maybank's warning (blocks): fixed.** It sits above the grid at 1280 and 418, and in the strategy card. The block is lifted.
+2. **Strategy headline: partly, good enough.** The luck line is in sight and the dot says "even if both lost". The grid and cards still show growth only, with no drop or trade count. Idea grade now.
+3. **Worst drop bold: fixed** (by the code; no NVDA/MU picture). It now needs the same winner in both currencies. "Yearly swing" says "in its own currency". **Left over (idea):** "A bad month" still doesn't say so under its name.
+4. **Costs: fixed.** "After trading costs" is in sight, and the **?** text in the code says what's left out. Still no figure anywhere on Compare (idea).
+5. **"Now" row: not recorded.** `IDEAS.md` is unchanged in the commit and in the working tree, and I found no such row in it. Should fix, as record-keeping only.
+
+**New breakage:** none seen in what I looked at.
+
+**Note:** `Compare.swift` and `CompareTests.swift` have uncommitted edits (hiding "Growth, in MYR" when every ticker is already in MYR). I did not review them as part of this commit.

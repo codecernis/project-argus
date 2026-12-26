@@ -17,6 +17,7 @@ NAMES = {"MYR": "ringgit", "USD": "US dollar", "SGD": "Singapore dollar", "EUR":
 OLD = timedelta(hours=12)         # fetched again after this
 AGAIN = timedelta(minutes=5)      # how long a failure is remembered, so no network isn't waited for twice
 LEAP = 0.1
+HOP = 0.05                        # a smaller mistake: only when the next day is back almost exactly
 SOON = 5                          # days a mistake has to come back in
 CARRY = pd.Timedelta(days=7)
 
@@ -27,7 +28,9 @@ def whole(currency: str) -> tuple[str, int]:
 
 
 def tidy(series: pd.Series) -> pd.Series:
-    """Without mistakes: leaps over 10% that mostly reverse. The newest days wait until that can be told."""
+    """Without mistakes: leaps over 10% that mostly reverse within days, and over 5% that wholly reverse the next day.
+
+    The newest days wait until that can be told."""
     values = series.to_numpy(dtype=float)
     kept, n, i = [0] if len(values) else [], len(values), 1
     while i < n:
@@ -36,8 +39,15 @@ def tidy(series: pd.Series) -> pd.Series:
             back = np.flatnonzero(np.abs(values[i + 1:i + 1 + SOON] / values[kept[-1]] - 1) <= abs(leap) / 2)
             if len(back):
                 i += 1 + int(back[0])
-            elif i + SOON >= n:
+                continue        # that day has to pass too, or a mistake of two sizes keeps its smaller one
+            if i + SOON >= n:
                 break
+        elif abs(leap) > HOP:
+            if i + 1 >= n:
+                break
+            if abs(values[i + 1] / values[kept[-1]] - 1) <= abs(leap) / 10:
+                i += 1
+                continue
         kept.append(i)
         i += 1
     return series.iloc[kept]

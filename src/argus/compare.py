@@ -121,6 +121,7 @@ class Money:
         now = rates.clock()
         got = {c: rates.per_dollar(c, now) if c else pd.Series(dtype=float) for c in needed}
         self.converted = not any(s.empty for s in got.values())
+        self.unknown = [b.r["ticker"] for b in books if not b.coin]
         self.legs = {c: (s.index.values.astype("datetime64[D]"), s.to_numpy()) for c, s in got.items()} if self.converted else {}
 
     def factor(self, coin: str, values: dict):
@@ -136,6 +137,19 @@ class Money:
         return close * self.factor(book.coin, at) if self.converted else close
 
 
+def lacking(books: list[Book], money: Money, day) -> list[tuple[str, np.ndarray]]:
+    """What has no value for that day, not even a carried one: its name in a note, and its days."""
+    series = [(f"{b.r['ticker']}'s prices", b.days, b.close) for b in books]
+    series += [(f"Argus's {NAMES.get(c, c)} rates", d, v) for c, (d, v) in money.legs.items()]
+    return [(words, days) for words, days, values in series if np.isnan(asof(days, values, np.array([day]))[0])]
+
+
+def union(books: list[Book], start, end) -> np.ndarray:
+    """Every day from start to end on which any of them has a price."""
+    days = np.unique(np.concatenate([b.days for b in books]))
+    return days[(days >= start) & (days <= end)]
+
+
 def shortened(books: list[Book], money: Money, name: str, start, end) -> str | None:
     """The note naming what made the range start over a week late."""
     if name == "Max":
@@ -144,27 +158,39 @@ def shortened(books: list[Book], money: Money, name: str, start, end) -> str | N
         ideal = new_year(end) - np.timedelta64(1, "D") if name == "YTD" else before(end, int(name[:-1]))
     if start - ideal <= CARRY:
         return None
-    days = np.unique(np.concatenate([b.days for b in books]))
-    days = days[(days >= ideal) & (days <= end)]
-    waits = [(b.days, b.close, f"when {b.r['ticker']} does") for b in books]
-    waits += [(d, v, f"when Argus's {NAMES.get(c, c)} rates do") for c, (d, v) in money.legs.items()]
-    first = [(days[np.argmax(~np.isnan(asof(d, v, days)))], words) for d, v, words in waits]
-    return f"Starts {month(start)}, {max(first, key=lambda x: x[0])[1]}."
+    days = union(books, ideal, end)
+    waits = [(usual(b.days, end, name), b.days, b.r["ticker"], "does", f"{b.r['ticker']}'s prices") for b in books]
+    for c, (d, v) in money.legs.items():
+        known = ~np.isnan(asof(d, v, days))
+        waits.append((days[np.argmax(known)] if known.any() else end, d, f"Argus's {NAMES.get(c, c)} rates", "do", f"Argus's {NAMES.get(c, c)} rates"))
+    since, own, who, does, what = max(waits, key=lambda x: x[0])
+    if since != start:
+        return f"Starts {month(start)}, the first day all of them have a price."
+    return f"Starts {month(start)}, when {who} {does}." if own[0] >= since else f"Starts {month(start)}, after a gap in {what}."
 
 
 def ending(books: list[Book], money: Money, end, last) -> str | None:
-    """The note saying why the chart stops where it does, when some ticker goes on or it stops over a week early."""
+    """The note saying why the chart stops where it does, when some ticker goes on."""
     when = f"Ends {data.day(last.item())}"
-    if end - last > CARRY:
-        at = np.array([end])
-        for coin, (days, rate) in money.legs.items():
-            if np.isnan(asof(days, rate, at)[0]):
-                return f"{when}, when Argus's {NAMES.get(coin, coin)} rates do."
-        gone = next(b for b in books if np.isnan(asof(b.days, b.close, at)[0]))
-        return f"{when}, after a gap in {gone.r['ticker']}'s prices."
+    later = union(books, last, end)[1:]
+    if len(later):
+        what, days = lacking(books, money, later[0])[0]
+        till = days[days <= later[0]][-1]
+        if what.startswith("Argus") and days[-1] == till:
+            return f"{when}, because {what} stop on {data.day(till.item())}."
+        return f"{when}, because of a gap in {what} from {data.day(till.item())}."
     if max(b.days[-1] for b in books) > end:
         return f"{when}, the last day {next(b for b in books if b.days[-1] == end).r['ticker']} has."
     return None
+
+
+def skipped(books: list[Book], money: Money, days: np.ndarray) -> str | None:
+    """The note on days left out of the middle, so a gap in one can't quietly hide what another did."""
+    gone = np.setdiff1d(union(books, days[0], days[-1]), days)
+    if not len(gone):
+        return None
+    who = dict.fromkeys(what for day in gone for what, _ in lacking(books, money, day))
+    return f"The chart leaves out {len(gone)} {'day' if len(gone) == 1 else 'days'}, because of gaps in {' and '.join(who)}."
 
 
 def figures(book: Book, money: Money, name: str, days: np.ndarray, close: np.ndarray, at: dict) -> dict:
@@ -182,7 +208,12 @@ def figures(book: Book, money: Money, name: str, days: np.ndarray, close: np.nda
     if foreign:
         factor = money.factor(book.coin, at)
         rate = float(factor[-1] / factor[0] - 1)
-        growth_in, drop_in = (1 + growth) * (1 + rate) - 1, float((worth / np.maximum.accumulate(worth) - 1).min())
+        growth_in = (1 + growth) * (1 + rate) - 1
+        # On its own days, like the drop in its own currency, so another ticker's gap can't hide a fall.
+        mine = slice(first, last + 1)
+        each = book.close[mine] * money.factor(book.coin, {c: asof(d, v, np.maximum(book.days[mine], days[0])) for c, (d, v) in money.legs.items()})
+        each = each[~np.isnan(each)]
+        drop_in = float((each / np.maximum.accumulate(each) - 1).min())
         if r["kind"] != "INDEX":
             price_in = six(book.close[-1] / book.hundredths * money.rates.between(book.coin, money.currency).iloc[-1])
     return {
@@ -241,10 +272,13 @@ def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
     start = max(usual(b.days, end, name) for b in books) if all(b.days[0] <= end for b in books) else end
     days, closes, at = money.window(books, start, end)
     if len(days) < 2:
+        if len(shared([(b.days, b.close) for b in books], start, end)[0]) > 1:
+            raise Trouble("Argus has no exchange rates for these days. Try a longer range, or connect to the internet and try again.")
         raise Trouble("These tickers share too few days to compare.")
-    notes = [shortened(books, money, name, days[0], end)]
-    notes.append(ending(books, money, end, days[-1]))
-    if not money.converted:
+    notes = [shortened(books, money, name, days[0], end), ending(books, money, end, days[-1]), skipped(books, money, days)]
+    if money.unknown:
+        notes.append(f"Yahoo doesn't say what currency {' and '.join(money.unknown)} is in, so everything is in its own currency.")
+    elif not money.converted:
         notes.append("Couldn't get exchange rates, so everything is in its own currency.")
     elif any(rates.unreached(c) for c in money.legs):
         dated = min(d[-1] for d, _ in money.legs.values())
