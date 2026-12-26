@@ -9,7 +9,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from argus import attempt, company, compare, data, lookahead, report, search
+from argus import attempt, company, compare, data, lookahead, report, search, watch
 from argus.strategy import FOLDER, find
 
 STARTER = '''from argus.strategy import Slider, Strategy
@@ -84,6 +84,15 @@ def remove(args, folder, download, now, say) -> int:
         return 1
     say(f"Removed {args.ticker.upper()}." if gone else f"{args.ticker.upper()} hasn't been tested.")
     return 0 if gone else 1
+
+
+def watches(args, folder, download, now, say) -> int:
+    try:
+        say(watch.run(args.what, args.json, now))
+    except watch.Refused as error:
+        say(str(error))
+        return 1
+    return 0
 
 
 def follow() -> None:
@@ -195,6 +204,10 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
     commands.add_parser("serve", help="answer the app's searches").set_defaults(go=serve)
     commands.add_parser("try", help="answer the app's sliders").set_defaults(go=tries)
     commands.add_parser("compare", help="answer the app's comparisons").set_defaults(go=compares)
+    p = commands.add_parser("watch", help="keep, rename or delete a watchlist")
+    p.add_argument("what", choices=["save", "rename", "delete", "check"])
+    p.add_argument("json")
+    p.set_defaults(go=watches)
     p = commands.add_parser("new", help="write a starter strategy file")
     p.add_argument("name")
     p.set_defaults(go=new)
