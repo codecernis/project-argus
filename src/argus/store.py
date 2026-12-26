@@ -6,7 +6,7 @@ import sqlite3
 import zlib
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import cache, partial
 from importlib import metadata
 from pathlib import Path
@@ -24,6 +24,7 @@ NEWEST = 2**63 - 1      # later than any fetch
 UNSAID = object()       # None already means none held
 SYNCED = {"Mobile Documents": "iCloud", "Dropbox": "Dropbox", "OneDrive": "OneDrive"}      # how each one's folder starts
 WAIT = 60               # seconds, for another program to finish
+SLOWEST = timedelta(minutes=5)      # a download begun longer ago than this was stopped partway
 BUSY = (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 BARRED = (sqlite3.SQLITE_PERM, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_AUTH)
 BROKEN = (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
@@ -40,7 +41,7 @@ create table price(ticker text not null, day text not null, fetch integer not nu
     open real, high real, low real, close real, volume real, dividends real, splits real,
     primary key(ticker, day, fetch)) without rowid;
 create table reply(fetch integer primary key references fetch, form text not null, body blob not null);
-create table job(ticker text not null, what text not null, state text not null, asked text not null, named text, tried text, said text,
+create table job(ticker text not null, what text not null, state text not null, asked text not null, named text, daily integer not null, begun text, tried text, said text,
     primary key(ticker, what)) without rowid;
 create table about(key text primary key, value text not null);
 """ + "".join(f"""
@@ -396,6 +397,12 @@ def reply(ticker: str, upto: int | None = None) -> tuple[Fetch, str, dict] | Non
         raise Damaged(f"The company reply saved for {ticker} is damaged, so put a backup back with argus backup --restore FILE.") from error
 
 
+def form(fetch: int) -> str | None:
+    """What kind of company reply a fetch gave: `yahoo` for a whole one, or `facts` for the figures kept before the store."""
+    found = ask("select form from reply where fetch = ?", fetch)
+    return found[0][0] if found else None
+
+
 def as_of(ticker: str, day: date, what="prices") -> int | None:
     """The last fetch on or before a day, in UTC."""
     rows = ask("select id from fetch where ticker = ? and what = ? and substr(at, 1, 10) <= ? order by id desc limit 1",
@@ -420,34 +427,57 @@ class Job:
     asked: datetime
     tried: datetime | None
     said: str | None        # why it failed, or if it's waiting, that the last try couldn't reach Yahoo
+    named: bool             # asked for by name since its last try
+    daily: bool             # on Argus's own list
 
 
-def queue(tickers: list[str], what: str, at: datetime, named=False, listed=False) -> None:
-    """Add to what's waiting. One already tried waits again. Named ones go to the front, for the next try. Listed says these finish the whole list, which happens once."""
+def queue(tickers: list[str], what: str, at: datetime, named=False, listed=False, daily: bool | None = None) -> None:
+    """Add to what's waiting. One already tried waits again. Those not named are on the daily list, unless told otherwise. Listed says these finish that list, which happens once."""
     at = stamp(at)
     with saving() as con:
         if listed and not con.execute("insert or ignore into about values('listed_at', ?)", (at,)).rowcount:
             return
-        con.executemany("insert into job(ticker, what, state, asked, named) values(?, ?, 'waiting', ?, ?) on conflict(ticker, what)"
+        con.executemany("insert into job(ticker, what, state, asked, named, daily) values(?, ?, 'waiting', ?, ?, ?) on conflict(ticker, what)"
                         " do update set asked = iif(state = 'waiting' and tried is null, asked, excluded.asked),"
-                        " named = coalesce(named, excluded.named), said = iif(state = 'waiting', said, null), state = 'waiting'",
-                        [(ticker, what, at, at if named else None) for ticker in tickers])
+                        " named = coalesce(named, excluded.named), daily = max(daily, excluded.daily), said = iif(state = 'waiting', said, null), state = 'waiting'",
+                        [(ticker, what, at, at if named else None, not named if daily is None else daily) for ticker in tickers])
 
 
 def listed() -> bool:
     return bool(ask("select 1 from about where key = 'listed_at'"))
 
 
+def begin_job(ticker: str, what: str, at: datetime | None) -> bool:
+    """Say its download is starting, or with no time that it has let go for now. False if it was cancelled."""
+    with saving() as con:
+        return con.execute("update job set begun = ? where ticker = ? and what = ? and state = 'waiting'", (at and stamp(at), ticker, what)).rowcount > 0
+
+
+def cancel(tickers: list[str], at: datetime) -> list[tuple[str, str, str]]:
+    """Take what was asked for by name off what's waiting, and say how it went for each job there is.
+
+    It's `cancelled`, or `listed` if it only loses its turn as Argus collects it anyway, or `late` if it's over or being downloaded."""
+    recent, got = stamp(at - SLOWEST), []
+    with saving() as con:
+        for ticker in tickers:
+            for what, state, begun, daily in con.execute("select what, state, begun, daily from job where ticker = ? order by what", (ticker,)).fetchall():
+                how = "late" if state != "waiting" or begun and begun > recent else "listed" if daily else "cancelled"
+                if how != "late":
+                    con.execute("update job set named = null where ticker = ? and what = ?" if daily else "delete from job where ticker = ? and what = ?", (ticker, what))
+                got.append((ticker, what, how))
+    return got
+
+
 def finish(ticker: str, what: str, state: str, said: str | None, at: datetime) -> None:
     """Say how a try went. Still waiting means it couldn't be made."""
     with saving() as con:
-        con.execute("update job set state = ?, said = ?, tried = ?, named = null where ticker = ? and what = ?", (state, said, stamp(at), ticker, what))
+        con.execute("update job set state = ?, said = ?, tried = ?, named = null, begun = null where ticker = ? and what = ?", (state, said, stamp(at), ticker, what))
 
 
 def jobs(state: str | None = None) -> list[Job]:
-    """In the order they're done: named ones, ones never tried, ones that couldn't be reached, then by the last try. So all take turns, however early runs end."""
-    return [Job(ticker, what, now, datetime.fromisoformat(asked), tried and datetime.fromisoformat(tried), said)
-            for ticker, what, now, asked, tried, said in ask("select ticker, what, state, asked, tried, said from job"
+    """In the order they're done, though named ones take turns with the rest: named ones, ones never tried, ones that couldn't be reached, then by the last try. So all take turns, however early runs end."""
+    return [Job(ticker, what, now, datetime.fromisoformat(asked), tried and datetime.fromisoformat(tried), said, named is not None, bool(daily))
+            for ticker, what, now, asked, tried, said, named, daily in ask("select ticker, what, state, asked, tried, said, named, daily from job"
                                                              " where ?1 is null or state = ?1 order by named nulls last, tried is not null,"
                                                              " state = 'waiting' and said is not null desc, tried, asked, what, ticker", state)]
 

@@ -1,5 +1,7 @@
 """Filling the store: one download at a time, slowly, and carrying on after a stop."""
 import fcntl
+import subprocess
+import sys
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -7,12 +9,15 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 from argus import basket, company, data, report, search, store
+from argus.files import home
 
 OLD = {"prices": timedelta(hours=12), "reply": timedelta(days=7)}       # collected again after this
 PAUSE = 2                   # seconds between downloads
 WAITS = (60, 300, 1800)     # seconds, each time Yahoo says to slow down
 LOST = 3                    # downloads in a row that couldn't reach Yahoo, before giving up
 SIZE = 200                  # tickers in the whole list
+LOG = 1_000_000             # bytes, before a new log is begun
+START = "from argus import collect; collect.main()"
 
 
 def clock() -> datetime:
@@ -20,7 +25,7 @@ def clock() -> datetime:
 
 
 def queue(tickers, what="prices") -> None:
-    """Put tickers someone named at the front of what's waiting. Company figures follow prices by themselves."""
+    """Put tickers someone named on what's waiting, to take turns with the daily list. Company figures follow prices by themselves."""
     if what not in OLD:
         raise ValueError(f"what must be one of {', '.join(OLD)}")
     store.queue([data.clean(ticker) for ticker in tickers], what, clock(), named=True)
@@ -56,9 +61,9 @@ def others(have: list[str], sleep) -> list[str]:
 
 
 def queue_all(sleep=time.sleep, say=print, now: datetime | None = None) -> None:
-    """Queue the whole list: the basket, every ticker with a result, and everything queued before. The rest is worked out once."""
+    """Queue the whole list: the basket, every ticker with a result or held, and everything queued before. The rest is worked out once."""
     jobs, held = [job for job in store.jobs() if job.what == "prices"], {ticker for ticker, _ in store.fetched()}
-    have = list(dict.fromkeys([*basket.OPEN, *basket.RESERVED, *basket.CONTEXT, *(row["ticker"] for row, _ in report.results()), *(job.ticker for job in jobs)]))
+    have = list(dict.fromkeys([*basket.OPEN, *basket.RESERVED, *basket.CONTEXT, *(row["ticker"] for row, _ in report.results()), *sorted(held), *(job.ticker for job in jobs)]))
     # Asked again weekly, not never: to yfinance, some of Yahoo's own errors look like a ticker it doesn't know.
     unknown = {job.ticker for job in jobs if job.state == "failed" and job.said == str(data.unknown(job.ticker))
                and abs((now or clock()) - job.tried) < timedelta(days=7)} - held - {*basket.OPEN, *basket.RESERVED, *basket.CONTEXT}
@@ -77,7 +82,9 @@ def queue_all(sleep=time.sleep, say=print, now: datetime | None = None) -> None:
 
 def fresh(ticker: str, what: str, now: datetime) -> bool:
     fetch = store.latest(ticker, what)
-    return fetch is not None and abs(now - fetch.at) < OLD[what]        # another program's can be a moment later than now
+    if fetch is None or what == "reply" and store.form(fetch.id) == "facts":        # from before the store, with less in it than Yahoo gives
+        return False
+    return abs(now - fetch.at) < OLD[what]        # another program's can be a moment later than now
 
 
 def worth_keeping(ticker: str, sent: pd.DataFrame, facts: dict, saved: tuple[pd.DataFrame, dict] | None, now: datetime) -> tuple[pd.DataFrame, dict]:
@@ -163,7 +170,7 @@ class Collector:
     def __init__(self, download, figures, now, sleep, say):
         self.download, self.figures, self.now, self.sleep, self.say = download, figures, now, sleep, say
         self.counts, self.tried, self.waits = {"done": 0, "failed": 0}, set(), iter(WAITS)
-        self.lost, self.pause, self.stopped = 0, 0, False
+        self.lost, self.pause, self.stopped, self.named = 0, 0, False, None         # the last is whether the job before was asked for by name
 
     def clock(self) -> datetime:
         return self.now or clock()
@@ -171,21 +178,24 @@ class Collector:
     def next(self) -> store.Job | None:
         """Looked up each time, so what's queued meanwhile is done too. A job is tried once each time it's asked for."""
         left = [] if self.stopped else [job for job in store.jobs("waiting") if (job.ticker, job.what, job.asked) not in self.tried]
-        if self.lost:           # one that was reached last time tells a lost network from a few tickers that never answer
-            left.sort(key=lambda job: job.said is not None)
-        return left[0] if left else None
+        prices = {job.ticker for job in left if job.what == "prices"}
+        ready = [job for job in left if job.what == "prices" or job.ticker not in prices]      # company figures use the prices held when they come
+        # If any were lost, one that was reached last time tells a lost network from a few tickers that never answer. Then by name and not, in turn.
+        return min(ready, key=lambda job: (self.lost > 0 and job.said is not None, job.named == self.named), default=None)
 
     def stop(self, why: str) -> None:
         self.stopped = True
         self.say(f"{why}, so the rest will wait until next time.")
 
     def do(self, job: store.Job) -> None:
-        ticker, what = job.ticker, job.what
+        ticker, what, self.named = job.ticker, job.what, job.named
         state, said = "done", None
         if not fresh(ticker, what, self.clock()):
             if self.pause:
                 self.sleep(self.pause)
             self.pause = PAUSE
+            if not store.begin_job(ticker, what, clock()):       # cancelled in the pause
+                return
             self.say(f"Getting {'prices' if what == 'prices' else 'company figures'} for {ticker}")
             try:
                 state, said = outcome(job, self.download, self.figures, self.clock())
@@ -194,6 +204,7 @@ class Collector:
                 self.lost = 0
                 if wait := next(self.waits, None):
                     self.say(f"Yahoo asked Argus to slow down, so it's waiting {wait // 60} minute{'s' * (wait > 60)}.")
+                    store.begin_job(ticker, what, None)
                     self.sleep(wait)
                     self.pause = 0
                     return
@@ -204,7 +215,7 @@ class Collector:
         self.tried.add((ticker, what, job.asked))
         held = store.latest(ticker) if what == "prices" and state != "waiting" else None
         if held and held.kind in company.KINDS and not fresh(ticker, "reply", self.clock()) and not lacking(ticker, self.clock()):
-            store.queue([ticker], "reply", clock())     # before the prices are ticked off, or a stop in between would lose it
+            store.queue([ticker], "reply", clock(), named=job.named, daily=job.daily)     # before the prices are ticked off, or a stop in between would lose it
         store.finish(ticker, what, state, said, self.clock())
         if state != "waiting":
             self.counts[state] += 1
@@ -225,3 +236,23 @@ def run(download, figures, now: datetime | None = None, sleep=time.sleep, say=pr
             say("Argus is already collecting, and will get to these too.")
             break
     return one.counts | {"waiting": len(store.jobs("waiting"))}
+
+
+def main() -> None:
+    """What `start` runs, with its words going to the log."""
+    def say(text: str) -> None:
+        print(f"{clock().astimezone():%Y-%m-%d %H:%M} {text}", flush=True)
+    try:
+        run(data.yahoo, company.yahoo, say=say)
+    except (store.Damaged, store.Copy) as error:
+        say(str(error))
+
+
+def start() -> None:
+    """Collect what's waiting in a program of its own, which outlives this one and holds nothing of its open. If one is already collecting, it leaves it to that."""
+    log = home() / "collect.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    if log.exists() and log.stat().st_size > LOG:
+        log.replace(log.with_suffix(".old.log"))
+    with log.open("a") as out:      # -P, or a file such as json.py in whatever folder this was run from would be used
+        subprocess.Popen([sys.executable, "-P", "-c", START], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)

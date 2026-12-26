@@ -2,8 +2,11 @@ import multiprocessing
 import os
 import signal
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -12,7 +15,7 @@ from unittest import mock
 import pandas as pd
 
 from argus import basket, cli, collect, company, data, report, search, store
-from argus.files import truth
+from argus.files import home, truth
 from tests import test_data, test_report
 from tests.test_data import LATER, NOW, facts, made, put
 
@@ -203,6 +206,79 @@ class Run(Home):
         self.run_all(yahoo, LATER)
         self.assertEqual(yahoo.asked, ["C", "D", "A", "B"])
         self.assertEqual(self.run_all(yahoo, LATER), self.counts(waiting=1))
+
+    def test_names_and_the_rest_take_turns(self):
+        store.queue(["A", "B", "C"], "prices", NOW)
+        collect.queue(["X", "Y", "Z", "ZZ"])
+        yahoo = Yahoo()
+        self.run_all(yahoo)
+        self.assertEqual(yahoo.asked, ["X", "A", "Y", "B", "Z", "C", "ZZ"])
+
+    def test_asking_by_name_all_day_cannot_hold_back_the_rest(self):
+        names, rest = ([f"{letter}{n:02}" for n in range(45)] for letter in "NR")
+        got = {name: [] for name in names + rest}
+        for day in range(10):
+            now, left = NOW + timedelta(days=day), [45]
+
+            def download(ticker):
+                left[0] -= 1
+                if left[0] < 0:
+                    raise data.Offline("no network")
+                got[ticker].append(day)
+                return made(3), facts("FUTURE")
+            store.queue(rest, "prices", now)
+            collect.queue(names)
+            collect.run(download, company.nothing, now, lambda seconds: None, lambda text: None)
+        for name, days in got.items():
+            days = [-1, *days, 10]
+            self.assertLessEqual(max(b - a for a, b in zip(days, days[1:])), 4, name)
+
+    def test_company_figures_wait_for_their_prices(self):
+        order = []
+        yahoo = Yahoo("EQUITY")
+        yahoo.figures = mock.Mock(side_effect=data.Offline("no network"))
+        self.collect(yahoo, "A")
+        self.assertEqual(self.job("A", "reply").state, "waiting")
+
+        def download(ticker):
+            order.append((ticker, "prices"))
+            if ticker == "B":
+                raise data.unknown(ticker)
+            return made(), facts("EQUITY")
+
+        def figures(ticker):
+            order.append((ticker, "reply"))
+            return REPLY
+        store.save_prices("B", made(), facts(), NOW)
+        collect.queue(["A", "B"], "reply")
+        store.queue(["A", "B"], "prices", LATER)
+        collect.run(download, figures, LATER, self.slept.append, self.said.append)
+        for ticker in "AB":
+            self.assertEqual([what for name, what in order if name == ticker], ["prices", "reply"])
+        self.assertGreater(store.latest("A", "reply").id, store.latest("A").id)
+
+    def test_figures_for_a_name_are_asked_for_by_name_too(self):
+        store.queue([f"R{n}" for n in range(9)], "prices", NOW)
+        yahoo = Yahoo("EQUITY")
+        collect.queue(["A"])
+        yahoo.figures = lambda ticker: yahoo.asked.append(f"{ticker} figures") or REPLY
+        self.run_all(yahoo)
+        self.assertLess(yahoo.asked.index("A figures"), 4)
+
+    def test_old_figures_do_not_count_as_fresh(self):
+        store.save_prices("A", made(), facts(), NOW)
+        store.save_reply("A", {"date": "2030-01-01", "years": []}, NOW, form="facts")
+        yahoo = Yahoo("EQUITY")
+        self.collect(yahoo, "A")
+        self.assertEqual((yahoo.asked, yahoo.figured), ([], ["A"]))
+        self.collect(yahoo, "A", now=LATER)
+        self.assertEqual(yahoo.figured, ["A"])
+
+    def test_one_cancelled_in_the_pause_is_not_downloaded(self):
+        yahoo = Yahoo()
+        collect.queue(["A", "B"])
+        collect.run(yahoo, yahoo.figures, NOW, lambda seconds: store.cancel(["B"], NOW), self.said.append)
+        self.assertEqual((yahoo.asked, self.job("B")), (["A"], None))
 
     def test_three_that_always_fail_do_not_stop_the_rest(self):
         for error, left in ((data.Garbled("ValueError: odd"), "failed"), (data.Offline("no network"), "waiting")):
@@ -448,6 +524,10 @@ class WholeList(Home):
                          [extra // 23 + (n < extra % 23) for n in range(23)])
         self.assertEqual(self.slept, [2] * 22)
 
+    def test_every_ticker_held_is_on_it(self):
+        store.save_prices("OLD", made(), facts(), NOW)
+        self.assertIn("OLD", self.queue_all())
+
     def test_it_does_not_drift(self):
         first = self.queue_all()
         self.shares = {exchange: [f"Z{name}" for name in names] for exchange, names in self.shares.items()}
@@ -494,6 +574,80 @@ class WholeList(Home):
             con.execute("update job set state = 'done'")
         self.queue_all()
         self.assertEqual(len(store.jobs("waiting")), 200)
+
+
+class Cancel(Home):
+    def cancel(self, *tickers, at=None):
+        return store.cancel(list(tickers), at or collect.clock())
+
+    def test_only_what_was_asked_for_by_name_goes(self):
+        store.queue(["A", "B"], "prices", NOW)
+        collect.queue(["A", "X"])
+        self.assertEqual(self.cancel("A", "B", "X", "Y"), [("A", "prices", "listed"), ("B", "prices", "listed"), ("X", "prices", "cancelled")])
+        self.assertEqual([(j.ticker, j.named) for j in store.jobs()], [("A", False), ("B", False)])
+
+    def test_one_that_could_not_be_reached_can_still_go(self):
+        self.collect(Yahoo(A=data.Offline("no network")), "A")
+        self.assertEqual(self.cancel("A"), [("A", "prices", "cancelled")])
+
+    def test_too_late(self):
+        seen = []
+
+        def download(ticker):
+            seen.append(self.cancel("A"))
+            seen.append(self.cancel("A", at=collect.clock() + timedelta(hours=1)))       # its collector must have died
+            return made(), facts("FUTURE")
+        collect.queue(["A"])
+        collect.run(download, company.nothing, NOW, self.slept.append, self.said.append)
+        self.assertEqual(seen, [[("A", "prices", "late")], [("A", "prices", "cancelled")]])
+        self.collect(Yahoo(), "B")
+        self.assertEqual(self.cancel("B"), [("B", "prices", "late")])
+
+    def test_one_waiting_out_a_slow_down_can_go(self):
+        yahoo, got = Yahoo(A=data.Busy("slow down")), []
+        collect.queue(["A"])
+        collect.run(yahoo, yahoo.figures, NOW, lambda seconds: got.append(self.cancel("A")), self.said.append)
+        self.assertEqual((yahoo.asked, got), (["A"], [[("A", "prices", "cancelled")]]))
+
+
+PARENT = """
+from argus import collect
+collect.START = "import os, sys, time; time.sleep(3); print('heard'); open(os.environ['ARGUS_HOME'] + '/done', 'w').write(str(os.getsid(0) == os.getpid()))"
+collect.start()
+print("parent over")
+"""
+
+
+class Start(Home):
+    def test_it_outlives_whoever_started_it_and_holds_nothing_open(self):
+        began = time.monotonic()
+        got = subprocess.run([sys.executable, "-c", PARENT], capture_output=True, text=True, timeout=60)        # waits for every copy of its pipes to close
+        done = home() / "done"
+        self.assertEqual((got.stdout, got.stderr), ("parent over\n", ""))
+        self.assertFalse(done.exists(), time.monotonic() - began)
+        while not done.exists() or not done.read_text():
+            self.assertLess(time.monotonic() - began, 60)
+            time.sleep(0.1)
+        self.assertEqual(done.read_text(), "True")
+        self.assertEqual((home() / "collect.log").read_text(), "heard\n")
+
+    def test_the_log_does_not_grow_for_ever(self):
+        (home() / "collect.log").write_text("x" * 2_000_000)
+        with mock.patch.object(subprocess, "Popen") as popen:
+            collect.start()
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+        self.assertEqual((home() / "collect.log").stat().st_size, 0)
+
+    def test_what_it_runs(self):
+        collect.queue(["A"])
+        with mock.patch.object(data, "yahoo", Yahoo()), mock.patch.object(company, "yahoo", company.nothing), mock.patch("builtins.print") as said:
+            exec(collect.START)
+        self.assertEqual(self.job("A").state, "done")
+        self.assertRegex(said.call_args.args[0], r"^\d{4}-\d\d-\d\d \d\d:\d\d Getting prices for A$")
+        truth().write_bytes(b"not a database" * 100)
+        with mock.patch("builtins.print") as said:
+            exec(collect.START)
+        self.assertIn("damaged", said.call_args.args[0])
 
 
 class Together(test_report.Home):
