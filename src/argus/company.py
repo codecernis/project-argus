@@ -1,5 +1,4 @@
 """What Yahoo says about a company or fund: size, profit, debt, dividend and next results. None of it is checked elsewhere."""
-import json
 import math
 import re
 import threading
@@ -210,13 +209,4 @@ def get(ticker: str, kind: str, prices: pd.DataFrame, now: datetime | None = Non
     try:
         return held(ticker, prices)
     except store.Damaged:
-        return None
-
-
-def _old_files(ticker: str) -> dict | None:       # move.py will take this
-    """The figures saved before the store. A damaged file is as good as none."""
-    try:
-        saved = json.loads((data.folder(ticker) / "facts.json").read_text(encoding="utf-8"))
-        return saved if isinstance(saved, dict) and "years" in saved else None
-    except (OSError, ValueError):
         return None

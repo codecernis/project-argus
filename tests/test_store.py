@@ -468,7 +468,7 @@ class Safe(Store):
                 self.assertEqual(con.execute(f"pragma {setting}").fetchone(), (wanted,))
         self.refuses("couldn't be used", lambda: self.save(made(60), source="nobody"))
         self.refuses("permission", lambda: store.ask("insert into about values('a', 'b')"))
-        self.assertEqual((self.count("fetch"), self.count("about")), (0, 0))
+        self.assertEqual((self.count("fetch"), self.count("about")), (0, 1))
         self.sql("pragma journal_mode=wal")
         self.save(made(60))
         self.assertEqual(self.sql("pragma journal_mode"), [("delete",)])

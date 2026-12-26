@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from argus.files import truth
+from argus.files import home, truth
 
 COLUMNS = ["Open", "High", "Low", "Close", "Volume", "Dividends", "Splits"]
 VERSION = 1
@@ -27,6 +27,7 @@ WAIT = 60               # seconds, for another program to finish
 BUSY = (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 BARRED = (sqlite3.SQLITE_PERM, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_AUTH)
 BROKEN = (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+UNFIT = (sqlite3.IntegrityError, sqlite3.DataError, sqlite3.ProgrammingError, sqlite3.InterfaceError)      # one ticker's own fault, not the file's or the disk's
 KEYS = {"source": ("name",), "fetch": ("id",), "price": ("ticker", "day", "fetch"), "reply": ("fetch",)}
 
 TABLES = """
@@ -60,10 +61,11 @@ where ticker = ?1 and gone = 0 and fetch = (select max(fetch) from price q
   where q.ticker = p.ticker and q.day = p.day and q.fetch <= ?2 and q.gone <= ?3
   and +q.fetch in (select id from fetch where ticker = ?1 and what = 'prices')) order by day"""
 
-# Each day's newest close, whichever kind sent it. A day that's gone has none, so it keeps its last.
+# Each day's newest close as of fetch ?2, whichever kind sent it. A day that's gone has none, so it keeps its last.
 CLOSES = """
 select day, close from price p
-where ticker = ? and fetch = (select max(fetch) from price q where q.ticker = p.ticker and q.day = p.day and q.close > 0) order by day"""
+where ticker = ?1 and fetch = (select max(fetch) from price q
+  where q.ticker = p.ticker and q.day = p.day and q.fetch <= ?2 and q.close > 0) order by day"""
 
 # SQLite takes a plain column, here gone, from the row with the max.
 HELD = """
@@ -163,9 +165,33 @@ def begin(con) -> None:
     con.execute(f"pragma user_version={VERSION}")
 
 
+def own(path: Path) -> bool:
+    """Whether this is the home's own file. Only that takes in the old files, never a copy or a test's."""
+    return path.resolve() == (home() / "argus.db").resolve()
+
+
+def move_in(con) -> None:
+    """Bring in what Argus kept before the store, and note the last fetch that came from it."""
+    from argus import move          # it needs this module first
+
+    def add(what: str, ticker: str, sent, facts: dict, at: datetime, said: list[str]) -> None:
+        con.execute("savepoint ticker")
+        try:
+            KEEP[what](con, ticker, sent, facts, stamp(at), said)
+        except Exception as error:
+            if isinstance(error, sqlite3.Error) and not isinstance(error, UNFIT):
+                raise Damaged(trouble(error)) from error        # the whole move has to stop
+            con.execute("rollback to ticker")
+            con.execute("release ticker")
+            raise
+        con.execute("release ticker")
+    move.everything(home(), add)
+    con.execute("insert into about select 'moved_upto', coalesce(max(id), 0) from fetch")
+
+
 @contextmanager
 def saving():
-    """One transaction, kept whole or not at all. The first ever also makes the file."""
+    """One transaction, kept whole or not at all. The first ever also makes the file, with the old files in it."""
     with plainly():
         path = place()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -176,6 +202,10 @@ def saving():
         con.execute("begin immediate")          # the others wait here, so what's held can't change under a save
         if not begun(con):
             begin(con)
+            if own(path):
+                move_in(con)
+            con.execute("commit")           # by itself, so a save that's refused can't undo it
+            con.execute("begin immediate")
         copied = con.execute("select value from about where key = 'copied_at'").fetchone()
         if copied:
             when = datetime.fromisoformat(copied[0])
@@ -184,17 +214,42 @@ def saving():
         con.execute("commit")
 
 
-@plainly()
-def ask(question: str, *values) -> list[tuple]:
-    """Read rows. No file is the same as no rows, and none is made."""
-    path = place()
+def answers(path: Path, question: str, values: tuple) -> list[tuple] | None:
+    """The answer, or None if there's no file or nothing was ever kept in it."""
     try:
         path.stat()             # exists() would call a folder Argus can't look in empty
     except FileNotFoundError:
-        return []
+        return None
     with opened(path, "rw") as con:
         con.execute("pragma query_only=on")     # not mode=ro, which can't put right a save that was killed
-        return con.execute(question, values).fetchall() if begun(con) else []
+        return con.execute(question, values).fetchall() if begun(con) else None
+
+
+@plainly()
+def ask(question: str, *values) -> list[tuple]:
+    """Read rows. No file is the same as no rows, and none is made unless there are old files to move into it."""
+    from argus import move          # it needs this module first
+    path = place()
+    got = answers(path, question, values)
+    if got is None and own(path) and move.found(home()):
+        with saving():
+            pass
+        got = answers(path, question, values)
+    return got or []
+
+
+def settle(ticker: str) -> None:
+    """Make sure a ticker's old files are in the store before they're deleted, or refuse."""
+    from argus import move          # it needs this module first
+    if not own(place()) and any(old.ticker == ticker and old.what != "closes" for old in move.found(home())):
+        raise Damaged(f"{ticker}'s old files haven't been moved into {truth()}, so it wasn't removed.")
+    ask("select 1")
+
+
+def moved_upto() -> int | None:
+    """The last fetch that came from the old files, or 0 if none did. None if this file never took them in."""
+    found = ask("select value from about where key = 'moved_upto'")
+    return int(found[0][0]) if found else None
 
 
 @cache
@@ -253,6 +308,40 @@ def moved(new: pd.Series, old: pd.Series) -> np.ndarray:
     return ~np.isclose(new, old.reindex(new.index), rtol=NOISE[0], atol=0)
 
 
+def keep_prices(con, ticker: str, frame: pd.DataFrame | None, facts: dict, at: str, said, source="yahoo") -> int:
+    fetch = add_fetch(con, source, "prices", ticker, at, facts, said)
+    if frame is None:
+        return fetch
+    new, old = frame[COLUMNS].astype(float), table(con.execute(PRICES, (ticker, NEWEST, 1)).fetchall())
+    same = np.isclose(new, old.reindex(new.index), rtol=NOISE, atol=0, equal_nan=True).all(axis=1) & new.index.isin(old.index)
+    beaten = (new.Close > 0) & moved(new.Close, line(con.execute(CLOSES, (ticker, NEWEST)).fetchall()))       # by a close since, so it's sent again
+    add_rows(con, ticker, fetch, new[~same | beaten])
+    con.executemany("insert into price(ticker, day, fetch, gone) values(?, ?, ?, 1)",
+                    [(ticker, day, fetch) for day in old.index.difference(new.index).strftime("%Y-%m-%d")])
+    return fetch
+
+
+def keep_closes(con, ticker: str, close: pd.Series, facts: dict, at: str, said, source="yahoo") -> int:
+    fetch = add_fetch(con, source, "closes", ticker, at, facts, said)
+    new = close[moved(close, line(con.execute(CLOSES, (ticker, NEWEST)).fetchall()))]
+    add_rows(con, ticker, fetch, new.astype(float).to_frame("Close").reindex(columns=COLUMNS))
+    return fetch
+
+
+def packed(reply: dict) -> bytes:
+    return gzip.compress(json.dumps(reply, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def keep_reply(con, ticker: str, body: bytes, facts: dict, at: str, said, source="yahoo", form="yahoo") -> int:
+    fetch = add_fetch(con, source, "reply", ticker, at, facts, said)
+    con.execute("insert into reply values(?, ?, ?)", (fetch, form, body))
+    return fetch
+
+
+KEEP = {"prices": keep_prices, "closes": keep_closes,
+        "reply": lambda con, ticker, figures, *rest: keep_reply(con, ticker, packed(figures), *rest, form="facts")}      # how the old files go in
+
+
 def save_prices(ticker: str, frame: pd.DataFrame | None, facts: dict, at: datetime, said=(), source="yahoo", seen=UNSAID) -> int:
     """Keep a whole history, writing only the days that changed. Days it lacks are marked gone. None is a download that wasn't kept, only what was said of it.
 
@@ -262,16 +351,7 @@ def save_prices(ticker: str, frame: pd.DataFrame | None, facts: dict, at: dateti
     with saving() as con:
         if seen is not UNSAID and seen != con.execute("select max(id) from fetch where ticker = ? and what = 'prices'", (ticker,)).fetchone()[0]:
             raise Moved(f"Another program has saved prices for {ticker}.")
-        fetch = add_fetch(con, source, "prices", ticker, at, facts, said)
-        if frame is None:
-            return fetch
-        new, old = frame[COLUMNS].astype(float), table(con.execute(PRICES, (ticker, NEWEST, 1)).fetchall())
-        same = np.isclose(new, old.reindex(new.index), rtol=NOISE, atol=0, equal_nan=True).all(axis=1) & new.index.isin(old.index)
-        beaten = (new.Close > 0) & moved(new.Close, line(con.execute(CLOSES, (ticker,)).fetchall()))       # by a close since, so it's sent again
-        add_rows(con, ticker, fetch, new[~same | beaten])
-        con.executemany("insert into price(ticker, day, fetch, gone) values(?, ?, ?, 1)",
-                        [(ticker, day, fetch) for day in old.index.difference(new.index).strftime("%Y-%m-%d")])
-    return fetch
+        return keep_prices(con, ticker, frame, facts, at, said, source)
 
 
 def save_closes(ticker: str, close: pd.Series, facts: dict, at: datetime, source="yahoo") -> int:
@@ -279,19 +359,14 @@ def save_closes(ticker: str, close: pd.Series, facts: dict, at: datetime, source
     check(close, facts)
     at = stamp(at)
     with saving() as con:
-        fetch = add_fetch(con, source, "closes", ticker, at, facts, ())
-        new = close[moved(close, line(con.execute(CLOSES, (ticker,)).fetchall()))]
-        add_rows(con, ticker, fetch, new.astype(float).to_frame("Close").reindex(columns=COLUMNS))
-    return fetch
+        return keep_closes(con, ticker, close, facts, at, (), source)
 
 
 def save_reply(ticker: str, reply: dict, at: datetime, form="yahoo", source="yahoo") -> int:
     """Keep a company reply as it was sent, except that JSON turns every key into text."""
-    at, body = stamp(at), gzip.compress(json.dumps(reply, ensure_ascii=False, separators=(",", ":")).encode())
+    at, body = stamp(at), packed(reply)
     with saving() as con:
-        fetch = add_fetch(con, source, "reply", ticker, at, dict.fromkeys(FACTS, ""), ())
-        con.execute("insert into reply values(?, ?, ?)", (fetch, form, body))
-    return fetch
+        return keep_reply(con, ticker, body, dict.fromkeys(FACTS, ""), at, (), source, form)
 
 
 def newest(ticker: str, what: str, upto: int | None = None) -> Fetch | None:
@@ -309,9 +384,9 @@ def prices(ticker: str, upto: int | None = None, gone=False) -> pd.DataFrame:
     return table(ask(PRICES, ticker, NEWEST if upto is None else upto, 0 if gone else 1))
 
 
-def closes(ticker: str) -> pd.Series:
-    """The newest close sent for every day there's been one, in a whole history or not."""
-    return line(ask(CLOSES, ticker))
+def closes(ticker: str, upto: int | None = None) -> pd.Series:
+    """The newest close sent for every day there's been one, in a whole history or not, as of a fetch."""
+    return line(ask(CLOSES, ticker, NEWEST if upto is None else upto))
 
 
 def reply(ticker: str, upto: int | None = None) -> tuple[Fetch, str, dict] | None:

@@ -1,4 +1,3 @@
-import json
 import os
 import sqlite3
 import tempfile
@@ -491,30 +490,6 @@ class TwoPrograms(Home):
         with mock.patch.object(store, "save_prices", side_effect=store.Moved) as save:
             self.assertEqual(self.refused(made()), "Another program keeps saving prices for SPY, so try again soon.")
         self.assertEqual((self.calls, save.call_count), (1, data.TRIES))
-
-
-class OldFiles(Home):
-    """What Argus kept before the store, still read when it's moved over."""
-    def write(self):
-        folder = data.folder("SPY")
-        folder.mkdir(parents=True, exist_ok=True)
-        made().to_csv(folder / "prices.csv")
-        (folder / "info.json").write_text(json.dumps(facts() | {"checked": NOW.isoformat(), "said": ["A note."]}))
-        return folder
-
-    def test_they_read_as_the_store_does(self):
-        self.write()
-        frame, info = data._old_files("SPY")
-        self.assertEqual(info, facts() | {"checked": NOW, "said": ["A note."]})
-        store.save_prices("SPY", frame, info, NOW)
-        pd.testing.assert_frame_equal(frame, store.prices("SPY"), check_exact=True)
-
-    def test_a_damaged_one_counts_as_none(self):
-        for name, text in [("prices.csv", ""), ("prices.csv", "Date,Open\nx,1\n"), ("info.json", "{half"),
-                           ("info.json", "[]"), ("info.json", '{"checked": 3}')]:
-            (self.write() / name).write_text(text)
-            with self.subTest(name=name, text=text):
-                self.assertIsNone(data._old_files("SPY"))
 
 
 class Adjust(unittest.TestCase):

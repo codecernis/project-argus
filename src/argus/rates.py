@@ -1,7 +1,6 @@
 """Exchange rates from Yahoo, saved so comparing works without the network.
 
 Everything goes through US dollars, because some of Yahoo's direct pairs are badly wrong."""
-import json
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -9,7 +8,6 @@ import numpy as np
 import pandas as pd
 
 from argus import data, store
-from argus.files import home
 
 WHOLE = {"GBp": ("GBP", 100), "ZAc": ("ZAR", 100), "USX": ("USD", 100), "ILA": ("ILS", 100)}      # quoted in hundredths
 NAMES = {"MYR": "ringgit", "USD": "US dollar", "SGD": "Singapore dollar", "EUR": "euro", "GBP": "pound", "JPY": "yen",
@@ -151,14 +149,3 @@ def save(currency: str, close: pd.Series, frame: pd.DataFrame, facts: dict, now:
             continue
         except (store.Late, store.Copy):
             return        # what's held has to do
-
-
-def _old_files(currency: str) -> tuple[datetime | None, pd.Series, pd.Series]:       # move.py will take this
-    """What was saved before the store: when fetched, tidied and as sent. A damaged one is as good as none."""
-    try:
-        saved = json.loads((home() / "rates" / f"{currency}.json").read_text(encoding="utf-8"))
-        raw = pd.Series(saved["close"], index=pd.to_datetime(saved["dates"], format="%Y-%m-%d"), dtype=float)
-        return datetime.fromisoformat(saved["checked"]), tidy(raw), raw
-    except (OSError, ValueError, KeyError, TypeError):
-        none = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
-        return None, none, none

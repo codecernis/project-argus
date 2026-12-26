@@ -1,4 +1,3 @@
-import json
 import os
 import sqlite3
 import time
@@ -479,24 +478,6 @@ class Tested(test_data.Home):
                 versions.setdefault(saved[1]["version"], saved[0])
         for version, frame in versions.items():
             pd.testing.assert_frame_equal(store.prices("MYR=X", version), frame, check_exact=True)
-
-
-class OldFiles(Home):
-    """What Argus kept before the store, still read when it's moved over."""
-    def write(self, text):
-        (self.home / "rates").mkdir(exist_ok=True)
-        (self.home / "rates/MYR.json").write_text(text)
-        return rates._old_files("MYR")
-
-    def test_they_read_as_they_did(self):
-        checked, tidied, raw = self.write(json.dumps({"checked": NOW.isoformat(), "dates": ["2026-12-01", "2026-12-02", "2026-12-03"], "close": [4.0, 13.0, 4.1]}))
-        self.assertEqual((checked, list(tidied), list(raw), str(raw.index[0].date())), (NOW, [4.0, 4.1], [4.0, 13.0, 4.1], "2026-12-01"))
-
-    def test_a_damaged_one_counts_as_none(self):
-        for text in ("{", "[]", '{"checked": 3}'):
-            with self.subTest(text):
-                checked, tidied, raw = self.write(text)
-                self.assertEqual((checked, len(tidied), len(raw)), (None, 0, 0))
 
 
 if __name__ == "__main__":

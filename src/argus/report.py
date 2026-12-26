@@ -117,9 +117,11 @@ def index() -> dict:
 
 
 def remove(ticker: str) -> bool:
-    path = data.folder(data.clean(ticker))
+    ticker = data.clean(ticker)
+    path = data.folder(ticker)
     if not path.exists():
         return False
+    data.settle(ticker)
     shutil.rmtree(path)
     index()
     return True

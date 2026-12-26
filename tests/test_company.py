@@ -208,15 +208,6 @@ class Get(Home):
         (self.home / "argus.db").write_bytes(b"not a database" * 100)
         self.assertIsNone(self.get(lambda t: raw()))
 
-    def test_the_old_files_read_as_they_did(self):
-        path = self.home / "tickers/AAA/facts.json"
-        self.assertIsNone(company._old_files("AAA"))
-        path.parent.mkdir(parents=True)
-        for text, want in (('{"years": [], "size": 1}', {"years": [], "size": 1}), ("{", None), ("[]", None), ('{"size": 1}', None)):
-            path.write_text(text)
-            with self.subTest(text):
-                self.assertEqual(company._old_files("AAA"), want)
-
     def test_a_failure_with_nothing_saved(self):
         self.assertIsNone(self.get(self.broken))
         self.assertIsNone(self.get(company.nothing))

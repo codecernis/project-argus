@@ -1,5 +1,4 @@
 """One ticker's prices: download, check, save, and read as of a version."""
-import json
 import logging
 import re
 from contextlib import contextmanager
@@ -320,19 +319,10 @@ def at(ticker: str, version: int | None = None) -> Prices:
     return build(ticker, *held(fetch), fetch.at)
 
 
-def _old_files(ticker: str) -> tuple[pd.DataFrame, dict] | None:       # move.py will take this
-    """What was saved before the store. A damaged one is as good as none."""
-    try:
-        info = json.loads((folder(ticker) / "info.json").read_text(encoding="utf-8"))
-        info["checked"] = datetime.fromisoformat(info["checked"]).astimezone(timezone.utc)
-        frame = pd.read_csv(folder(ticker) / "prices.csv", index_col=0)
-        frame.index = pd.to_datetime(frame.index, format="%Y-%m-%d")
-        texts = [info[key] for key in ("name", "kind", "currency", "timezone")] + list(info["said"])
-        if list(frame.columns) != COLUMNS or frame.empty or not all(isinstance(t, str) for t in texts):
-            return None
-        return frame.astype(float), info
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+@plainly()
+def settle(ticker: str) -> None:
+    """Make sure a ticker's folder holds nothing the store lacks, or refuse."""
+    store.settle(ticker)
 
 
 def today(zone: str, now: datetime):
