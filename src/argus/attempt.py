@@ -37,7 +37,7 @@ class Prices:
             raise Trouble(STALE) from error
         key = ticker, self.version or data.newest(ticker)
         if key != self.key:
-            p = data.at(*key)
+            p = data.at(ticker, self.version)
             self.frame, self.market, self.key = data.adjust(p.frame), p.market, key
         if str(self.frame.index[-1].date()) != through:
             raise Trouble(STALE)
