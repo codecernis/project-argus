@@ -61,7 +61,7 @@ private func sent(_ c: WatchCommand) throws -> [String: Any] {
 
 @Test func whatUpdatingWouldChangeIsSaid() {
     #expect(banks.change(to: ["U11.SI", "1155.KL"], in: "MYR") == nil)
-    #expect(banks.change(to: ["1155.KL", "SPY", "MU"], in: "USD") == "Takes out U11.SI. Adds SPY and MU. Changes it to USD.")
+    #expect(banks.change(to: ["1155.KL", "SPY", "MU"], in: "USD") == "Takes out U11.SI. Adds SPY and MU. Changes it to USD. Loses the mix.")
 }
 
 @Test func aListSaidAndShortened() {

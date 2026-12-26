@@ -97,7 +97,7 @@ final class Watching: ObservableObject {
     func save(_ c: Comparing, over list: Watchlist?) {
         let tickers = c.picks.map(\.ticker), typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard tickers.count > 1 else { return }
-        let command = list?.updated(tickers: tickers, currency: c.currency) ?? .save(id: nil, name: name, tickers: tickers, currency: c.currency, mix: nil)
+        let command = list?.updated(tickers: tickers, currency: c.currency, mix: c.split) ?? .save(id: nil, name: name, tickers: tickers, currency: c.currency, mix: c.split)
         refusal = nil
         change(command) { [self] problem in
             if let problem { return refusal = problem }
@@ -163,8 +163,8 @@ struct SavePill: View {
 
     var body: some View {
         if c.picks.count > 1 {
-            let list = w.list(c.list), saved = list?.holds(c.picks.map(\.ticker), in: c.currency) == true
-            let help = saved ? "Saved as \(list?.name ?? ""). Press to save again or make a copy" : "Save these tickers and the currency as a watchlist"
+            let list = w.list(c.list), saved = list?.holds(c.picks.map(\.ticker), in: c.currency, mix: c.split) == true
+            let help = saved ? "Saved as \(list?.name ?? ""). Press to save again or make a copy" : c.split == nil ? "Save these tickers and the currency as a watchlist" : "Save these tickers, the currency and the mix as a watchlist"
             Button { if w.saving { w.closeCard() } else { c.close(); w.openCard() } } label: { Label(saved ? "Saved" : "Save", systemImage: saved ? "checkmark" : "bookmark") }
                 .buttonStyle(Pill()).help(help).accessibilityLabel(saved ? "Saved as \(list?.name ?? "")" : "Save as a watchlist")
                 .accessibilityHint("Opens a card with a name to fill in").accessibilityFocused($here).focused($focused).onChange(of: w.saving) { if !w.saving { (here, focused) = (true, true) } }
@@ -209,8 +209,8 @@ private struct SaveCard: View {
         VStack(alignment: .leading, spacing: 10) {
             if let list {
                 Button { w.save(c, over: list) } label: { Label("Update \"\(shortened(list.name, to: 28))\"", systemImage: "arrow.triangle.2.circlepath") }
-                    .buttonStyle(Pill()).disabled(w.busy).help("Save what's here over \(list.name)").accessibilityLabel("Update \(list.name)").accessibilityHint(list.change(to: c.picks.map(\.ticker), in: c.currency) ?? "Nothing has changed")
-                if let change = list.change(to: c.picks.map(\.ticker), in: c.currency) { Text(change).font(.system(size: 12)).whole() }
+                    .buttonStyle(Pill()).disabled(w.busy).help("Save what's here over \(list.name)").accessibilityLabel("Update \(list.name)").accessibilityHint(list.change(to: c.picks.map(\.ticker), in: c.currency, mix: c.split) ?? "Nothing has changed")
+                if let change = list.change(to: c.picks.map(\.ticker), in: c.currency, mix: c.split) { Text(change).font(.system(size: 12)).whole() }
             }
             TextField("", text: $w.name).textFieldStyle(.plain).focused($typing)
                 .background(alignment: .leading) { if w.name.isEmpty { Text(list == nil ? "Name this watchlist" : "Or a new name").foregroundStyle(Theme.subtext).accessibilityHidden(true) } }
@@ -226,7 +226,7 @@ private struct SaveCard: View {
                 if w.busy { ProgressView().controlSize(.small).accessibilityLabel("Saving") }
             }
             if let refusal = w.refusal { warning(refusal).font(.system(size: 12)) }
-            quiet("Saves the tickers and the currency, to open together again from the first page. Not the results.")
+            quiet("Saves the tickers\(c.split == nil ? " and the currency" : ", the currency and the mix"), to open together again from the first page. Not the results.")
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.mantle, in: .rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.raised)).shadow(color: .black.opacity(0.45), radius: 24, y: 8)
