@@ -203,15 +203,15 @@ def at_the_time(prices: pd.DataFrame, info: dict, when: datetime) -> pd.DataFram
     return prices[~later].assign(Close=prices.Close * splits[splits > 0].prod())
 
 
-def held(ticker: str, prices: pd.DataFrame) -> dict | None:
-    """The figures from the newest reply that can still be read, as they were when it came."""
-    found = store.reply(ticker)
+def held(ticker: str, prices: pd.DataFrame, upto: int | None = None) -> tuple[store.Fetch, dict] | None:
+    """The newest reply that can still be read, as of a fetch, and its figures as they were when it came."""
+    found = store.reply(ticker, upto)
     while found:
         fetch, form, reply = found
         if form == "facts":         # from before the store, which kept only the figures
-            return reply
+            return fetch, reply
         try:
-            return tidy(reply, at_the_time(prices, reply["info"], fetch.at), fetch.at)
+            return fetch, tidy(reply, at_the_time(prices, reply["info"], fetch.at), fetch.at)
         except Exception:
             found = store.reply(ticker, fetch.id - 1)
     return None
@@ -247,7 +247,7 @@ def get(ticker: str, kind: str, prices: pd.DataFrame, now: datetime | None = Non
         pass        # not saved or not readable, so what's held has to do
     try:
         if (last := held(ticker, prices)) is not None:
-            return last
+            return last[1]
         cut = came and came[0]          # not saved, as it would pass for a whole one
         return tidy(plain(cut), prices, now) if cut and cut["info"].get("currency") else None
     except Exception:

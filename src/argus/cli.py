@@ -1,5 +1,6 @@
 """argus run, list, remove, check, data and new."""
 import argparse
+import json
 import keyword
 import os
 import re
@@ -9,7 +10,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from argus import attempt, collect, company, compare, data, lookahead, move, report, search, store, watch
+from argus import attempt, collect, company, compare, data, door, lookahead, move, report, search, store, watch
 from argus.files import home, truth
 from argus.strategy import FOLDER, find
 
@@ -236,6 +237,12 @@ def summary(say) -> int:
     return 0
 
 
+def agent(args, folder, download, now, say) -> int:
+    answer = door.answer(args.words, sys.stdin)
+    say(json.dumps(answer, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+    return 1 if answer["trouble"] else 0
+
+
 def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=out, figures=company.nothing) -> int:
     parser = argparse.ArgumentParser(prog="argus", description="Tests simple trading rules on any ticker, without letting them see the future.")
     commands = parser.add_subparsers(required=True, metavar="command")
@@ -266,6 +273,9 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
     either.add_argument("--collect", nargs="*", metavar="TICKER", help="download these, or with none the whole list, slowly")
     either.add_argument("--check-move", action="store_true", help="compare the files from before with what was moved out of them")
     p.set_defaults(go=holds)
+    p = commands.add_parser("agent", help="answer an AI agent, in JSON. Start with argus agent --list", prefix_chars="\0", add_help=False)      # no options, so every mistake is answered in JSON
+    p.add_argument("words", nargs="*")
+    p.set_defaults(go=agent)
     p = commands.add_parser("new", help="write a starter strategy file")
     p.add_argument("name")
     p.set_defaults(go=new)

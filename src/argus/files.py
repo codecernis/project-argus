@@ -16,13 +16,17 @@ def truth() -> Path:
     return Path(custom) if custom else home() / "argus.db"
 
 
-def write_json(path: Path, data) -> None:
+def write_text(path: Path, text: str) -> None:
     """Swap the finished file in, so nobody ever reads half of one."""
     path.parent.mkdir(parents=True, exist_ok=True)
     handle, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")     # one each, for threads too
     try:
         with open(handle, "w", encoding="utf-8") as file:
-            file.write(json.dumps(data, separators=(",", ":"), allow_nan=False))
+            file.write(text)
         os.replace(temp, path)
     finally:
         Path(temp).unlink(missing_ok=True)
+
+
+def write_json(path: Path, data) -> None:
+    write_text(path, json.dumps(data, separators=(",", ":"), allow_nan=False))
