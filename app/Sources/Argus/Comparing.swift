@@ -172,6 +172,7 @@ final class Comparing: ObservableObject {
         let all = unfinished
         work = Task {
             for (i, ticker) in all.enumerated() where has(ticker) {
+                if Task.isCancelled { return }        // left before it could start
                 let one = Engine()
                 engine = one
                 testing = Running(ticker: ticker, at: i + 1, of: all.count, line: "Starting")
@@ -184,6 +185,7 @@ final class Comparing: ObservableObject {
                 unfinished.removeAll { $0 == ticker }
                 if let problem { drop(ticker, because: problem) } else { ran.insert(ticker); finished() }
             }
+            if Task.isCancelled { return }
             (work, testing, engine, unfinished) = (nil, nil, nil, [])
             ask()
         }
