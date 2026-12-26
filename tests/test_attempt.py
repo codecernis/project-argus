@@ -1,14 +1,17 @@
 import json
 import threading
 import unittest
+from datetime import timedelta
+from unittest import mock
 
 import numpy as np
 
-from argus import attempt, data, report, strategy
+from argus import attempt, report, store, strategy
+from argus.files import write_json
 from argus.market import Market
 from argus.walk import simulate
 from tests.made_up import prices
-from tests.test_report import NOW, Home, feed
+from tests.test_report import FACTS, NOW, Home, feed
 
 FUND = Market(252, 5)
 
@@ -80,14 +83,43 @@ class Answers(Home):
                 self.assertNotIn("\n", got["trouble"])
         self.assertTrue(attempt.answer({}, attempt.Prices())["trouble"])
 
-    def test_nothing_is_written_and_new_prices_are_noticed(self):
+    def test_nothing_is_written(self):
         before = {p: p.stat().st_mtime_ns for p in self.home.rglob("*")}
         saved = attempt.Prices()
         self.assertIsNone(attempt.answer(self.ask, saved, self.folder)["trouble"])
         self.assertEqual({p: p.stat().st_mtime_ns for p in self.home.rglob("*")}, before)
-        path = self.home / "tickers/AAA/prices.csv"
-        path.write_text("\n".join(path.read_text().splitlines()[:-1]) + "\n")
-        self.assertIn("Test it again", attempt.answer(self.ask, saved, self.folder)["trouble"])
+
+    def newer(self):
+        store.save_prices("AAA", feed(1700)("AAA")[0], FACTS, NOW + timedelta(days=1))
+
+    def test_sliders_use_the_prices_that_were_tested(self):
+        before = self.reply()
+        self.newer()
+        self.assertEqual(self.reply(), before)
+
+    def test_a_result_that_names_no_prices_uses_the_newest(self):
+        before, path = self.reply(), self.home / "tickers/AAA/result.json"
+        del self.result["data"]
+        write_json(path, self.result)
+        self.assertEqual(self.reply(), before)
+        self.newer()
+        self.assertEqual(self.reply()["trouble"], attempt.STALE)
+
+    def test_prices_are_read_once_until_the_result_names_others(self):
+        saved = attempt.Prices()
+        with mock.patch.object(store, "prices", wraps=store.prices) as read:
+            for values in ([63], [64], [65]):
+                self.assertIsNone(attempt.answer(self.ask | {"values": values}, saved, self.folder)["trouble"])
+            self.assertEqual(read.call_count, 1)
+            again = report.run("AAA", self.folder, feed(1700), NOW + timedelta(days=1), self.said.append)
+            read.reset_mock()
+            self.assertEqual(attempt.answer(self.ask, saved, self.folder)["trouble"], attempt.STALE)
+            self.assertIsNone(attempt.answer(self.ask | {"through": again["through"]}, saved, self.folder)["trouble"])
+            self.assertEqual(read.call_count, 1)
+
+    def test_prices_no_longer_held_are_said(self):
+        (self.home / "argus.db").unlink()
+        self.assertIn("Test it again", self.reply()["trouble"])
 
     def test_a_line_in_and_a_line_out(self):
         said, both = [], threading.Event()

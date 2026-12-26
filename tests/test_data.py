@@ -1,4 +1,6 @@
+import json
 import os
+import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -7,7 +9,8 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from argus import data
+from argus import data, store
+from argus.files import truth
 
 NOW = datetime(2030, 1, 1, 12, tzinfo=timezone.utc)
 LATER = NOW + timedelta(days=1)
@@ -254,6 +257,7 @@ class Length(Home):
         said = self.refused(made(807), ticker="nvda")
         self.assertEqual(said, "NVDA needs 5 years of daily prices, and has 3.2.")
         self.assertFalse(data.folder("NVDA").exists())
+        self.assertFalse(truth().exists())
 
     def test_never_says_it_has_5_when_refused(self):
         self.assertIn("has 4.9.", self.refused(made(1259)))
@@ -302,9 +306,10 @@ class Saved(Home):
         df = made(1600)
         put(df, 10, "Close", 0.0)
         self.get(df)
-        folder = data.folder("SPY")
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["info.json", "prices.csv"])
-        self.assertEqual(len(pd.read_csv(folder / "prices.csv")), 1600)
+        self.assertEqual(len(store.prices("SPY")), 1600)
+        fetch = store.latest("SPY")
+        self.assertEqual({key: getattr(fetch, key) for key in store.FACTS}, facts())
+        self.assertEqual((fetch.at, fetch.said), (NOW, []))
 
     def test_checked_today_is_not_downloaded_again(self):
         first = self.get(made())
@@ -320,20 +325,64 @@ class Saved(Home):
         self.get(made(), NOW.replace(hour=23) + timedelta(hours=2))
         self.assertEqual(self.calls, 3)
 
-    def test_damaged_copy_counts_as_none(self):
-        for name, text in [("prices.csv", ""), ("prices.csv", "Date,Open\nx,1\n"), ("info.json", "{half"),
-                           ("info.json", "[]"), ("info.json", '{"checked": 3}')]:
-            self.get(made(), LATER)
-            (data.folder("SPY") / name).write_text(text)
-            with self.subTest(name=name, text=text):
-                before = self.calls
-                self.assertEqual(len(self.get(made(), LATER).frame), 1400)
-                self.assertEqual(self.calls, before + 1)
-                self.assertIn("network", self.damaged_offline(name, text))
+    def test_a_damaged_store_is_said(self):
+        self.get(made())
+        truth().write_bytes(b"not a database" * 100)
+        for use in (lambda: self.get(made(), LATER), lambda: self.get(data.Offline(), LATER), lambda: data.at("SPY", 1)):
+            with self.assertRaisesRegex(data.NoData, "is damaged, so put a backup back"):
+                use()
 
-    def damaged_offline(self, name, text):
-        (data.folder("SPY") / name).write_text(text)
-        return self.refused(data.Offline(), now=LATER)
+    def test_a_save_that_fails_is_said(self):
+        with mock.patch.object(store, "save_prices", side_effect=store.Damaged("The disk is full, so nothing was saved.")):
+            self.assertEqual(self.refused(made()), "The disk is full, so nothing was saved.")
+
+    def test_a_newer_download_already_saved_is_used(self):
+        self.get(made(1500), LATER)
+        got = self.get(made(), NOW)
+        self.assertEqual((len(got.frame), got.version), (1500, store.latest("SPY").id))
+        self.assertIn("Argus already has a newer download for SPY, from 2 January 2030, so this one wasn't saved.", got.notes)
+
+    def test_a_copy_answers_from_what_it_holds(self):
+        first = self.get(made())
+        con = sqlite3.connect(truth(), autocommit=True)
+        con.execute("insert into about values('copied_at', ?)", (NOW.isoformat(),))
+        con.close()
+        said = "This is a copy of the data from 1 January 2030, so nothing can be saved to it."
+        got = self.get(made(1500), LATER)
+        self.assertEqual((len(got.frame), got.version), (1400, first.version))
+        self.assertIn(said, got.notes)
+        self.assertEqual(self.refused(made(), ticker="NEW"), said)
+
+    def test_an_old_version_reads_as_it_was(self):
+        first = self.get(made())
+        second = self.get(made(1500), LATER)
+        self.assertGreater(second.version, first.version)
+        for was in (first, second):
+            again = data.at("spy", was.version)
+            pd.testing.assert_frame_equal(again.frame, was.frame)
+            self.assertEqual((again.notes, again.version, again.market), (was.notes, was.version, was.market))
+        self.assertEqual(data.at("SPY").version, second.version)
+
+    def test_a_version_that_is_not_held_is_refused(self):
+        self.get(made())
+        for ticker, version in (("SPY", 2), ("SPY", 0), ("NEW", 1), ("NEW", None)):
+            with self.subTest(ticker, version=version), self.assertRaisesRegex(data.NoData, f"doesn't have the prices .* {ticker}"):
+                data.at(ticker, version)
+
+    def test_the_answer_is_what_is_held(self):
+        first = self.get(made())
+        noisy = made()
+        noisy[PRICES] *= 1 + 5e-8           # rounding noise, which the store passes over
+        pd.testing.assert_frame_equal(self.get(noisy, LATER).frame, first.frame, check_exact=True)
+
+    def test_a_short_download_is_not_kept_as_truth(self):
+        self.get(made())
+        got = self.get(made().iloc[5:], LATER)
+        fetch = store.latest("SPY")
+        self.assertEqual((fetch.at, fetch.id), (LATER, got.version))
+        self.assertIn(fetch.said[0], got.notes)
+        self.assertIn("fewer days", fetch.said[0])
+        self.assertEqual(len(store.prices("SPY")), 1400)
 
     def test_no_network_uses_the_saved_copy(self):
         self.get(made())
@@ -344,11 +393,13 @@ class Saved(Home):
     def test_no_network_and_no_copy(self):
         self.assertIn("is the network on?", self.refused(data.Offline()))
         self.assertFalse(data.folder("SPY").exists())
+        self.assertFalse(truth().exists())
 
     def test_unknown_ticker(self):
         self.assertEqual(self.refused(data.unknown("SPY")),
                          "Yahoo has no daily prices for SPY. Check the spelling, or it may have stopped trading.")
         self.assertFalse(data.folder("SPY").exists())
+        self.assertFalse(truth().exists())
 
     def test_yahoo_forgetting_a_saved_ticker_keeps_the_copy(self):
         self.get(made())
@@ -394,13 +445,29 @@ class Saved(Home):
         self.refused(bad, now=LATER)
         self.assertEqual(len(self.get(data.Offline(), LATER).frame), 1400)
 
-    def test_a_save_that_dies_leaves_no_half_file(self):
-        self.get(made())
-        before = (data.folder("SPY") / "prices.csv").read_bytes()
-        with mock.patch("os.replace", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
-            self.get(made(1500), LATER)
-        self.assertEqual((data.folder("SPY") / "prices.csv").read_bytes(), before)
-        self.assertEqual(len(list(data.folder("SPY").iterdir())), 2)
+
+class OldFiles(Home):
+    """What Argus kept before the store, still read when it's moved over."""
+    def write(self):
+        folder = data.folder("SPY")
+        folder.mkdir(parents=True, exist_ok=True)
+        made().to_csv(folder / "prices.csv")
+        (folder / "info.json").write_text(json.dumps(facts() | {"checked": NOW.isoformat(), "said": ["A note."]}))
+        return folder
+
+    def test_they_read_as_the_store_does(self):
+        self.write()
+        frame, info = data._old_files("SPY")
+        self.assertEqual(info, facts() | {"checked": NOW, "said": ["A note."]})
+        store.save_prices("SPY", frame, info, NOW)
+        pd.testing.assert_frame_equal(frame, store.prices("SPY"), check_exact=True)
+
+    def test_a_damaged_one_counts_as_none(self):
+        for name, text in [("prices.csv", ""), ("prices.csv", "Date,Open\nx,1\n"), ("info.json", "{half"),
+                           ("info.json", "[]"), ("info.json", '{"checked": 3}')]:
+            (self.write() / name).write_text(text)
+            with self.subTest(name=name, text=text):
+                self.assertIsNone(data._old_files("SPY"))
 
 
 class Adjust(unittest.TestCase):

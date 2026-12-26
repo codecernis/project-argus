@@ -1,9 +1,8 @@
-"""One ticker's prices: download, check, save."""
+"""One ticker's prices: download, check, save, and read as of a version."""
 import json
 import logging
-import os
 import re
-import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,11 +11,12 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from argus.files import home, write_json
+from argus import store
+from argus.files import home
 from argus.market import Market, days_in_year
 
 PRICES = ["Open", "High", "Low", "Close"]
-COLUMNS = PRICES + ["Volume", "Dividends", "Splits"]
+COLUMNS = store.COLUMNS
 COSTS = {"ETF": 3.0, "MUTUALFUND": 3.0, "EQUITY": 5.0, "CRYPTOCURRENCY": 15.0,
          "FUTURE": 3.0, "CURRENCY": 3.0, "INDEX": 3.0}
 STOPPED = pd.Timedelta(days=15)     # longer than any holiday
@@ -41,6 +41,7 @@ class Prices:
     notes: list[str]
     market: Market
     jump: pd.Timestamp | None = None        # a day whose price may be a mistake
+    version: int | None = None              # the fetch these are as of. None only while a download is being checked
 
     @property
     def years(self) -> float:
@@ -218,7 +219,7 @@ def build(ticker: str, raw: pd.DataFrame, info: dict, now: datetime) -> Prices:
     kind = info["kind"]
     leap = jump(frame, kind)
     got = Prices(ticker, info["name"], kind, info["currency"], frame,
-                 [note for note in (cut, missing, fakes, huge(frame, leap), widened, repeated(frame)) if note], Market(days, COSTS.get(kind, 5.0)), leap)
+                 [note for note in (cut, missing, fakes, huge(frame, leap), widened, repeated(frame)) if note], Market(days, COSTS.get(kind, 5.0)), leap, info.get("version"))
     if got.short:
         got.notes.append(f"Only {got.years} years of prices, so these results are shaky.")
     if pd.Timestamp(now.date()) - frame.index[-1] > STOPPED:
@@ -258,8 +259,45 @@ def compare(new: pd.DataFrame, old: pd.DataFrame) -> tuple[pd.DataFrame, list[st
     return new, [f"Yahoo has changed {moved} old closing {prices}, and the new ones are used."] if moved else []
 
 
+@contextmanager
+def plainly():
+    """The store's troubles, said the way a refused ticker is."""
+    try:
+        yield
+    except store.Damaged as error:
+        raise NoData(str(error)) from error
+
+
+def held(fetch: store.Fetch) -> tuple[pd.DataFrame, dict]:
+    return store.prices(fetch.ticker, fetch.id), {key: getattr(fetch, key) for key in store.FACTS} | {
+        "checked": fetch.at, "said": fetch.said, "version": fetch.id}
+
+
+@plainly()
 def load(ticker: str) -> tuple[pd.DataFrame, dict] | None:
-    """The saved copy. A damaged one is as good as none."""
+    """The newest prices held."""
+    fetch = store.latest(ticker)
+    return held(fetch) if fetch else None
+
+
+@plainly()
+def save(ticker: str, frame: pd.DataFrame, info: dict) -> int:
+    """Keep a download, and give its version."""
+    return store.save_prices(ticker, frame, info, info["checked"], info["said"])
+
+
+@plainly()
+def at(ticker: str, version: int | None = None) -> Prices:
+    """The prices exactly as one fetch left them, or the newest ones. Never downloads."""
+    ticker = clean(ticker)
+    fetch = store.newest(ticker, "prices", version)
+    if fetch is None or version not in (None, fetch.id):
+        raise NoData(f"Argus doesn't have the prices this needs for {ticker}. Test it again.")
+    return build(ticker, *held(fetch), fetch.at)
+
+
+def _old_files(ticker: str) -> tuple[pd.DataFrame, dict] | None:       # move.py will take this
+    """What was saved before the store. A damaged one is as good as none."""
     try:
         info = json.loads((folder(ticker) / "info.json").read_text(encoding="utf-8"))
         info["checked"] = datetime.fromisoformat(info["checked"]).astimezone(timezone.utc)
@@ -273,26 +311,18 @@ def load(ticker: str) -> tuple[pd.DataFrame, dict] | None:
         return None
 
 
-def save(ticker: str, frame: pd.DataFrame, info: dict) -> None:
-    """Swap finished files in, so a killed or second process never leaves half of one."""
-    path = folder(ticker)
-    path.mkdir(parents=True, exist_ok=True)
-    handle, temp = tempfile.mkstemp(dir=path, prefix=".prices.", suffix=".tmp")
-    os.close(handle)
-    try:
-        frame.to_csv(temp)
-        os.replace(temp, path / "prices.csv")
-    finally:
-        Path(temp).unlink(missing_ok=True)
-    write_json(path / "info.json", info | {"checked": info["checked"].isoformat()})
-
-
 def today(zone: str, now: datetime):
     """The date at the exchange."""
     try:
         return now.astimezone(ZoneInfo(zone)).date()
     except (KeyError, ValueError):
         return now.astimezone(timezone.utc).date()
+
+
+def fallback(ticker: str, saved: tuple[pd.DataFrame, dict], why: str, now: datetime) -> Prices:
+    """The newest prices held, and why they had to do."""
+    frame, info = saved
+    return build(ticker, frame, info | {"said": info["said"] + [why]}, now)
 
 
 def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
@@ -310,19 +340,23 @@ def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
             if isinstance(error, NoData):
                 raise
             raise NoData(f"Couldn't reach Yahoo for {ticker}; is the network on?") from error
-        old, info = saved
         why = "Couldn't reach Yahoo" if isinstance(error, Offline) else "Yahoo sent nothing this time"
-        info["said"] = info["said"] + [f"{why}, so this uses the prices saved on {day(info['checked'])}."]
-        return build(ticker, old, info, now)
+        return fallback(ticker, saved, f"{why}, so this uses the prices saved on {day(saved[1]['checked'])}.", now)
     frame, said = finished(frame, facts["timezone"], now), []
     if saved:
         frame, said = compare(frame, saved[0])
     if frame.empty:
         raise unknown(ticker)
     info = facts | {"checked": now, "said": said}
-    got = build(ticker, frame, info, now)      # a refused ticker raises here, before anything is written
-    save(ticker, frame, info)
-    return got
+    build(ticker, frame, info, now)      # a refused ticker raises here, before anything is written
+    try:
+        version = save(ticker, frame, info)
+    except (store.Late, store.Copy) as error:
+        saved = load(ticker)        # again, as another program may have just saved it
+        if not saved:
+            raise NoData(str(error)) from error
+        return fallback(ticker, saved, str(error), now)
+    return at(ticker, version)      # what's held, which passes over rounding noise, so the version gives this answer again
 
 
 def adjust(frame: pd.DataFrame) -> pd.DataFrame:
