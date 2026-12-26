@@ -1,6 +1,6 @@
 # Argus 5.8: compare tickers. Handover
 
-Written 26 December 2026 from an interview with Kyle, for a fresh session to build from alone while he's out. **Nothing is built. Building starts when Kyle says yes to this document, and that yes is the only checkpoint.**
+Written 26 December 2026 from an interview with Kyle, for a fresh session to build from alone while he's out. **Kyle said yes on 26 December ("do as you will"), and asked for a team of Sonnets and steady reviews. There are no more checkpoints.** He's out and can't answer questions or permission prompts.
 
 **Decided** means Kyle chose it. **Call** means Claude did, and he can overrule it. Copy the calls into `DECISIONS.md`.
 
@@ -20,10 +20,18 @@ It fails, even if it works, if it reads as advice, if a number in it disagrees w
 - **Use a copy of the data:** `cp -R ~/Library/Application\ Support/Argus <scratch>` and set `ARGUS_HOME` to it. Never test against the real folder.
 - This takes the number 5.8. The options work planned as 5.8 becomes 5.9.
 
+## A session with it
+
+Written by Claude, as the walk-through to build and review against. Kyle has NVDA open and wonders about Maybank instead. He presses **Compare** and adds 1155.KL, then SPY. Maybank was tested by an older Argus, so it's tested again while he watches. The chart shows all three from 100, in ringgit. He reads that NVDA grew most and fell furthest, and sees how much of its growth was the dollar. "Do they move together?" tells him NVDA and SPY often do, so owning both spreads less than it seems. He opens **Strategies** and sees which rules beat just holding on more than one. He opens **Mix**, drags NVDA down, and watches the worst drop shrink along with the growth. He saves it as "Maybe". Next week it's a tile on the opening page.
+
+"Suits me" means he can say, in his own words, how much each one grew, how far it fell, and which fall he could live with. Argus never answers it for him.
+
 ## Decided
 
 | Topic | Kyle's choice |
 |---|---|
+| Team | Built by Sonnet subagents, with the main session planning, checking and merging |
+| Reviews | After every stage: trader experience, user design and experience, and beginner accessibility |
 | Purpose | All three questions, not one |
 | In this version | Comparison, watchlists and mixes. Not options |
 | Currency | Prices as `Base \| Comparison`. The comparison currency can be changed, at the latest rate |
@@ -135,10 +143,32 @@ Each stage ends with its tests passing, pictures looked at, a commit, and its `P
 ## How to work
 
 - Follow Hand-offs in Kyle's `CLAUDE.md`: `writing-plans` without its review, `test-driven-development`, then build. Settle the JSON between engine and app first, and commit an example file both sides test against.
-- With that fixed, stage 1 splits in two: engine, and app against the example. Two Sonnet subagents, each in its own worktree, is the most that helps. Merge and check their work yourself.
-- After stage 1 and again at the end, a fresh Opus agent that didn't build it reviews the money maths and tries to break the window. Fix what it finds and log it in `CHECKS.md`.
+- **Sonnet subagents build.** The main session plans, writes the engine-to-app example, re-runs every check itself, and merges. Pass `model: sonnet` each time. Small joins and fixes the main session can do itself.
+- Run them side by side only on separate files, each in its own worktree cut from `feat/compare`. Stage 1 splits into the engine and the app. Later stages split the same way if both halves are sizeable. More builders than that would share files.
+- Give each one its files, its check, and the decisions it can't change. Send failed work back once, then fix it yourself.
 - **Downloads covered by Kyle's yes:** daily prices, company figures and exchange rates from Yahoo, through Argus's own code. Nothing else.
+- **Nobody can answer a prompt.** Stay with what the session is already allowed to do: this repo, scratch copies, Argus's own Yahoo downloads, tests and builds. If something is blocked, don't look for a way round it. Write it down, and carry on with what doesn't need it. Kyle's "do as you will" doesn't cover pushing, new packages, other downloads, or changing settings.
+- **Save as you go.** Commit after every finished piece and keep `docs/STATUS.md` current, so a flat battery or a stopped session loses little.
 - Decide and log. If one item stays stuck after three different attempts, write down what was tried and move to what doesn't depend on it.
+
+## Reviews, after every stage
+
+Three fresh Sonnet subagents, side by side, none of whom built the stage. They only read and report. Each gets the walk-through above, this stage's pictures from `--shots`, a copy of the data, and the same brief every time, so rounds can be compared. Save the three briefs in `docs/reviews/2026-12-compare/` before stage 1 is reviewed, and each round's findings beside them.
+
+| Reviewer | Plays | Tries to | Must answer |
+|---|---|---|---|
+| **Trader experience** | Someone who trades weekly and distrusts backtests | Choose between NVDA, MU and SPY, then between NVDA and 1155.KL | Which figure would I check elsewhere, and does it match? What's missing that I'd leave the app for? Does anything flatter a strategy or hide a cost, a currency or a short history? |
+| **User design and experience** | A Mac app designer who knows Argus 5.7 | Every path: add, remove, change currency, strategies, mix, save, reopen, go back, at every window size | Is the next step obvious? Does it look and move like the rest of Argus? What's crowded, cut off, inconsistent, or a dead end? What happens when empty, loading, failed or offline? |
+| **Beginner accessibility** | Someone who has never bought a share | Say in their own words what each part of the page means, using only what's on it | Which words did I not know, and did the **?** help? What did I read wrongly? Did anything sound like "buy this"? Also: VoiceOver labels, keyboard only, contrast, colour-blind safe lines, Reduce Motion, small text |
+
+- Each finding has where it is, what happened, why it matters to that person, and a grade: **blocks** (misleads, or stops the task), **should fix**, or **idea**.
+- **A stage isn't proven while a "blocks" stands.** Fix those and the "should fix" ones, then have the reviewer who found them look again. At most two rounds a stage. What's left goes in `docs/STATUS.md`, and a "blocks" that survives means the stage isn't merged.
+- Ideas go in `IDEAS.md`. A finding that goes against something Kyle decided is logged for him, not acted on.
+- When two reviewers disagree, being understood correctly beats being complete, and detail goes behind a **?**. Log it.
+- Every fault fixed gets a row in `CHECKS.md` with its check. `PROOF.md` gets each round's counts.
+- They're role-played, not real people. `PROOF.md` says so.
+
+**The sums get their own check,** because none of those three would catch a wrong one: after stages 1, 2 and 4, a fresh Opus subagent looks for errors in the money, dates and rates, and for look-ahead. This is Claude's call.
 
 ## Done means
 
@@ -155,7 +185,8 @@ Put evidence for each in `PROOF.md`, by stage, with what it doesn't show.
 | 7 | With four saved tickers and saved rates, the first answer takes under 2 seconds, and a new currency, range or weight under 0.3. Measured in the app |
 | 8 | `--shots` draws every new view at 1900, 1280, 900, 566 and 418 wide, with 2, 4, 6 and 8 tickers. Look at each one: nothing cut off, no tags touching |
 | 9 | Driven in the real window on a copy of the data: add, remove, change currency, save, reopen, drag weights, Escape, Back, Stop, and quit with no engine left running |
-| 10 | No new wording reads as advice. The reviewer checks for it by name |
+| 10 | No new wording reads as advice. The beginner reviewer checks for it by name |
+| 11 | All three reviews ran on every stage merged, their findings are saved, and no "blocks" is open |
 
 Leave for Kyle, unticked: can you answer the three questions in a minute? Is the four-ticker table too crowded? Do you trust the ringgit figures?
 
