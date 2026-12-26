@@ -2,13 +2,13 @@ import AppKit
 import ArgusCore
 import SwiftUI
 
-/// `Argus --shots FOLDER [TICKER,TICKER] [NAME,NAME]`: draws set-up states to PNG files and quits. With names, only the ones that end in them. `compare` or `watch` in place of tickers draws only the comparisons, or only the watchlists. It runs no engine,
+/// `Argus --shots FOLDER [TICKER,TICKER] [NAME,NAME]`: draws set-up states to PNG files and quits. With names, only the ones that end in them. `compare`, `watch` or `mix` in place of tickers draws only the comparisons, the watchlists or the mixes. It runs no engine,
 /// and draws the window's own view, so it needs no screen recording permission.
 func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [String] = []) {
     Motion.still = true
     let home = Home.standard, wanted = only?.split(separator: ",").map(String.init)
-    let comparing = only == "compare", watching = only == "watch"
-    let tickers = ((try? home.index())?.tickers.map(\.ticker) ?? []).filter { !comparing && !watching && wanted?.contains($0) ?? true }
+    let comparing = only == "compare", watching = only == "watch", mixing = only == "mix"
+    let tickers = ((try? home.index())?.tickers.map(\.ticker) ?? []).filter { !comparing && !watching && !mixing && wanted?.contains($0) ?? true }
     let some = [Found(ticker: "GLD", name: "Gold, as a fund", kind: "Commodities"), Found(ticker: "GC=F", name: "Gold futures", kind: "Commodities"),
                 Found(ticker: "GOLD", name: "Gold.com, Inc.", exchange: "NYSE", kind: "Shares"), Found(ticker: "GDX", name: "VanEck Gold Miners ETF", exchange: "NYSE", kind: "Funds")]
     var states: [(String, Double, Double, Model)] = []
@@ -104,6 +104,10 @@ func takeShots(_ window: NSWindow, into folder: String, only: String?, named: [S
     if watching || only == nil {
         if watching { states = [] }
         watchShots(home) { add($0, $1, $2, home: $3, $4) }
+    }
+    if mixing || only == nil {
+        if mixing { states = [] }
+        mixShots(home) { add($0, $1, $2, home: $3, $4) }
     }
 
     try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
@@ -216,6 +220,51 @@ private func watchShots(_ home: Home, _ add: (String, Double, Double, Home, (Mod
         card("save", nil, "", nil)
         card("refused", nil, "banks", "You already have a watchlist called \"Banks\".")
         card("update", made("4", many[0].name, names.map(\.0) + ["TSLA"]), "", nil)
+    }
+}
+
+/// Mixes over ARGUS_HOME/compare-shots/2.json, 3.json and 4.json. The figures are made up from each reply's own lines, as the engine's example is laid out.
+private func mixShots(_ home: Home, _ add: (String, Double, Double, Home, (Model) -> Void) -> Void) {
+    let read = { (name: String) in (try? Data(contentsOf: home.url.appendingPathComponent("compare-shots/\(name).json"))).flatMap { try? JSONDecoder().decode(Compared.self, from: $0) } }
+    func made(_ r: Compared, _ weights: [Int], from start: Int = 0, note: String? = nil) -> Mixed {
+        let lines = r.tickers.map { t in (t.line ?? []).dropFirst(start) }.map { l in l.map { $0 / (l.first ?? 1) * 100 } }
+        let dates = Array(r.dates.dropFirst(start)), years = Double(daysBetween(dates[0], r.to) ?? 365) / 365.25
+        let figures = { (l: [Double]) -> (growth: Double, annual: Double, drop: Double) in
+            var top = 0.0, drop = 0.0
+            for v in l { top = max(top, v); drop = min(drop, v / top - 1) }
+            let all = (l.last ?? 100) / 100
+            return (all - 1, pow(all, 1 / years) - 1, drop)
+        }
+        let line = dates.indices.map { i in zip(lines, weights).reduce(0) { $0 + $1.0[i] * Double($1.1) / 100 } }
+        let parts = zip(r.tickers, lines).map { t, l in let f = figures(l); return Mixed.Part(ticker: t.ticker, line: l, growth: f.growth, annual: f.annual, drop: f.drop) }
+        let ends = zip(lines, weights).map { ($0.last ?? 0) * Double($1) }, all = ends.reduce(0, +), f = figures(line)
+        return Mixed(from: dates[0], to: r.to, note: note, dates: dates, currency: r.currency, converted: r.converted, tickers: parts, line: line,
+                     growth: f.growth, annual: f.annual, drop: f.drop, today: ends.map { $0 / all }, resets: 5, cost: 0.0004)
+    }
+    for (w, h) in [(1900.0, 1000.0), (1280, 860), (900, 640), (566, 1067), (418, 1067)] {
+        let size = Int(w)
+        func page(_ name: String, _ r: Compared, _ weights: [Int], tall: Double? = nil, _ set: @escaping (Model, Watchlist.Mix) -> Void) {
+            add("mix-\(name)-\(size)", w, tall ?? h, home) { m in
+                m.page = .compare
+                m.comparing.pretend(r.tickers.map { ($0.ticker, $0.name) }, reply: r)
+                set(m, Watchlist.Mix(weights: weights, strategy: "hold", reset: true))
+            }
+        }
+        for (n, weights) in [("2", [60, 40]), ("3", [35, 35, 30]), ("4", [40, 30, 20, 10])] {
+            guard let r = read(n), r.tickers.count == weights.count else { continue }
+            page(n, r, weights) { $0.comparing.pretend(mix: $1, answer: made(r, weights)) }
+        }
+        guard let r = read("3") else { continue }
+        let weights = [35, 35, 30], late = made(r, weights, from: r.dates.count / 3, note: "Starts later, when \(r.tickers[1].ticker)'s Momentum test does.")
+        page("late", r, weights) { m, mix in m.comparing.pretend(mix: .init(weights: mix.weights, strategy: "momentum", reset: false), answer: late) }
+        // Tall enough for the "?" and what's behind it.
+        page("help", r, weights, tall: 1500) { m, mix in
+            m.comparing.pretend(mix: mix, answer: made(r, weights))
+            m.open["help/compare-mix"] = true
+        }
+        page("loading", r, weights) { $0.comparing.pretend(mix: $1, waiting: true) }
+        page("waiting", r, weights) { $0.comparing.pretend(mix: $1, answer: made(r, [60, 20, 20]), waiting: true) }
+        page("trouble", r, weights) { m, mix in m.comparing.pretend(mix: .init(weights: mix.weights, strategy: "momentum", reset: true), trouble: "\(r.tickers[0].ticker) wasn't tested with Momentum.") }
     }
 }
 
