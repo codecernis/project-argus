@@ -1,0 +1,911 @@
+{
+ "full": {
+  "id": 2,
+  "trouble": null,
+  "untested": [],
+  "range": "5Y",
+  "currency": "MYR",
+  "converted": true,
+  "from": "2021-12-27",
+  "to": "2026-12-24",
+  "notes": [
+   "Starts June 2020, when MP does."
+  ],
+  "rates": [
+   {
+    "currency": "USD",
+    "rate": 4.1671,
+    "date": "2026-12-24"
+   }
+  ],
+  "dates": [
+   "2021-12-27",
+   "2023-06-30",
+   "2025-01-02",
+   "2026-12-24"
+  ],
+  "tickers": [
+   {
+    "ticker": "NVDA",
+    "name": "NVIDIA Corporation",
+    "kind": "EQUITY",
+    "currency": "USD",
+    "coin": "USD",
+    "through": "2026-12-24",
+    "ran": "2026-12-26T03:23:10+00:00",
+    "price": 141.83,
+    "price_in": 591.02,
+    "growth": 3.61,
+    "growth_in": 3.58,
+    "rate": -0.0065,
+    "drop": -0.66,
+    "drop_in": -0.64,
+    "swing": 0.52,
+    "line": [
+     100.0,
+     140.2,
+     455.1,
+     458.0
+    ],
+    "page": {
+     "from": "2021-12-27",
+     "to": "2026-12-24",
+     "growth": 3.61,
+     "drop": -0.66
+    },
+    "lately": {
+     "close": 141.83,
+     "month": 0.021,
+     "average_50": 137.57510000000002,
+     "average_200": 127.64700000000002,
+     "bad_month": -0.084,
+     "move_20": 0.014,
+     "move_year": 0.017,
+     "volume": 0.62,
+     "low": 85.098,
+     "high": 148.9215
+    },
+    "company": {
+     "date": "2026-12-26",
+     "currency": "USD",
+     "reports_in": "USD",
+     "sector": "Technology",
+     "industry": "Semiconductors",
+     "category": null,
+     "about": null,
+     "size": 3400000000000.0,
+     "pe": 38.2,
+     "loss": false,
+     "bank": false,
+     "debt": 8600000000.0,
+     "spare": 97000000000.0,
+     "spare_to": "2026-10-31",
+     "cash": 60000000000.0,
+     "shares": null,
+     "quarter": null,
+     "holdings": [],
+     "yield": 0.0003,
+     "payout": null,
+     "fee": null,
+     "next": null,
+     "years": [
+      {
+       "end": "2026-01-31",
+       "sales": 210000000000.0,
+       "profit": 120000000000.0,
+       "pe": 40.0,
+       "loss": false
+      }
+     ]
+    },
+    "notes": []
+   },
+   {
+    "ticker": "1155.KL",
+    "name": "Malayan Banking Berhad",
+    "kind": "EQUITY",
+    "currency": "MYR",
+    "coin": "MYR",
+    "through": "2026-12-24",
+    "ran": "2026-12-26T03:23:10+00:00",
+    "price": 10.9,
+    "price_in": null,
+    "growth": 0.71,
+    "growth_in": null,
+    "rate": null,
+    "drop": -0.14,
+    "drop_in": null,
+    "swing": 0.13,
+    "line": [
+     100.0,
+     109.5,
+     150.3,
+     171.0
+    ],
+    "page": {
+     "from": "2021-12-27",
+     "to": "2026-12-24",
+     "growth": 0.71,
+     "drop": -0.14
+    },
+    "lately": {
+     "close": 10.9,
+     "month": 0.021,
+     "average_50": 10.573,
+     "average_200": 9.81,
+     "bad_month": -0.084,
+     "move_20": 0.014,
+     "move_year": 0.017,
+     "volume": 0.62,
+     "low": 6.54,
+     "high": 11.445
+    },
+    "company": {
+     "date": "2026-12-26",
+     "currency": "MYR",
+     "reports_in": "MYR",
+     "sector": "Technology",
+     "industry": "Semiconductors",
+     "category": null,
+     "about": null,
+     "size": 130000000000.0,
+     "pe": 12.4,
+     "loss": false,
+     "bank": true,
+     "debt": 8600000000.0,
+     "spare": 97000000000.0,
+     "spare_to": "2026-10-31",
+     "cash": 60000000000.0,
+     "shares": null,
+     "quarter": null,
+     "holdings": [],
+     "yield": 0.056,
+     "payout": null,
+     "fee": null,
+     "next": null,
+     "years": [
+      {
+       "end": "2026-01-31",
+       "sales": 210000000000.0,
+       "profit": 120000000000.0,
+       "pe": 40.0,
+       "loss": false
+      }
+     ]
+    },
+    "notes": []
+   },
+   {
+    "ticker": "SPY",
+    "name": "SPDR S&P 500 ETF Trust",
+    "kind": "ETF",
+    "currency": "USD",
+    "coin": "USD",
+    "through": "2026-12-24",
+    "ran": "2026-12-26T03:23:10+00:00",
+    "price": 690.12,
+    "price_in": 2875.8,
+    "growth": 0.58,
+    "growth_in": 0.57,
+    "rate": -0.0065,
+    "drop": -0.24,
+    "drop_in": -0.23,
+    "swing": 0.17,
+    "line": [
+     100.0,
+     101.3,
+     133.0,
+     157.0
+    ],
+    "page": {
+     "from": "2021-12-27",
+     "to": "2026-12-24",
+     "growth": 0.58,
+     "drop": -0.24
+    },
+    "lately": {
+     "close": 690.12,
+     "month": 0.021,
+     "average_50": 669.4164,
+     "average_200": 621.1080000000001,
+     "bad_month": -0.084,
+     "move_20": 0.014,
+     "move_year": 0.017,
+     "volume": 0.62,
+     "low": 414.072,
+     "high": 724.6260000000001
+    },
+    "company": {
+     "date": "2026-12-26",
+     "currency": "USD",
+     "reports_in": "USD",
+     "sector": null,
+     "industry": null,
+     "category": "Large Blend",
+     "about": null,
+     "size": null,
+     "pe": 27.1,
+     "loss": false,
+     "bank": false,
+     "debt": null,
+     "spare": null,
+     "spare_to": null,
+     "cash": null,
+     "shares": null,
+     "quarter": null,
+     "holdings": [
+      {
+       "name": "NVIDIA Corp",
+       "share": 0.078
+      }
+     ],
+     "yield": 0.011,
+     "payout": null,
+     "fee": 0.000945,
+     "next": null,
+     "years": []
+    },
+    "notes": []
+   }
+  ],
+  "pairs": {
+   "from": "2021-12-27",
+   "all": [
+    {
+     "a": "NVDA",
+     "b": "1155.KL",
+     "weeks": 260,
+     "together": 0.12
+    },
+    {
+     "a": "NVDA",
+     "b": "SPY",
+     "weeks": 260,
+     "together": 0.68
+    },
+    {
+     "a": "1155.KL",
+     "b": "SPY",
+     "weeks": 40,
+     "together": null
+    }
+   ]
+  },
+  "grid": {
+   "from": "2022-06-22",
+   "note": "The strategies start June 2022, because their first two years go on learning.",
+   "hold": [
+    4.1,
+    0.66,
+    0.61
+   ],
+   "strategies": [
+    {
+     "id": "momentum",
+     "name": "Momentum",
+     "description": "Holds while the price is higher than it was some time ago.",
+     "growth": [
+      4.6,
+      0.31,
+      0.66
+     ]
+    },
+    {
+     "id": "breakout",
+     "name": "Breakout",
+     "description": "Buys when the price passes its highest in some time.",
+     "growth": [
+      2.2,
+      null,
+      0.4
+     ]
+    }
+   ]
+  },
+  "rank": null
+ },
+ "rank": {
+  "id": 4,
+  "trouble": null,
+  "untested": [],
+  "range": "5Y",
+  "currency": "MYR",
+  "converted": true,
+  "from": "2012-07-02",
+  "to": "2026-12-24",
+  "notes": [
+   "Starts July 2012, when TSLA's strategies do."
+  ],
+  "rates": [],
+  "dates": [],
+  "tickers": [
+   {
+    "ticker": "NVDA",
+    "name": "NVIDIA Corporation",
+    "kind": "EQUITY",
+    "currency": "USD",
+    "coin": "USD",
+    "through": "2026-12-24",
+    "ran": "2026-12-26T03:23:10+00:00",
+    "price": 141.83,
+    "price_in": null,
+    "growth": null,
+    "growth_in": null,
+    "rate": null,
+    "drop": null,
+    "drop_in": null,
+    "swing": null,
+    "line": null,
+    "page": null,
+    "lately": {
+     "close": 141.83,
+     "month": 0.021,
+     "average_50": 137.57510000000002,
+     "average_200": 127.64700000000002,
+     "bad_month": -0.084,
+     "move_20": 0.014,
+     "move_year": 0.017,
+     "volume": 0.62,
+     "low": 85.098,
+     "high": 148.9215
+    },
+    "company": {
+     "date": "2026-12-26",
+     "currency": "USD",
+     "reports_in": "USD",
+     "sector": "Technology",
+     "industry": "Semiconductors",
+     "category": null,
+     "about": null,
+     "size": 3400000000000.0,
+     "pe": 38.2,
+     "loss": false,
+     "bank": false,
+     "debt": 8600000000.0,
+     "spare": 97000000000.0,
+     "spare_to": "2026-10-31",
+     "cash": 60000000000.0,
+     "shares": null,
+     "quarter": null,
+     "holdings": [],
+     "yield": 0.0003,
+     "payout": null,
+     "fee": null,
+     "next": null,
+     "years": [
+      {
+       "end": "2026-01-31",
+       "sales": 210000000000.0,
+       "profit": 120000000000.0,
+       "pe": 40.0,
+       "loss": false
+      }
+     ]
+    },
+    "notes": []
+   },
+   {
+    "ticker": "1155.KL",
+    "name": "NVIDIA Corporation",
+    "kind": "EQUITY",
+    "currency": "USD",
+    "coin": "USD",
+    "through": "2026-12-24",
+    "ran": "2026-12-26T03:23:10+00:00",
+    "price": 141.83,
+    "price_in": null,
+    "growth": null,
+    "growth_in": null,
+    "rate": null,
+    "drop": null,
+    "drop_in": null,
+    "swing": null,
+    "line": null,
+    "page": null,
+    "lately": {
+     "close": 141.83,
+     "month": 0.021,
+     "average_50": 137.57510000000002,
+     "average_200": 127.64700000000002,
+     "bad_month": -0.084,
+     "move_20": 0.014,
+     "move_year": 0.017,
+     "volume": 0.62,
+     "low": 85.098,
+     "high": 148.9215
+    },
+    "company": {
+     "date": "2026-12-26",
+     "currency": "USD",
+     "reports_in": "USD",
+     "sector": "Technology",
+     "industry": "Semiconductors",
+     "category": null,
+     "about": null,
+     "size": 3400000000000.0,
+     "pe": 38.2,
+     "loss": false,
+     "bank": false,
+     "debt": 8600000000.0,
+     "spare": 97000000000.0,
+     "spare_to": "2026-10-31",
+     "cash": 60000000000.0,
+     "shares": null,
+     "quarter": null,
+     "holdings": [],
+     "yield": 0.0003,
+     "payout": null,
+     "fee": null,
+     "next": null,
+     "years": [
+      {
+       "end": "2026-01-31",
+       "sales": 210000000000.0,
+       "profit": 120000000000.0,
+       "pe": 40.0,
+       "loss": false
+      }
+     ]
+    },
+    "notes": []
+   },
+   {
+    "ticker": "SPY",
+    "name": "NVIDIA Corporation",
+    "kind": "EQUITY",
+    "currency": "USD",
+    "coin": "USD",
+    "through": "2026-12-24",
+    "ran": "2026-12-26T03:23:10+00:00",
+    "price": 141.83,
+    "price_in": null,
+    "growth": null,
+    "growth_in": null,
+    "rate": null,
+    "drop": null,
+    "drop_in": null,
+    "swing": null,
+    "line": null,
+    "page": null,
+    "lately": {
+     "close": 141.83,
+     "month": 0.021,
+     "average_50": 137.57510000000002,
+     "average_200": 127.64700000000002,
+     "bad_month": -0.084,
+     "move_20": 0.014,
+     "move_year": 0.017,
+     "volume": 0.62,
+     "low": 85.098,
+     "high": 148.9215
+    },
+    "company": {
+     "date": "2026-12-26",
+     "currency": "USD",
+     "reports_in": "USD",
+     "sector": "Technology",
+     "industry": "Semiconductors",
+     "category": null,
+     "about": null,
+     "size": 3400000000000.0,
+     "pe": 38.2,
+     "loss": false,
+     "bank": false,
+     "debt": 8600000000.0,
+     "spare": 97000000000.0,
+     "spare_to": "2026-10-31",
+     "cash": 60000000000.0,
+     "shares": null,
+     "quarter": null,
+     "holdings": [],
+     "yield": 0.0003,
+     "payout": null,
+     "fee": null,
+     "next": null,
+     "years": [
+      {
+       "end": "2026-01-31",
+       "sales": 210000000000.0,
+       "profit": 120000000000.0,
+       "pe": 40.0,
+       "loss": false
+      }
+     ]
+    },
+    "notes": []
+   },
+   {
+    "ticker": "MU",
+    "name": "NVIDIA Corporation",
+    "kind": "EQUITY",
+    "currency": "USD",
+    "coin": "USD",
+    "through": "2026-12-24",
+    "ran": "2026-12-26T03:23:10+00:00",
+    "price": 141.83,
+    "price_in": null,
+    "growth": null,
+    "growth_in": null,
+    "rate": null,
+    "drop": null,
+    "drop_in": null,
+    "swing": null,
+    "line": null,
+    "page": null,
+    "lately": {
+     "close": 141.83,
+     "month": 0.021,
+     "average_50": 137.57510000000002,
+     "average_200": 127.64700000000002,
+     "bad_month": -0.084,
+     "move_20": 0.014,
+     "move_year": 0.017,
+     "volume": 0.62,
+     "low": 85.098,
+     "high": 148.9215
+    },
+    "company": {
+     "date": "2026-12-26",
+     "currency": "USD",
+     "reports_in": "USD",
+     "sector": "Technology",
+     "industry": "Semiconductors",
+     "category": null,
+     "about": null,
+     "size": 3400000000000.0,
+     "pe": 38.2,
+     "loss": false,
+     "bank": false,
+     "debt": 8600000000.0,
+     "spare": 97000000000.0,
+     "spare_to": "2026-10-31",
+     "cash": 60000000000.0,
+     "shares": null,
+     "quarter": null,
+     "holdings": [],
+     "yield": 0.0003,
+     "payout": null,
+     "fee": null,
+     "next": null,
+     "years": [
+      {
+       "end": "2026-01-31",
+       "sales": 210000000000.0,
+       "profit": 120000000000.0,
+       "pe": 40.0,
+       "loss": false
+      }
+     ]
+    },
+    "notes": []
+   },
+   {
+    "ticker": "AAPL",
+    "name": "NVIDIA Corporation",
+    "kind": "EQUITY",
+    "currency": "USD",
+    "coin": "USD",
+    "through": "2026-12-24",
+    "ran": "2026-12-26T03:23:10+00:00",
+    "price": 141.83,
+    "price_in": null,
+    "growth": null,
+    "growth_in": null,
+    "rate": null,
+    "drop": null,
+    "drop_in": null,
+    "swing": null,
+    "line": null,
+    "page": null,
+    "lately": {
+     "close": 141.83,
+     "month": 0.021,
+     "average_50": 137.57510000000002,
+     "average_200": 127.64700000000002,
+     "bad_month": -0.084,
+     "move_20": 0.014,
+     "move_year": 0.017,
+     "volume": 0.62,
+     "low": 85.098,
+     "high": 148.9215
+    },
+    "company": {
+     "date": "2026-12-26",
+     "currency": "USD",
+     "reports_in": "USD",
+     "sector": "Technology",
+     "industry": "Semiconductors",
+     "category": null,
+     "about": null,
+     "size": 3400000000000.0,
+     "pe": 38.2,
+     "loss": false,
+     "bank": false,
+     "debt": 8600000000.0,
+     "spare": 97000000000.0,
+     "spare_to": "2026-10-31",
+     "cash": 60000000000.0,
+     "shares": null,
+     "quarter": null,
+     "holdings": [],
+     "yield": 0.0003,
+     "payout": null,
+     "fee": null,
+     "next": null,
+     "years": [
+      {
+       "end": "2026-01-31",
+       "sales": 210000000000.0,
+       "profit": 120000000000.0,
+       "pe": 40.0,
+       "loss": false
+      }
+     ]
+    },
+    "notes": []
+   },
+   {
+    "ticker": "TSLA",
+    "name": "NVIDIA Corporation",
+    "kind": "EQUITY",
+    "currency": "USD",
+    "coin": "USD",
+    "through": "2026-12-24",
+    "ran": "2026-12-26T03:23:10+00:00",
+    "price": 141.83,
+    "price_in": null,
+    "growth": null,
+    "growth_in": null,
+    "rate": null,
+    "drop": null,
+    "drop_in": null,
+    "swing": null,
+    "line": null,
+    "page": null,
+    "lately": {
+     "close": 141.83,
+     "month": 0.021,
+     "average_50": 137.57510000000002,
+     "average_200": 127.64700000000002,
+     "bad_month": -0.084,
+     "move_20": 0.014,
+     "move_year": 0.017,
+     "volume": 0.62,
+     "low": 85.098,
+     "high": 148.9215
+    },
+    "company": {
+     "date": "2026-12-26",
+     "currency": "USD",
+     "reports_in": "USD",
+     "sector": "Technology",
+     "industry": "Semiconductors",
+     "category": null,
+     "about": null,
+     "size": 3400000000000.0,
+     "pe": 38.2,
+     "loss": false,
+     "bank": false,
+     "debt": 8600000000.0,
+     "spare": 97000000000.0,
+     "spare_to": "2026-10-31",
+     "cash": 60000000000.0,
+     "shares": null,
+     "quarter": null,
+     "holdings": [],
+     "yield": 0.0003,
+     "payout": null,
+     "fee": null,
+     "next": null,
+     "years": [
+      {
+       "end": "2026-01-31",
+       "sales": 210000000000.0,
+       "profit": 120000000000.0,
+       "pe": 40.0,
+       "loss": false
+      }
+     ]
+    },
+    "notes": []
+   },
+   {
+    "ticker": "U11.SI",
+    "name": "NVIDIA Corporation",
+    "kind": "EQUITY",
+    "currency": "USD",
+    "coin": "USD",
+    "through": "2026-12-24",
+    "ran": "2026-12-26T03:23:10+00:00",
+    "price": 141.83,
+    "price_in": null,
+    "growth": null,
+    "growth_in": null,
+    "rate": null,
+    "drop": null,
+    "drop_in": null,
+    "swing": null,
+    "line": null,
+    "page": null,
+    "lately": {
+     "close": 141.83,
+     "month": 0.021,
+     "average_50": 137.57510000000002,
+     "average_200": 127.64700000000002,
+     "bad_month": -0.084,
+     "move_20": 0.014,
+     "move_year": 0.017,
+     "volume": 0.62,
+     "low": 85.098,
+     "high": 148.9215
+    },
+    "company": {
+     "date": "2026-12-26",
+     "currency": "USD",
+     "reports_in": "USD",
+     "sector": "Technology",
+     "industry": "Semiconductors",
+     "category": null,
+     "about": null,
+     "size": 3400000000000.0,
+     "pe": 38.2,
+     "loss": false,
+     "bank": false,
+     "debt": 8600000000.0,
+     "spare": 97000000000.0,
+     "spare_to": "2026-10-31",
+     "cash": 60000000000.0,
+     "shares": null,
+     "quarter": null,
+     "holdings": [],
+     "yield": 0.0003,
+     "payout": null,
+     "fee": null,
+     "next": null,
+     "years": [
+      {
+       "end": "2026-01-31",
+       "sales": 210000000000.0,
+       "profit": 120000000000.0,
+       "pe": 40.0,
+       "loss": false
+      }
+     ]
+    },
+    "notes": []
+   }
+  ],
+  "pairs": null,
+  "grid": null,
+  "rank": {
+   "years": 14.5,
+   "hold": [
+    0.61,
+    0.07,
+    0.14,
+    0.31,
+    0.24,
+    0.41,
+    0.09
+   ],
+   "typical": [
+    -0.12,
+    0.01,
+    -0.04,
+    -0.06,
+    -0.05,
+    null,
+    0.0
+   ],
+   "strategies": [
+    {
+     "id": "momentum",
+     "name": "Momentum",
+     "description": "Holds while the price is higher than it was some time ago.",
+     "above": [
+      -0.1,
+      0.012,
+      -0.03,
+      -0.05,
+      -0.04,
+      null,
+      0.004
+     ]
+    },
+    {
+     "id": "breakout",
+     "name": "Breakout",
+     "description": "Buys when the price passes its highest in some time.",
+     "above": [
+      -0.14,
+      0.008,
+      -0.05,
+      -0.07,
+      -0.06,
+      null,
+      -0.004
+     ]
+    }
+   ],
+   "wins": [
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "tested": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    0,
+    2
+   ],
+   "tries": 12,
+   "expected": 0.12,
+   "lucky": 2
+  }
+ },
+ "mix": {
+  "id": 3,
+  "trouble": null,
+  "mix": {
+   "from": "2021-12-27",
+   "to": "2026-12-24",
+   "note": null,
+   "dates": [
+    "2021-12-27",
+    "2023-06-30",
+    "2025-01-02",
+    "2026-12-24"
+   ],
+   "currency": "MYR",
+   "converted": true,
+   "tickers": [
+    {
+     "ticker": "NVDA",
+     "line": [
+      100.0,
+      139.8,
+      454.0,
+      457.1
+     ],
+     "growth": 3.571,
+     "annual": 0.356,
+     "drop": -0.64
+    },
+    {
+     "ticker": "1155.KL",
+     "line": [
+      100.0,
+      109.4,
+      150.0,
+      170.2
+     ],
+     "growth": 0.702,
+     "annual": 0.112,
+     "drop": -0.14
+    }
+   ],
+   "line": [
+    100.0,
+    127.6,
+    310.2,
+    331.4
+   ],
+   "growth": 2.314,
+   "annual": 0.271,
+   "drop": -0.41,
+   "today": [
+    0.6,
+    0.4
+   ],
+   "resets": 5,
+   "cost": 0.0004
+  }
+ }
+}
