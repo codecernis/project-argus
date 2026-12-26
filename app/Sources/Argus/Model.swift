@@ -348,7 +348,7 @@ final class Model: ObservableObject {
     /// Escape closes one thing at a time.
     func escape() {
         if page == .compare {
-            if watching.saving, comparing.picks.count > 1 { watching.closeCard() } else if comparing.adding { comparing.close() } else if comparing.strategy != nil { comparing.strategy = nil } else if comparing.panel { comparing.panel = false } else if comparing.testing != nil { comparing.stop() } else { back() }
+            if watching.saving, comparing.picks.count > 1 { watching.closeCard() } else if comparing.adding { comparing.close() } else if comparing.strategy != nil { comparing.strategy = nil } else if comparing.panel { comparing.panel = false } else if comparing.mixShown { comparing.mixing = false } else if comparing.testing != nil { comparing.stop() } else { back() }
             return
         }
         switch closes(chosen: selected != nil, panel: panel, full: full) {

@@ -16,20 +16,31 @@ public struct Watchlist: Codable, Sendable, Equatable, Identifiable {
     public var mix: Mix?
     public init(id: String, name: String, tickers: [String], currency: String, mix: Mix? = nil) { (self.id, self.name, self.tickers, self.currency, self.mix) = (id, name, tickers, currency, mix) }
 
-    /// Whether this is still what's saved. The order doesn't matter, only what's in it.
-    public func holds(_ tickers: [String], in currency: String) -> Bool { currency == self.currency && Set(tickers) == Set(self.tickers) }
+    /// Whether this is still what's saved. The order doesn't matter, only what's in it. A mix that was never opened counts as unchanged.
+    public func holds(_ tickers: [String], in currency: String, mix: Mix? = nil) -> Bool {
+        currency == self.currency && Set(tickers) == Set(self.tickers) && (mix == nil || same(mix!, for: tickers))
+    }
 
-    /// Saving over this one. The mix's weights go by the tickers' order, so the same tickers keep both.
-    public func updated(tickers: [String], currency: String) -> WatchCommand {
+    /// Whether a split of these tickers is the saved one, ticker by ticker.
+    private func same(_ other: Mix, for tickers: [String]) -> Bool {
+        guard let mine = mix, mine.strategy == other.strategy, mine.reset == other.reset else { return false }
+        return Dictionary(zip(self.tickers, mine.weights)) { a, _ in a } == Dictionary(zip(tickers, other.weights)) { a, _ in a }
+    }
+
+    /// Saving over this one. A mix that was opened goes with its own order of tickers. Otherwise the saved weights go by the list's order, so the same tickers keep both.
+    public func updated(tickers: [String], currency: String, mix: Mix? = nil) -> WatchCommand {
+        if let mix { return .save(id: id, name: name, tickers: tickers, currency: currency, mix: mix) }
         let same = Set(tickers) == Set(self.tickers)
-        return .save(id: id, name: name, tickers: same ? self.tickers : tickers, currency: currency, mix: same ? mix : nil)
+        return .save(id: id, name: name, tickers: same ? self.tickers : tickers, currency: currency, mix: same ? self.mix : nil)
     }
 
     /// What updating it would change, so a ticker that was only left out isn't lost without a word.
-    public func change(to tickers: [String], in currency: String) -> String? {
+    public func change(to tickers: [String], in currency: String, mix: Mix? = nil) -> String? {
         let words = { (all: [String]) in all.formatted(.list(type: .and).locale(Locale(identifier: "en_GB"))) }
         let new = tickers.filter { !self.tickers.contains($0) }, gone = self.tickers.filter { !tickers.contains($0) }
-        let said = [gone.isEmpty ? nil : "Takes out \(words(gone)).", new.isEmpty ? nil : "Adds \(words(new)).", currency == self.currency ? nil : "Changes it to \(currency)."].compactMap(\.self)
+        let split: String? = if let mix { self.mix == nil ? "Adds the mix." : same(mix, for: tickers) ? nil : "Changes the mix." }
+            else { self.mix != nil && !(new.isEmpty && gone.isEmpty) ? "Loses the mix." : nil }
+        let said = [gone.isEmpty ? nil : "Takes out \(words(gone)).", new.isEmpty ? nil : "Adds \(words(new)).", currency == self.currency ? nil : "Changes it to \(currency).", split].compactMap(\.self)
         return said.isEmpty ? nil : said.joined(separator: " ")
     }
 

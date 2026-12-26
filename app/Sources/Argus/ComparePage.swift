@@ -16,7 +16,7 @@ struct ComparePage: Explains {
     private let fade = 12.0
     private var inside: Double { window.width - Space.edge * 2 }
     /// Only an answer with a grid has strategies to show.
-    private var panel: Bool { c.panel && c.reply?.grid != nil }
+    private var panel: Bool { c.panel && c.reply?.grid != nil || c.mixShown }
     private var beside: Bool { panel && compareBeside(inside, c.picks.count) }
     private var content: Double { pageWidth(inside, panel: beside) }
 
@@ -29,7 +29,12 @@ struct ComparePage: Explains {
                 HStack(alignment: .top, spacing: Space.cards) {
                     page.disabled(panel && !beside).accessibilityHidden(panel && !beside)
                         .transaction(value: panel) { if !glides { $0.animation = nil } }
-                    if beside, let r = c.reply { turning { scrolling { ComparePanel(m: m, c: c, r: r, width: panelWidth(inside)) } }.frame(width: panelWidth(inside)).transition(slide) }
+                    if beside, let r = c.reply {
+                        Group {
+                            if c.mixShown { MixPanel(m: m, c: c, r: r).padding(.top, fade).padding(.bottom, -Space.cards) }
+                            else { turning { scrolling { ComparePanel(m: m, c: c, r: r, width: panelWidth(inside)) } } }
+                        }.frame(width: panelWidth(inside)).transition(slide)
+                    }
                 }.frame(maxWidth: .infinity)
                 if panel, !beside { over }
             }
@@ -49,10 +54,13 @@ struct ComparePage: Explains {
 
     /// Where there's no room beside the page, the panel goes over it, as on a ticker's page.
     @ViewBuilder private var over: some View {
-        Theme.base.opacity(0.6).contentShape(.rect).onTapGesture { (c.panel, c.strategy) = (false, nil) }
+        Theme.base.opacity(0.6).contentShape(.rect).onTapGesture { (c.panel, c.strategy, c.mixing) = (false, nil, false) }
             .padding(.horizontal, -Space.edge).padding(.bottom, -Space.cards).accessibilityHidden(true).transition(.opacity)
         if let r = c.reply {
-            turning { ScrollView { ComparePanel(m: m, c: c, r: r, width: panelWidth(inside) - Space.figures * 2).padding(Space.figures) } }
+            Group {
+                if c.mixShown { MixPanel(m: m, c: c, r: r).padding([.top, .horizontal], Space.figures) }
+                else { turning { ScrollView { ComparePanel(m: m, c: c, r: r, width: panelWidth(inside) - Space.figures * 2).padding(Space.figures) } } }
+            }
                 .background(Theme.base).clipShape(.rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.surface)).shadow(color: .black.opacity(0.45), radius: 24, y: 8)
                 .frame(width: panelWidth(inside)).padding(.top, fade).transition(slide)
         }
@@ -69,14 +77,14 @@ struct ComparePage: Explains {
 
     private var header: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { title; chips; add; Spacer(minLength: 8); save; strategies }
+            HStack(spacing: 12) { title; chips; add; Spacer(minLength: 8); save; strategies; mix }
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) { title; Spacer(minLength: 8); save; strategies }
+                HStack(spacing: 12) { title; Spacer(minLength: 8); save; strategies; mix }
                 Chips { chips; add }
             }
             // Narrower still, Save joins the names.
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) { title; Spacer(minLength: 8); strategies }
+                HStack(spacing: 12) { title; Spacer(minLength: 8); strategies; mix }
                 Chips { chips; add; save }
             }
         }
@@ -121,6 +129,14 @@ struct ComparePage: Explains {
         if c.reply?.grid != nil {
             Button { (c.panel, c.strategy) = (!c.panel, nil) } label: { Label("Strategies", systemImage: c.panel ? "xmark" : "sidebar.right") }.buttonStyle(Pill())
                 .help(c.panel ? "Close the strategies" : "Show the strategies").accessibilityLabel(c.panel ? "Close the strategies" : "Show the strategies")
+        }
+    }
+
+    @ViewBuilder private var mix: some View {
+        if c.canMix {
+            let help = c.mixing ? "Close the mix" : "Split money between them and see what it would have done"
+            Button { c.toggleMix() } label: { Label("Mix", systemImage: c.mixing ? "xmark" : "chart.pie") }.buttonStyle(Pill())
+                .help(help).accessibilityLabel(c.mixing ? "Close the mix" : "Mix").accessibilityValue(c.mixing ? "Open" : "Closed")
         }
     }
 
@@ -306,19 +322,29 @@ private struct CompareChart: View {
     let r: Compared, height, width: Double
 
     var body: some View {
-        let shown = r.tickers.filter { c.has($0.ticker) && $0.line?.count == r.dates.count }
-        let start = "All start at 100, \(r.converted ? "in \(r.currency)" : "each in its own currency")"
-        let ends = shown.map { "\($0.ticker) ends at \(index($0.line?.last ?? 0))" }.joined(separator: ", ")
+        let own = r.tickers.filter { c.has($0.ticker) && $0.line?.count == r.dates.count }
+        // With the mix open, every line comes from its answer: its own days, all from 100 there.
+        let mix = c.mixDrawn
+        let dates = mix?.dates ?? r.dates
+        let shown: [(ticker: String, line: [Double])] = mix.map { m in m.tickers.filter { c.has($0.ticker) && $0.line.count == m.dates.count }.map { ($0.ticker, $0.line) } } ?? own.map { ($0.ticker, $0.line ?? []) }
+        let mixLine = mix.flatMap { $0.line.count == dates.count ? $0.line : nil }
+        let from = mix?.from ?? r.from, to = mix?.to ?? r.to
+        let start = "All start at 100, \(mix?.converted ?? r.converted ? "in \(mix?.currency ?? r.currency)" : "each in its own currency")"
+        let ends = (shown.map { "\($0.ticker) ends at \(index($0.line.last ?? 0))" } + (mixLine.map { ["Mix, dashed, ends at \(index($0.last ?? 0))"] } ?? [])).joined(separator: ", ")
+        let ink = Theme.text.opacity(c.mixFresh ? 1 : 0.35)
         let choices = ranging(c)
-        let dates = quiet("\(day(r.from)) to \(day(r.to))")
+        let span = quiet("\(day(from)) to \(day(to))")
         VStack(alignment: .leading, spacing: 8) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { choices; Text(start).font(.system(size: 12)).foregroundStyle(Theme.subtext).lineLimit(1).fixedSize(); Spacer(minLength: 8); dates.fixedSize() }
-                VStack(alignment: .leading, spacing: 8) { choices; quiet("\(start). \(day(r.from)) to \(day(r.to)).") }
+                HStack(spacing: 12) { choices; Text(start).font(.system(size: 12)).foregroundStyle(Theme.subtext).lineLimit(1).fixedSize(); Spacer(minLength: 8); span.fixedSize() }
+                VStack(alignment: .leading, spacing: 8) { choices; quiet("\(start). \(day(from)) to \(day(to)).") }
             }
-            LineChart(lines: shown.map { Line(name: $0.ticker, color: c.color($0.ticker), values: $0.line ?? [], width: 1.75) }, dates: r.dates, fit: shown.compactMap(\.line), say: index, tagged: true)
+            // More than a few days short of the chart's own start.
+            if let mix, mix.note != nil || (daysBetween(r.from, mix.from) ?? 0) > 7 { quiet("The mix starts \(day(mix.from)), so every line starts there.") }
+            LineChart(lines: shown.map { Line(name: $0.ticker, color: c.color($0.ticker), values: $0.line, width: 1.75) } + (mixLine.map { [Line(name: "Mix", color: ink, values: $0, width: 2, dash: [6, 4])] } ?? []),
+                      dates: dates, fit: shown.map(\.line) + (mixLine.map { [$0] } ?? []), say: index, tagged: true)
                 .frame(height: height)
-                .accessibilityElement().accessibilityLabel("Chart. \(start), from \(day(r.from)) to \(day(r.to)). \(ends).")
+                .accessibilityElement().accessibilityLabel("Chart. \(start), from \(day(from)) to \(day(to)). \(ends).")
                 .id(r.range + r.currency).transition(.opacity)
             // Too narrow for a tag at the end of each line, so they're named underneath.
             if width < 600 {
@@ -326,7 +352,13 @@ private struct CompareChart: View {
                     ForEach(shown, id: \.ticker) { t in
                         HStack(spacing: 6) {
                             Capsule().fill(c.color(t.ticker)).frame(width: 14, height: 3)
-                            Text("\(t.ticker) \(index(t.line?.last ?? 0))").font(.system(size: 12)).monospacedDigit().lineLimit(1).fixedSize()
+                            Text("\(t.ticker) \(index(t.line.last ?? 0))").font(.system(size: 12)).monospacedDigit().lineLimit(1).fixedSize()
+                        }.padding(.trailing, 8)
+                    }
+                    if let mixLine {
+                        HStack(spacing: 6) {
+                            HStack(spacing: 2) { ForEach(0..<3, id: \.self) { _ in Capsule().fill(ink).frame(width: 4, height: 3) } }
+                            Text("Mix \(index(mixLine.last ?? 0))").font(.system(size: 12)).monospacedDigit().lineLimit(1).fixedSize()
                         }.padding(.trailing, 8)
                     }
                 }.accessibilityHidden(true)
