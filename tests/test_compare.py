@@ -10,6 +10,7 @@ import pandas as pd
 
 from argus import cli, compare, data, rates, stock
 from argus.files import write_json
+from tests.test_rates import closes
 from tests.test_report import Home
 
 NOW = datetime(2026, 12, 26, 12, tzinfo=timezone.utc)
@@ -29,12 +30,13 @@ def flat(value, start="2003-12-01", end="2026-12-24"):
 
 class Feed:
     def __init__(self, **have):
-        self.have, self.down = {f"{k}=X": v for k, v in have.items()}, False
+        self.have, self.asked, self.down = {f"{k}=X": v for k, v in have.items()}, [], False
 
     def __call__(self, ticker):
+        self.asked.append(ticker)
         if self.down or ticker not in self.have:
             raise data.Offline("no network")
-        return self.have[ticker]
+        return closes(self.have[ticker])
 
 
 class Saved(Home):
@@ -263,11 +265,23 @@ class Rates(Saved):
             self.assertEqual((t["growth_in"], t["drop_in"], t["rate"], t["price_in"]), (None, None, None, None))
             self.assertAlmostEqual(t["line"][-1] / 100 - 1, t["growth"], places=4)
 
-    def test_nothing_is_written_outside_rates(self):
+    def test_each_currency_is_asked_for_once(self):
+        for name in compare.RANGES:
+            self.ask("AAA", "MMM", currency="SGD", range=name)
+        self.assertEqual(self.feed.asked, ["MYR=X", "SGD=X"])
+
+    def test_a_damaged_store_is_said(self):
+        (self.home / "argus.db").write_bytes(b"not a database" * 100)
+        for more in ({}, {"mix": {"weights": [50, 50], "strategy": "hold", "reset": False}}):
+            got = self.ask("AAA", "MMM", currency="MYR", **more)
+            self.assertEqual(set(got), {"id", "trouble"})
+            self.assertRegex(got["trouble"], "^The data file .* is damaged, so put a backup back")
+
+    def test_nothing_is_written_outside_the_store(self):
         before = {p: p.stat().st_mtime_ns for p in self.home.rglob("*") if p.is_file()}
         self.ask("AAA", "MMM", currency="SGD")
         after = {p: p.stat().st_mtime_ns for p in self.home.rglob("*") if p.is_file()}
-        self.assertEqual({p.relative_to(self.home).as_posix() for p in set(after) - set(before)}, {"rates/MYR.json", "rates/SGD.json"})
+        self.assertEqual({p.relative_to(self.home).as_posix() for p in set(after) - set(before)}, {"argus.db"})
         self.assertEqual({p: after[p] for p in before}, before)
 
 

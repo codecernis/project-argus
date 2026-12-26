@@ -6,10 +6,10 @@ import threading
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 
-from argus import data
-from argus.files import write_json
+from argus import data, store
 
 KINDS = ("EQUITY", "ETF", "MUTUALFUND")
 SMALL = {"GBp": "GBP", "ZAc": "ZAR", "ILA": "ILS"}      # prices in hundredths, such as pence. Everything else is in the whole currency
@@ -150,11 +150,47 @@ def tidy(raw: dict, prices: pd.DataFrame, now: datetime) -> dict:
     }
 
 
+def plain(x):
+    """A reply with only what JSON can hold, so it can be kept. Missing numbers are None, and dates are text."""
+    if isinstance(x, dict):
+        return {str(key): plain(value) for key, value in x.items()}
+    if isinstance(x, (list, tuple, set, np.ndarray)):
+        return [plain(value) for value in x]
+    if isinstance(x, (np.number, np.bool_)):
+        x = x.item()
+    if x is None or isinstance(x, (bool, int)) or isinstance(x, float) and math.isfinite(x):
+        return x
+    if x is pd.NaT or x is pd.NA or isinstance(x, float) and math.isnan(x):
+        return None
+    return str(x).encode(errors="replace").decode()      # half an emoji can't be saved
+
+
+def at_the_time(prices: pd.DataFrame, info: dict, when: datetime) -> pd.DataFrame:
+    """The days that were over when a reply came, as they were before any later split shrank them."""
+    later = prices.index >= pd.Timestamp(data.today(text(info.get("exchangeTimezoneName")) or "UTC", when))
+    splits = prices.Splits[later]
+    return prices[~later].assign(Close=prices.Close * splits[splits > 0].prod())
+
+
+def held(ticker: str, prices: pd.DataFrame) -> dict | None:
+    """The figures from the newest reply that can still be read, as they were when it came."""
+    found = store.reply(ticker)
+    while found:
+        fetch, form, reply = found
+        if form == "facts":         # from before the store, which kept only the figures
+            return reply
+        try:
+            return tidy(reply, at_the_time(prices, reply["info"], fetch.at), fetch.at)
+        except Exception:
+            found = store.reply(ticker, fetch.id - 1)
+    return None
+
+
 def get(ticker: str, kind: str, prices: pd.DataFrame, now: datetime | None = None, fetch=nothing, wait: float = 10) -> dict | None:
     """The figures, or the last saved ones, or None. Nothing that goes wrong here may stop a test."""
     if kind not in KINDS:
         return None
-    now, answer, path = now or datetime.now(timezone.utc), [], data.folder(ticker) / "facts.json"
+    now, answer = (now or datetime.now(timezone.utc)).astimezone(timezone.utc), []
 
     def ask():
         try:
@@ -166,13 +202,21 @@ def get(ticker: str, kind: str, prices: pd.DataFrame, now: datetime | None = Non
     asking.join(wait)
     try:
         if answer and answer[0]["info"].get("currency"):
-            got = tidy(answer[0], prices, now)
-            write_json(path, got)
-            return got
+            reply = plain(answer[0])
+            store.save_reply(ticker, reply, now)
+            return tidy(reply, prices, now)
     except Exception:
-        pass
+        pass        # not saved or not readable, so what's held has to do
     try:
-        saved = json.loads(path.read_text(encoding="utf-8"))
+        return held(ticker, prices)
+    except store.Damaged:
+        return None
+
+
+def _old_files(ticker: str) -> dict | None:       # move.py will take this
+    """The figures saved before the store. A damaged file is as good as none."""
+    try:
+        saved = json.loads((data.folder(ticker) / "facts.json").read_text(encoding="utf-8"))
         return saved if isinstance(saved, dict) and "years" in saved else None
     except (OSError, ValueError):
         return None

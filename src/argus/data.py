@@ -283,9 +283,15 @@ def newest(ticker: str) -> int | None:
 
 @plainly()
 def load(ticker: str) -> tuple[pd.DataFrame, dict] | None:
-    """The newest prices held."""
+    """The newest full history held. Exchange rates may be saved from closes alone, which can't stand in for one."""
     fetch = store.latest(ticker)
-    return held(fetch) if fetch else None
+    while fetch:
+        saved = held(fetch)
+        whole = saved[0][PRICES].notna().all(axis=1)
+        if not ticker.endswith("=X") or whole.iloc[-1] and whole.mean() > 0.5:       # every tested history ends on a whole day
+            return saved
+        fetch = store.newest(ticker, "prices", fetch.id - 1)
+    return None
 
 
 @plainly()
@@ -298,10 +304,11 @@ def save(ticker: str, frame: pd.DataFrame, info: dict, seen: int | None) -> int:
 def at(ticker: str, version: int | None = None) -> Prices:
     """The prices exactly as one fetch left them, or the newest ones. Never downloads."""
     ticker = clean(ticker)
-    fetch = store.newest(ticker, "prices", version)
-    if fetch is None or version not in (None, fetch.id):
+    fetch = None if version is None else store.newest(ticker, "prices", version)
+    saved = load(ticker) if version is None else held(fetch) if fetch and fetch.id == version else None
+    if not saved:
         raise NoData(f"Argus doesn't have the prices this needs for {ticker}. Test it again.")
-    return build(ticker, *held(fetch), fetch.at)
+    return build(ticker, *saved, saved[1]["checked"])
 
 
 def _old_files(ticker: str) -> tuple[pd.DataFrame, dict] | None:       # move.py will take this
