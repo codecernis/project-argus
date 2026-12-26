@@ -100,10 +100,10 @@ class Rates:
         if not got or isinstance(got[0], Exception):
             raise data.Offline("no rates")
         frame, facts = got[0]
-        close = frame.Close[(frame.Close > 0) & (frame.index < pd.Timestamp(data.today("Europe/London", now)))]
+        close = data.closed(frame, "Europe/London", now)
         if close.empty:
             raise data.Offline("no rates")
-        return close[~close.index.duplicated(keep="last")].sort_index(), frame, facts
+        return close, frame, facts
 
     def between(self, a: str, b: str) -> pd.Series:
         """Units of b per one a, on the days of either leg that both have a rate from the last 7 days."""
@@ -145,8 +145,7 @@ def save(currency: str, close: pd.Series, frame: pd.DataFrame, facts: dict, now:
                 close = close[~close.index.isin(sent.index)]        # a newest day still without its open
             elif saved and saved[1]["checked"] > now:
                 return          # a test has newer ones
-            if len(close):
-                store.save_closes(ticker, close, facts, now)
+            data.save_closes(ticker, close, facts, now)
             return
         except store.Moved:
             continue

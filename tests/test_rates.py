@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from argus import data, rates, store
-from argus.files import home
+from argus.files import home, truth
 from tests import test_data
 from tests.test_report import Home
 
@@ -373,6 +373,52 @@ class Tested(test_data.Home):
         pd.testing.assert_frame_equal(got.frame, first.frame)
         self.assertEqual((self.fresh().per_dollar("MYR", self.now)[day], self.calls), (right.Close[day], 3))
 
+    def test_a_short_answer_to_a_test_gives_rates_their_newest_closes(self):
+        days = self.whole
+        for name, sent in {"short": days.iloc[1300:1390], "newest day a bare close": days.iloc[:1390].copy()}.items():
+            with self.subTest(name), mock.patch.dict(os.environ, ARGUS_STORE=str(home() / f"{len(sent)}.db")):
+                self.whole, self.now, self.calls = days.iloc[:1380], test_data.NOW, 0
+                first = self.prices()
+                self.now += timedelta(days=1)
+                if len(sent) == 1390:
+                    sent.loc[sent.index[-1], ["Open", "High", "Low"]] = np.nan
+                self.whole = sent
+                got = self.prices()
+                self.assertEqual(list(self.fresh().per_dollar("MYR", self.now)), list(rates.tidy(days.Close.iloc[:1390])))
+                self.assertEqual(self.calls, 2)
+                if len(sent) < 1390:
+                    pd.testing.assert_frame_equal(got.frame, first.frame)
+                pd.testing.assert_frame_equal(self.prices(data.saved_only).frame, got.frame)
+
+    def test_only_currencies_keep_closes_from_a_test(self):
+        for feed in (test_data.made(1390), test_data.made().iloc[1300:]):
+            data.get("SPY", lambda ticker: (feed, test_data.facts()), self.now)
+            self.now += timedelta(days=1)
+        self.assertIsNone(store.latest("SPY", "closes"))
+
+    def test_a_refused_test_keeps_no_closes(self):
+        self.whole = self.whole.iloc[-3:]
+        with self.assertRaisesRegex(data.NoData, "needs 5 years"):
+            self.prices()
+        self.assertFalse(truth().exists())
+
+    def test_newer_closes_held_do_not_spoil_a_test(self):
+        self.prices()
+        self.now += timedelta(days=1)
+        store.save_closes("MYR=X", self.whole.Close * 1.01, test_data.facts("CURRENCY", "Europe/London"), self.now + timedelta(minutes=1))
+        self.whole = self.whole.drop(self.whole.index[700])
+        self.assertIn("fewer days", " ".join(self.prices().notes))
+        self.assertEqual(store.closes("MYR=X").iloc[-1], self.whole.Close.iloc[-1] * 1.01)
+
+    def test_a_rate_that_changes_and_changes_back(self):
+        self.prices()
+        right, day = self.whole.iloc[-3:], self.whole.index[-2]
+        wrong = right.copy()
+        wrong.loc[day, data.PRICES] *= 1.03
+        for sent in (wrong, right):         # the second is what the history has, but not the newest close
+            self.now += timedelta(days=1)
+            self.assertEqual(self.converted(sent)[day], sent.Close[day])
+
     def test_a_full_download_wins_over_a_newer_close(self):
         self.prices()
         wrong, day = self.whole.iloc[-3:].copy(), self.whole.index[-2]
@@ -418,7 +464,8 @@ class Tested(test_data.Home):
                 self.assertEqual(got.to_dict(), rates.tidy(pd.Series(sent | (answer.Close.to_dict() if asked else {})).sort_index()).to_dict())
             else:
                 try:
-                    kept = not any("fewer days" in note for note in data.get("MYR=X", download, now).notes)
+                    data.get("MYR=X", download, now)
+                    kept = True
                 except data.NoData:
                     kept = False
             if asked:
