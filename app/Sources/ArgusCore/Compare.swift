@@ -99,6 +99,18 @@ extension Compared.Pair {
     public var number: String? { together.map { score($0).replacingOccurrences(of: "-", with: "−") } }
 }
 
+/// One of the engine's notes about a ticker, short enough for a page with several.
+public func brief(_ note: String, on ticker: String) -> String {
+    let months = "January|February|March|April|May|June|July|August|September|October|November|December"
+    var said = note.replacing(try! Regex("(\\d{1,2}) (\(months)) (\\d{4})")) { m in
+        let parts = note[m.range].split(separator: " ")
+        return "\(parts[0]) \(parts[1].prefix(3)) \(parts[2])"
+    }
+    // "Uses prices from 3 Jan 2012: on 3 Jan 2012 the price moved" says the day twice.
+    if let m = said.firstMatch(of: /^(Uses prices from (.+?)): on (.+?) the price/), m.output.2 == m.output.3 { said = "\(m.output.1), when the price" + said[m.range.upperBound...] }
+    return said.hasPrefix(ticker) ? said : "\(ticker): \(said)"
+}
+
 // MARK: The table
 
 /// One row of the table: a text for each ticker, in the answer's order.
@@ -170,15 +182,18 @@ extension Compared {
             out.append(row("Growth, in \(currency)", "growth in \(currency)", tickers.map { own($0) ? ($0.growth == nil ? notKnown : "same") : $0.growthIn.map(percent) ?? notKnown },
                            help: ["\(starting): its own growth times the change in the exchange rate, each day at that day's own rate. Today's rate is only used for today's price.",
                                   "The small line says how much the other currency itself moved against the \(currencyWord(currency)). Growth that's only the currency isn't the stock's own."],
-                           notes: tickers.map { t in own(t) ? nil : t.rate.map { "\(currencyWord(t.coin)) \(percent($0))" } },
+                           notes: tickers.map { t in own(t) ? "already in \(currency)" : t.rate.map { "\(currencyWord(t.coin)) \(percent($0))" } },
                            best: best(tickers.map { own($0) ? $0.growth : $0.growthIn })))
         }
+        // Bold only when it's the mildest in both currencies, or the bold would argue with the line under it.
+        let mild = best(tickers.map(\.drop)), mildIn = best(tickers.map { $0.coin == currency ? $0.drop : $0.dropIn })
+        let mildest = !converted || mild == mildIn ? mild : nil
         out.append(row("Worst drop", "worst drop", tickers.map { t in t.drop.map { percent($0) == "0%" ? "None" : percent($0) } ?? notKnown },
                        help: ["The deepest fall from a high to the low after it, \(period), in its own currency."] + help(["Worst drop"]),
                        notes: tickers.map { t in t.dropIn.flatMap { d in t.drop.map(percent) == percent(d) ? nil : "In \(currency) \(percent(d))" } },
-                       best: best(tickers.map(\.drop))))
+                       best: mildest))
         out.append(row("Yearly swing", "yearly swing", tickers.indices.map { found($0, "Yearly swing (volatility)")?.value ?? notKnown },
-                       help: help(["Yearly swing (volatility)"]) + ["Judged \(period), in its own currency."], aside: "How much it jumps around",
+                       help: help(["Yearly swing (volatility)"]) + ["Judged \(period), in its own currency."], aside: "How much it jumps around, in its own currency",
                        best: best(tickers.map(\.swing), most: false)))
         // A month that was never lost is a mild one, not a missing one.
         out.append(row("A bad month", "a bad month", tickers.indices.map { tickers[$0].lately == nil ? notKnown : found($0, "A bad month")?.value ?? "No loss" },
@@ -222,7 +237,7 @@ extension Compared {
 public struct StrategyRow: Sendable, Identifiable {
     public let id, name: String
     public let texts: [String]
-    /// Whether it made more than just holding, as shown.
+    /// Whether it ended above just holding, as shown. It can still have lost money.
     public let beat: [Bool]
 }
 
@@ -238,14 +253,14 @@ extension Compared.Grid {
 
     public var sentence: String {
         let all = rows.dropFirst().map { ($0.name, $0.beat.count { $0 }) }, most = all.map(\.1).max() ?? 0
-        guard most > 1 else { return "No strategy beat just holding on more than one of them." }
-        let names = all.filter { $0.1 == most }.map(\.0), on = "beat just holding on \(most) of \(hold.count)."
-        return names.count == 1 ? "\(names[0]) \(on)" : names.count == 2 ? "\(names[0]) and \(names[1]) each \(on)" : "\(names.count) strategies \(on)"
+        guard most > 1 else { return "No strategy did better than just holding on more than one of them." }
+        let names = all.filter { $0.1 == most }.map(\.0), on = "did better than just holding on \(most) of \(hold.count)."
+        return names.count == 1 ? "\(names[0]) \(on)" : names.count == 2 ? "\(names[0]) and \(names[1]) \(on)" : "\(names.count) strategies \(on)"
     }
 
     /// Why a good cell isn't much to go on.
     public var luck: String {
         let tries = strategies.reduce(0) { $0 + $1.growth.count { $0 != nil } }
-        return "That's \(tries) tries across these tickers. Try that many and some will beat just holding by luck alone."
+        return "That's \(tries) tries across these tickers. Try that many and some will do better than just holding by luck alone."
     }
 }
