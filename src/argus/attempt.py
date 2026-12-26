@@ -22,7 +22,7 @@ class Trouble(Exception):
 
 
 class Prices:
-    """The last ticker asked about, kept until its result names another version of its prices."""
+    """The last ticker asked about, kept until its result names another version of its prices, or, naming none, there are newer ones."""
     def __init__(self):
         self.seen = self.key = None
 
@@ -35,7 +35,7 @@ class Prices:
                 self.version, self.seen = json.loads(path.read_text(encoding="utf-8")).get("data"), seen       # results from before the store name none
         except (OSError, ValueError) as error:
             raise Trouble(STALE) from error
-        key = ticker, self.version
+        key = ticker, self.version or data.newest(ticker)
         if key != self.key:
             p = data.at(*key)
             self.frame, self.market, self.key = data.adjust(p.frame), p.market, key

@@ -197,6 +197,19 @@ class Fetches(Store):
         self.save(frame, LATER)             # the same moment is fine, and so is another ticker's past
         store.save_prices("QQQ", frame, facts(), NOW)
 
+    def test_a_save_that_compared_with_an_older_fetch_is_refused(self):
+        frame = made(60)
+        first = self.save(frame, seen=None)
+        second = self.save(frame, seen=first)
+        store.save_prices("QQQ", frame, facts(), NOW)        # another ticker, or a reply, moves nothing
+        store.save_reply("SPY", {}, NOW)
+        for seen in (None, first):
+            with self.subTest(seen), self.assertRaises(store.Moved):
+                self.save(frame.iloc[:30], seen=seen)
+        self.assertEqual((self.count("fetch"), self.count("price")), (4, 120))
+        self.save(frame, seen=second)
+        self.save(frame)            # one that compared with nothing needn't say
+
     def test_replies_and_prices_keep_their_own_time(self):
         self.save(made(60), LATER)
         store.save_reply("SPY", {}, NOW)

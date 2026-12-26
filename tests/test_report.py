@@ -1,9 +1,12 @@
 import json
+import multiprocessing
 import os
 import shutil
 import tempfile
 import unittest
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 from unittest import mock
 
@@ -15,6 +18,7 @@ from tests import made_up
 NOW = datetime(2040, 1, 1, tzinfo=timezone.utc)
 CHEAP = ("momentum.py", "steady_risk.py")
 FACTS = {"name": "Made Up Inc", "kind": "EQUITY", "currency": "USD", "timezone": "America/New_York"}
+FRESH = partial(ProcessPoolExecutor, mp_context=multiprocessing.get_context("spawn"))      # as on a Mac. Linux's workers keep the first test's folder
 
 
 def feed(days=1600, **kw):
@@ -29,9 +33,9 @@ class Home(unittest.TestCase):
             made = tempfile.TemporaryDirectory()
             self.addCleanup(made.cleanup)
             setattr(self, name, Path(made.name))
-        patched = mock.patch.dict(os.environ, ARGUS_HOME=str(self.home))
-        patched.start()
-        self.addCleanup(patched.stop)
+        for patched in (mock.patch.dict(os.environ, ARGUS_HOME=str(self.home)), mock.patch.object(cli, "ProcessPoolExecutor", FRESH)):
+            patched.start()
+            self.addCleanup(patched.stop)
         os.environ.pop("ARGUS_STORE", None)         # it would win, and may be the real file
         for name in CHEAP:
             shutil.copy(strategy.FOLDER / name, self.folder)

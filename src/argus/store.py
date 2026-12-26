@@ -21,6 +21,7 @@ VERSION = 1
 NOISE = np.array([1e-7] * 4 + [0] * 3)      # the four prices carry rounding noise of about this size, the rest don't
 FACTS = ("name", "kind", "currency", "timezone")
 NEWEST = 2**63 - 1      # later than any fetch
+UNSAID = object()       # None already means none held
 SYNCED = {"Mobile Documents": "iCloud", "Dropbox": "Dropbox", "OneDrive": "OneDrive"}      # how each one's folder starts
 WAIT = 60               # seconds, for another program to finish
 BUSY = (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
@@ -70,6 +71,10 @@ class Damaged(Exception):
 
 class Late(Exception):
     """A newer download is already saved. Its text is one plain sentence for Kyle."""
+
+
+class Moved(Exception):
+    """Another program saved since the caller looked, so what it worked out may be wrong."""
 
 
 class Copy(Exception):
@@ -223,11 +228,15 @@ def check(frame: pd.DataFrame, facts: dict) -> None:
         raise ValueError(f"facts must have text for {', '.join(FACTS)}")
 
 
-def save_prices(ticker: str, frame: pd.DataFrame, facts: dict, at: datetime, said=(), drop=True, source="yahoo") -> int:
-    """Keep a download, writing only the days that changed. Days it lacks are marked gone, unless drop is off."""
+def save_prices(ticker: str, frame: pd.DataFrame, facts: dict, at: datetime, said=(), drop=True, source="yahoo", seen=UNSAID) -> int:
+    """Keep a download, writing only the days that changed. Days it lacks are marked gone, unless drop is off.
+
+    `seen` is the newest fetch the caller compared it with, or None. If that's no longer the newest, nothing is saved."""
     check(frame, facts)
     at, new = stamp(at), frame[COLUMNS].astype(float)
     with saving() as con:
+        if seen is not UNSAID and seen != con.execute("select max(id) from fetch where ticker = ? and what = 'prices'", (ticker,)).fetchone()[0]:
+            raise Moved(f"Another program has saved prices for {ticker}.")
         old = table(con.execute(PRICES, (ticker, 0, NEWEST, 1)).fetchall())
         same = np.isclose(new, old.reindex(new.index), rtol=NOISE, atol=0, equal_nan=True).all(axis=1) & new.index.isin(old.index)
         fetch, changed = add_fetch(con, source, "prices", ticker, at, facts, said), new[~same]

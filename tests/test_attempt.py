@@ -102,8 +102,13 @@ class Answers(Home):
         del self.result["data"]
         write_json(path, self.result)
         self.assertEqual(self.reply(), before)
+        kept = attempt.Prices()
+        with mock.patch.object(store, "prices", wraps=store.prices) as read:
+            for _ in range(2):
+                self.assertEqual(attempt.answer(self.ask, kept, self.folder), before)
+            self.assertEqual(read.call_count, 1)
         self.newer()
-        self.assertEqual(self.reply()["trouble"], attempt.STALE)
+        self.assertEqual(attempt.answer(self.ask, kept, self.folder)["trouble"], attempt.STALE)       # while the app is open
 
     def test_prices_are_read_once_until_the_result_names_others(self):
         saved = attempt.Prices()
