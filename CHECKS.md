@@ -56,6 +56,22 @@ Found on 2026-12-26 by three role-played reviewers a stage, by a separate check 
 | With one strategy picked, the line at the top still spoke of all of them | `theRanking` |
 | Results that end early were blamed on the youngest ticker | `test_under_a_year_is_refused` |
 
+### Stage 3: watchlists
+
+| Fault | Check |
+|---|---|
+| Return in the Save card wrote over the list, and a ticker that had only failed to load was lost from it | Return only saves a new name. Update says what it takes out. `whatUpdatingWouldChangeIsSaid`, driven |
+| A ticker that was left out had no way back but reopening the list | "Try again" beside the reason. Driven |
+| Old prices had to be tested again one page at a time | "Test these again" on the comparison. Driven for one |
+| A close from days before the others passed for today's price in ringgit | `aCloseFromBeforeTheOthersIsDated` |
+| "Delete Everything I…?" fitted two lists | More of the name, and its tickers. Looked at, in `watch-delete` |
+| The third tile in a narrow window was a sliver | Looked at, in `watch-home-418` |
+| An old refusal was still there when the card opened again | In the code. Not driven |
+| Escape didn't cancel a rename once the field had lost the keyboard, and a question stayed open after leaving | In the code. Not driven |
+| The keyboard and VoiceOver lost their place after a rename, a delete or a save | In the code. Not heard |
+| The pictures showed sentences the engine doesn't say | They now use its real ones. `watch-damaged`, `watch-refused`, `watch-taken` |
+| Buttons 20 points wide with opposite effects | 28 now |
+
 ## Argus 5.7
 
 Found on 2026-12-26 by a review agent, by looking at pictures and by driving the window.

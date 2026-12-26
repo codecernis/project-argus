@@ -19,6 +19,8 @@ final class Watching: ObservableObject {
     @Published var newName = ""
     @Published private(set) var asking: String?
     @Published private(set) var tileRefusal: String?
+    /// The tile whose "…" was used last, which gets the keyboard back.
+    var last: String?
 
     private let home: Home
     private let explain: (any Error) -> String
@@ -86,7 +88,7 @@ final class Watching: ObservableObject {
 
     // MARK: Saving
 
-    func openCard() { (saving, renaming, asking) = (true, nil, nil) }
+    func openCard() { (saving, refusal, renaming, asking) = (true, nil, nil, nil) }
     func closeCard() { saving = false }
     /// Another comparison: nothing typed for the last one belongs to it.
     func forget() { (saving, name, refusal, renaming, asking, tileRefusal) = (false, "", nil, nil, nil, nil) }
@@ -109,15 +111,21 @@ final class Watching: ObservableObject {
     // MARK: Renaming and deleting
 
     func rename(_ list: Watchlist) { (renaming, newName, asking, tileRefusal) = (list.id, list.name, nil, nil) }
-    func ask(delete list: Watchlist) { (asking, renaming, tileRefusal) = (list.id, nil, nil) }
+    func ask(delete list: Watchlist) {
+        (asking, renaming, tileRefusal) = (list.id, nil, nil)
+        say("Delete \(list.name)? Only the list goes. Its tickers stay tested.")
+    }
     /// Keep, or Cancel.
-    func keep() { (renaming, asking, tileRefusal) = (nil, nil, nil) }
+    func keep() { (last, renaming, asking, tileRefusal) = (renaming ?? asking, nil, nil, nil) }
+
+    /// The tiles went off the page, and a question left open there would be a surprise later.
+    func leaveTiles() { (last, renaming, asking, tileRefusal) = (nil, nil, nil, nil) }
 
     func commitName() {
         guard let id = renaming else { return }
         tileRefusal = nil
         change(.rename(id: id, name: newName)) { [self] problem in
-            if let problem { tileRefusal = problem } else if renaming == id { renaming = nil }
+            if let problem { tileRefusal = problem } else if renaming == id { (last, renaming) = (id, nil) }
         }
     }
 
@@ -129,8 +137,8 @@ final class Watching: ObservableObject {
     }
 
     /// For pictures, which run no engine.
-    func pretend(_ lists: [Watchlist], notice: String? = nil, renaming: String? = nil, asking: String? = nil) {
-        (self.lists, self.notice, self.renaming, self.asking) = (lists, notice, renaming, asking)
+    func pretend(_ lists: [Watchlist], notice: String? = nil, renaming: String? = nil, asking: String? = nil, tileRefusal: String? = nil) {
+        (self.lists, self.notice, self.renaming, self.asking, self.tileRefusal) = (lists, notice, renaming, asking, tileRefusal)
         newName = list(renaming)?.name ?? ""
     }
     func pretend(card name: String, refusal: String? = nil) { (saving, self.name, self.refusal) = (true, name, refusal) }
@@ -148,6 +156,7 @@ private struct SaveSpot: PreferenceKey {
 struct SavePill: View {
     @ObservedObject var w: Watching
     @ObservedObject var c: Comparing
+    @AccessibilityFocusState private var here: Bool
 
     var body: some View {
         if c.picks.count > 1 {
@@ -155,6 +164,7 @@ struct SavePill: View {
             let help = saved ? "Saved as \(list?.name ?? ""). Press to save again or make a copy" : "Save these tickers and the currency as a watchlist"
             Button { if w.saving { w.closeCard() } else { c.close(); w.openCard() } } label: { Label(saved ? "Saved" : "Save", systemImage: saved ? "checkmark" : "bookmark") }
                 .buttonStyle(Pill()).help(help).accessibilityLabel(saved ? "Saved as \(list?.name ?? "")" : "Save as a watchlist")
+                .accessibilityHint("Opens a card with a name to fill in").accessibilityFocused($here).onChange(of: w.saving) { if !w.saving { here = true } }
                 .anchorPreference(key: SaveSpot.self, value: .bounds) { $0 }
         }
     }
@@ -197,11 +207,12 @@ private struct SaveCard: View {
             if let list {
                 Button { w.save(c, over: list) } label: { Label("Update \"\(shortened(list.name, to: 28))\"", systemImage: "arrow.triangle.2.circlepath") }
                     .buttonStyle(Pill()).disabled(w.busy).help("Save what's here over \(list.name)").accessibilityLabel("Update \(list.name)")
+                if let change = list.change(to: c.picks.map(\.ticker), in: c.currency) { Text(change).font(.system(size: 12)).whole() }
             }
             TextField("", text: $w.name).textFieldStyle(.plain).focused($typing)
                 .background(alignment: .leading) { if w.name.isEmpty { Text(list == nil ? "Name this watchlist" : "Or a new name").foregroundStyle(Theme.subtext).accessibilityHidden(true) } }
-                // Return takes the first offer, unless a new name has been typed.
-                .onSubmit { w.save(c, over: w.name.trimmingCharacters(in: .whitespaces).isEmpty ? list : nil) }
+                // Return never writes over a list. That takes a press of Update.
+                .onSubmit { w.save(c, over: nil) }
                 .onKeyPress(.escape) { w.closeCard(); return .handled }
                 .padding(.horizontal, 12).frame(height: 38).background(Theme.base, in: .rect(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(typing ? Theme.accent : Theme.surface, lineWidth: 1.5))
@@ -212,10 +223,11 @@ private struct SaveCard: View {
                 if w.busy { ProgressView().controlSize(.small).accessibilityLabel("Saving") }
             }
             if let refusal = w.refusal { warning(refusal).font(.system(size: 12)) }
-            quiet("Keeps the tickers and the currency, not the results.")
+            quiet("Saves the tickers and the currency, to open together again from the first page. Not the results.")
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.mantle, in: .rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.raised)).shadow(color: .black.opacity(0.45), radius: 24, y: 8)
+        .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
         .task { typing = true }
     }
 }
@@ -226,6 +238,7 @@ private struct SaveCard: View {
 struct WatchTiles: View {
     @ObservedObject var m: Model
     @ObservedObject var w: Watching
+    let narrow: Bool
 
     var body: some View {
         if !w.lists.isEmpty || w.notice != nil {
@@ -233,7 +246,7 @@ struct WatchTiles: View {
                 if let notice = w.notice {
                     HStack(alignment: .top, spacing: 8) {
                         warning(notice).font(.system(size: 12))
-                        Button { w.dismissNotice() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.subtext).frame(width: 20, height: 18).contentShape(.rect) }
+                        Button { w.dismissNotice() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.subtext).frame(width: 28, height: 28).contentShape(.rect) }
                             .buttonStyle(PressStyle()).help("Hide this message").accessibilityLabel("Hide the message about watchlists")
                     }
                 }
@@ -245,13 +258,13 @@ struct WatchTiles: View {
                     }.fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .task { w.refresh() }
+            .task { w.refresh() }.onDisappear { w.leaveTiles() }
         }
     }
 
-    /// Narrow enough that a fifth tile peeks in, to show the row scrolls.
+    /// Narrow enough that the next tile peeks in, to show the row scrolls.
     private var row: some View {
-        HStack(alignment: .top, spacing: 12) { ForEach(w.lists) { WatchTile(m: m, w: w, list: $0).frame(width: 170) } }
+        HStack(alignment: .top, spacing: 12) { ForEach(w.lists) { WatchTile(m: m, w: w, list: $0).frame(width: [w.renaming, w.asking].contains($0.id) ? 270 : narrow ? 146 : 170) } }
     }
 }
 
@@ -260,6 +273,8 @@ private struct WatchTile: View {
     @ObservedObject var w: Watching
     let list: Watchlist
     @FocusState private var typing: Bool
+    @FocusState private var focused: Bool
+    @AccessibilityFocusState private var heard: Bool
     @StateObject private var over = Box(false)
 
     var body: some View {
@@ -271,7 +286,7 @@ private struct WatchTile: View {
             Button { m.open(list) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(list.name).font(.system(size: 13, weight: .semibold)).lineLimit(1).padding(.trailing, 22)
-                    Text(list.tickers.joined(separator: ", ")).font(.system(size: 11)).foregroundStyle(Theme.subtext).lineLimit(1)
+                    HStack(spacing: 4) { Text(list.tickers.joined(separator: ", ")).lineLimit(1); Text("· \(list.currency)").fixedSize() }.font(.system(size: 11)).foregroundStyle(Theme.subtext)
                 }
                 .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
                 .background(over.value ? Theme.surface.opacity(0.5) : .clear, in: .rect(cornerRadius: 12)).card().contentShape(.rect(cornerRadius: 12))
@@ -281,8 +296,9 @@ private struct WatchTile: View {
             Menu {
                 Button("Rename") { w.rename(list) }
                 Button("Delete") { w.ask(delete: list) }
-            } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.subtext).frame(width: 24, height: 20).contentShape(.rect) }
-                .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize().padding(.top, 6).padding(.trailing, 6)
+            } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.subtext).frame(width: 28, height: 28).contentShape(.rect) }
+                .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize().padding(.top, 2).padding(.trailing, 4).focused($focused).accessibilityFocused($heard)
+                .task { if w.last == list.id { (w.last, focused, heard) = (nil, true, true) } }
                 .help("Rename or delete \(list.name)").accessibilityLabel("Rename or delete \(list.name)")
         }
     }
@@ -298,6 +314,8 @@ private struct WatchTile: View {
                     .help("Return saves the name, Escape keeps the old one").accessibilityLabel("New name for \(list.name)")
                 small("checkmark", "Save the name") { w.commitName() }.disabled(w.busy)
                 small("xmark", "Keep the old name") { w.keep() }
+                    // The field may have lost the keyboard.
+                    .background(Button("") { w.keep() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true))
             }
             if let refusal = w.tileRefusal { warning(refusal).font(.system(size: 11)) }
             else { Text(list.tickers.joined(separator: ", ")).font(.system(size: 11)).foregroundStyle(Theme.subtext).lineLimit(1) }
@@ -306,13 +324,15 @@ private struct WatchTile: View {
 
     private var asking: some View {
         boxed {
-            Text("Delete \(shortened(list.name, to: 13))?").font(.system(size: 13, weight: .semibold)).lineLimit(1).accessibilityLabel("Delete \(list.name)?")
+            Text("Delete \(shortened(list.name, to: 26))?").font(.system(size: 13, weight: .semibold)).lineLimit(1).accessibilityLabel("Delete \(list.name)?")
             if let refusal = w.tileRefusal { warning(refusal).font(.system(size: 11)) }
-            else { Text("Its tickers and results stay.").font(.system(size: 11)).foregroundStyle(Theme.subtext).whole() }
+            else { Text(list.tickers.joined(separator: ", ")).font(.system(size: 11)).foregroundStyle(Theme.subtext).lineLimit(1) }
             HStack(spacing: 8) {
                 Button("Delete") { w.delete(list) }.buttonStyle(Pill()).disabled(w.busy).help("Delete the watchlist \(list.name)").accessibilityLabel("Delete \(list.name)")
                 Button("Keep") { w.keep() }.buttonStyle(Pill()).help("Keep it. Escape does the same").accessibilityLabel("Keep \(list.name)")
+                    .focused($focused).accessibilityFocused($heard).task { (focused, heard) = (true, true) }
                     .background(Button("") { w.keep() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true))
+                Text("Only the list goes.").font(.system(size: 11)).foregroundStyle(Theme.subtext).lineLimit(1).fixedSize()
             }
         }
     }
@@ -322,7 +342,7 @@ private struct WatchTile: View {
     }
 
     private func small(_ symbol: String, _ what: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 20, height: 24).contentShape(.rect) }
+        Button(action: act) { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 28, height: 28).contentShape(.rect) }
             .buttonStyle(PressStyle()).help(what).accessibilityLabel(what)
     }
 }

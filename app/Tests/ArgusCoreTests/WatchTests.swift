@@ -59,6 +59,11 @@ private func sent(_ c: WatchCommand) throws -> [String: Any] {
     #expect(banks.updated(tickers: ["1155.KL", "SPY"], currency: "MYR") == .save(id: "3f9c2a1b", name: "Banks", tickers: ["1155.KL", "SPY"], currency: "MYR", mix: nil))
 }
 
+@Test func whatUpdatingWouldChangeIsSaid() {
+    #expect(banks.change(to: ["U11.SI", "1155.KL"], in: "MYR") == nil)
+    #expect(banks.change(to: ["1155.KL", "SPY", "MU"], in: "USD") == "Takes out U11.SI. Adds SPY and MU. Changes it to USD.")
+}
+
 @Test func aListSaidAndShortened() {
     #expect(banks.spoken == "Banks. 1155.KL, U11.SI. In MYR")
     #expect(shortened("Banks", to: 20) == "Banks")

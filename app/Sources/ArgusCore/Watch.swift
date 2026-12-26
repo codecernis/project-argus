@@ -25,6 +25,14 @@ public struct Watchlist: Codable, Sendable, Equatable, Identifiable {
         return .save(id: id, name: name, tickers: same ? self.tickers : tickers, currency: currency, mix: same ? mix : nil)
     }
 
+    /// What updating it would change, so a ticker that was only left out isn't lost without a word.
+    public func change(to tickers: [String], in currency: String) -> String? {
+        let words = { (all: [String]) in all.formatted(.list(type: .and).locale(Locale(identifier: "en_GB"))) }
+        let new = tickers.filter { !self.tickers.contains($0) }, gone = self.tickers.filter { !tickers.contains($0) }
+        let said = [gone.isEmpty ? nil : "Takes out \(words(gone)).", new.isEmpty ? nil : "Adds \(words(new)).", currency == self.currency ? nil : "Changes it to \(currency)."].compactMap(\.self)
+        return said.isEmpty ? nil : said.joined(separator: " ")
+    }
+
     /// For VoiceOver.
     public var spoken: String { "\(name). \(tickers.joined(separator: ", ")). In \(currency)" }
 }

@@ -107,7 +107,7 @@ struct SearchPage: View {
                 }
             }.padding(.top, 12)
             if !m.recent.isEmpty { Button { m.all = true } label: { Label("See all", systemImage: "list.bullet") }.buttonStyle(Pill()).accessibilityLabel("See all tested tickers") }
-            WatchTiles(m: m, w: w)
+            WatchTiles(m: m, w: w, narrow: narrow)
             if let trouble = m.searchTrouble { warning(trouble) }
         }
     }

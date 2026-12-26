@@ -169,11 +169,24 @@ struct ComparePage: Explains {
     /// What has to be read before the figures: who was left out, and what's wrong with any of them.
     @ViewBuilder private var said: some View {
         let shown = c.reply?.tickers.filter { c.has($0.ticker) } ?? []
+        let old = shown.filter { age(through: $0.through, today: today).old }.map(\.ticker)
         let warned = c.leftOut + shown.flatMap { t in
-            (age(through: t.through, today: today).old ? ["\(t.ticker)'s prices stop on \(day(t.through)). Open it and test again for newer ones."] : [])
+            (old.contains(t.ticker) ? ["\(t.ticker)'s prices stop on \(day(t.through))."] : [])
                 + placed(t.notes).top.map { brief($0, on: t.ticker) }
         }
         if !warned.isEmpty { VStack(alignment: .leading, spacing: 4) { ForEach(warned, id: \.self) { warning($0).font(.system(size: 12)) } } }
+        if c.testing == nil, !c.dropped.isEmpty || !old.isEmpty {
+            Chips {
+                if !c.dropped.isEmpty {
+                    Button { c.retry() } label: { Label("Try \(c.dropped.count == 1 ? c.dropped[0].ticker : "them") again", systemImage: "arrow.clockwise") }
+                        .buttonStyle(Pill()).help("Put \(c.dropped.map(\.ticker).joined(separator: ", ")) back and test again").accessibilityLabel("Try \(c.dropped.map(\.ticker).joined(separator: ", ")) again")
+                }
+                if !old.isEmpty {
+                    Button { c.renew(old) } label: { Label(old.count == 1 ? "Test \(old[0]) again" : "Test these \(old.count) again", systemImage: "arrow.clockwise") }
+                        .buttonStyle(Pill()).disabled(c.loading).help("Get newer prices for \(old.joined(separator: ", ")). About a minute each at most").accessibilityLabel("Test \(old.joined(separator: ", ")) again for newer prices")
+                }
+            }
+        }
     }
 
     /// "Compare in" and the rates used, with the engine's notes on them.

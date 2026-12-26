@@ -28,6 +28,8 @@ final class Comparing: ObservableObject {
     @Published private(set) var trouble: String?
     /// Which were left out, and why.
     @Published private(set) var leftOut: [String] = []
+    /// The same ones, to try again.
+    @Published private(set) var dropped: [Found] = []
     @Published private(set) var testing: Running?
     /// The strategies beside the page, and the one it explains.
     @Published var panel = false
@@ -64,6 +66,8 @@ final class Comparing: ObservableObject {
     private var engine: Engine?
     /// Still to be tested, and already tested this time round.
     private var unfinished: [String] = [], ran: Set<String> = []
+    /// Testing ones that already have figures, which stay if it fails or is stopped.
+    private var renewing = false
 
     init(home: Home) { self.home = home }
 
@@ -92,7 +96,7 @@ final class Comparing: ObservableObject {
     func start(_ ticker: String, _ name: String) {
         leave()
         (picks, reply, trouble, leftOut, panel, strategy, range) = ([Pick(ticker: ticker, name: name, slot: 0)], nil, nil, [], false, nil, "5Y")
-        (rankedBy, list, currency) = (nil, nil, preferred)
+        (rankedBy, list, currency, dropped) = (nil, nil, preferred, [])
         open()
         ask()
     }
@@ -103,7 +107,7 @@ final class Comparing: ObservableObject {
         let named = (try? home.index())?.tickers ?? []
         picks = saved.tickers.prefix(Self.most).enumerated().map { slot, t in Pick(ticker: t, name: named.first { $0.ticker == t }?.name ?? t, slot: slot) }
         (reply, trouble, leftOut, panel, strategy, range) = (nil, nil, [], false, nil, "5Y")
-        (rankedBy, list, currency, ran) = (nil, saved.id, saved.currency, [])
+        (rankedBy, list, currency, ran, dropped) = (nil, saved.id, saved.currency, [], [])
         ask()
     }
 
@@ -118,15 +122,25 @@ final class Comparing: ObservableObject {
         guard picks.count < Self.most, !has(f.ticker) else { return }
         let slot = (0...).first { n in !picks.contains { $0.slot == n } }!
         picks.append(Pick(ticker: f.ticker, name: f.name, slot: slot))
-        leftOut = []
+        (leftOut, dropped) = ([], [])
         ran.remove(f.ticker)
+        ask()
+    }
+
+    /// Puts back those left out, to be tested once more.
+    func retry() {
+        for f in dropped where picks.count < Self.most && !has(f.ticker) {
+            picks.append(Pick(ticker: f.ticker, name: f.name, slot: (0...).first { n in !picks.contains { $0.slot == n } }!))
+            ran.remove(f.ticker)
+        }
+        (leftOut, dropped) = ([], [])
         ask()
     }
 
     func remove(_ ticker: String) {
         picks.removeAll { $0.ticker == ticker }
         recolor()
-        leftOut = []
+        (leftOut, dropped) = ([], [])
         if testing?.ticker == ticker { engine?.stop() }
         ask()
     }
@@ -203,7 +217,8 @@ final class Comparing: ObservableObject {
     }
 
     private func drop(_ ticker: String, because why: String) {
-        guard has(ticker) else { return }
+        guard let pick = picks.first(where: { $0.ticker == ticker }) else { return }
+        dropped.append(Found(ticker: ticker, name: pick.name))
         picks.removeAll { $0.ticker == ticker }
         recolor()
         leftOut.append("\(ticker) was left out: \(why)")
@@ -212,9 +227,17 @@ final class Comparing: ObservableObject {
 
     // MARK: Testing what isn't tested
 
+    /// Newer prices for those whose figures are old.
+    func renew(_ old: [String]) {
+        guard live, work == nil, !loading else { return }
+        leftOut.removeAll { $0.contains("couldn't be tested again") }       // the last try's, while one left out stays said
+        test(old, renewing: true)
+    }
+
     /// One at a time. One that fails is left out, and the rest carry on.
-    private func test(_ untested: [String]) {
+    private func test(_ untested: [String], renewing: Bool = false) {
         guard live, work == nil else { return }
+        self.renewing = renewing
         unfinished = untested.filter(has)
         let all = unfinished
         work = Task {
@@ -231,7 +254,9 @@ final class Comparing: ObservableObject {
                 } catch { problem = explain(error) }
                 if Task.isCancelled { return }        // whoever cancelled has tidied up
                 unfinished.removeAll { $0 == ticker }
-                if let problem { drop(ticker, because: problem) } else { ran.insert(ticker); finished() }
+                if let problem, renewing { leftOut.append("\(ticker) couldn't be tested again, so these are its older figures: \(problem)"); say(leftOut.last!, first: true) }
+                else if let problem { drop(ticker, because: problem) }
+                else { ran.insert(ticker); finished() }
             }
             if Task.isCancelled { return }
             (work, testing, engine, unfinished) = (nil, nil, nil, [])
@@ -248,8 +273,9 @@ final class Comparing: ObservableObject {
     /// The Stop button: those not finished are left out, and it carries on with the rest.
     func stop() {
         guard work != nil else { return }
-        let gone = unfinished.filter(has)
+        let gone = renewing ? [] : unfinished.filter(has)
         halt()
+        dropped += picks.filter { gone.contains($0.ticker) }.map { Found(ticker: $0.ticker, name: $0.name) }
         picks.removeAll { gone.contains($0.ticker) }
         recolor()
         if !gone.isEmpty { leftOut.append("Stopped. \(gone.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))) \(gone.count == 1 ? "was" : "were") left out, because \(gone.count == 1 ? "it wasn't" : "they weren't") tested."); say(leftOut.last!, first: true) }
