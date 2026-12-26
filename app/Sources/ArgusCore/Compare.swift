@@ -299,8 +299,9 @@ extension Compared {
     /// What the order does and doesn't mean, since the first in a list looks like the one to have.
     public func meaning(by strategy: String?) -> String {
         guard let rank else { return "" }
-        let above = (rank.strategies.first { $0.id == strategy }?.above ?? rank.typical).compactMap(\.self), held = above.count { points($0).hasPrefix("−") }
-        return "Just holding did better on \(held == 0 ? "none" : "\(held)") of \(above.count). First here means \(held == above.count ? "the strategies fell short by least" : "the strategies beat holding by most"), not that it's the best one to own."
+        let one = rank.strategies.first { $0.id == strategy }, who = one?.name ?? "the strategies"
+        let above = (one?.above ?? rank.typical).compactMap(\.self), held = above.count { points($0).hasPrefix("−") }
+        return "Just holding did better on \(held == 0 ? "none" : "\(held)") of \(above.count). First here means \(held == above.count ? "\(who) fell short by least" : "\(who) beat holding by most"), not that it's the best one to own."
     }
 }
 
@@ -311,6 +312,13 @@ private func points(_ v: Double) -> String {
 }
 
 extension Compared.Rank {
+    /// The same, and how the one strategy picked did.
+    public func luck(by strategy: String?) -> String {
+        guard let one = strategies.first(where: { $0.id == strategy }) else { return luck }
+        let known = one.stood.compactMap(\.self)
+        return "\(luck) \(one.name) stood out on \(known.count { $0 }) of \(known.count)."
+    }
+
     /// How many would stand out by chance.
     public var luck: String {
         let number = { (n: Int) in ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].indices.contains(n) ? ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] : "\(n)" }

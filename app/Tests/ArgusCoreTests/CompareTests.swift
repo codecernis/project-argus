@@ -182,6 +182,8 @@ private func row(_ c: Compared, _ name: String) throws -> CompareRow { try #requ
     #expect(rank.luck == "Seven tickers got 12 tries between them, so luck alone would make about 0.1 stand out. Two did, over all the years each was tested.")
     #expect(c.ranked(by: "momentum").first { $0.ticker == "1155.KL" }?.stood == "Yes" && c.ranked(by: "momentum").last?.stood == "Not tested")
     #expect(c.meaning(by: nil).hasPrefix("Just holding did better on 4 of 6.") && c.meaning(by: nil).contains("not that it's the best one to own"))
+    #expect(c.meaning(by: "momentum").contains("First here means Momentum "))
+    #expect(rank.luck(by: "momentum") == rank.luck + " Momentum stood out on 2 of 6." && rank.luck(by: nil) == rank.luck)
     var short = c
     short.tickers[1].notes = ["Only 6.4 years of prices, so these results are shaky."]
     #expect(short.ranked(by: nil)[0].doubt == "Only 6.4 years of prices" && typical[0].doubt == nil)

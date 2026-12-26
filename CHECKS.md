@@ -53,6 +53,8 @@ Found on 2026-12-26 by three role-played reviewers a stage, by a separate check 
 | "Rank by" carried over to the next comparison | In the code. No automatic test |
 | Rows slid with Reduce Motion on | In the code. Not seen |
 | VoiceOver wasn't told what a change of view took away, or of a new order | In the code. Not heard |
+| With one strategy picked, the line at the top still spoke of all of them | `theRanking` |
+| Results that end early were blamed on the youngest ticker | `test_under_a_year_is_refused` |
 
 ## Argus 5.7
 

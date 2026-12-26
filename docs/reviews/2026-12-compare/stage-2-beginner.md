@@ -33,3 +33,26 @@ A role-played reviewer (a fresh subagent), word for word.
 **Keyboard and VoiceOver:** the controls are real buttons and menus with labels. Each rank row and table cell reads as a full sentence with its ticker. I did not run the app, so focus order, focus rings and actual speech are unchecked.
 
 **What works:** the luck line is always in sight, the 1155.KL warning sits right on the ranking, names accompany colours, and narrow layouts stack cleanly.
+
+## Second look, after the fixes
+
+**No, I would not take the first as the best to buy now.** The bold line says holding did better on 7 of 8, and that first isn't the best one to own. I read it before reaching MP, at 1280 and 418 wide. **"Blocks" is lifted.**
+
+1. Ranking read as "buy the first": **fixed**.
+2. MP's short history: **fixed**, on its row and in its VoiceOver label.
+3. "Stood out" years: **fixed**.
+4. Reduce Motion: **fixed** (from code: `Motion.open` is nil when reduced).
+5. VoiceOver: **fixed** (from code; not heard running).
+6. Colour-only line matching under 600pt: **not** changed (idea).
+7. "How to read this": **not** changed (idea).
+
+Of the words I didn't know, "points" is now explained. "For the bumps taken" is new jargon (idea: "for how much the price jumped around").
+
+**From the fixes**
+- **Idea:** ranked by Momentum, NVDA says "Stood out: Yes" beside −10.7 points. Without the **?**, that looks contradictory, or like a recommendation.
+- **Idea:** in that same view, the line above says "Four did" while the column shows one "Yes", because the line counts all nine strategies.
+- **Idea:** with one strategy picked, the bold line still says "the strategies fell short by least". It should name the strategy or say "it".
+
+I saw nothing that blocks or needs fixing first. I did not re-check the six-ticker pictures after the column-width change.
+
+**Advice-like lines:** none. The closest is "Stood out: Yes", above.

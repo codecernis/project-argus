@@ -27,3 +27,20 @@ A role-played reviewer (a fresh subagent), word for word.
 7. **For Kyle. Five or six** (picture `compare-6-*`). The spec says "No explanations", but each row has a **?**. I would keep them and correct the spec.
 
 **What works:** the ranking reads well at all five widths, with clean stacked blocks at 566 and 418. The luck sentence sits above the list where it can't be missed. The six-line chart has tidy end tags, and a named legend when narrow. Colours stay with their tickers, and going back below five or seven restores the fuller view with range and currency intact.
+
+## Second look, after the fixes
+
+**Second look at 9f4d50f.** I read the diff and five new pictures, and ran nothing.
+
+1. **Failed ranking: fixed** (code only). It names a ticker to take out and shows the "down to six" line instead of currency and range. One edge remains: it always names the latest starter. If the overlap is short because another ticker's results end early, that advice is wrong (idea).
+2. **Colours eight to six: fixed** (code only). `recolor` covers Remove, a failed test and Stop.
+3. **Six at 900: fixed.** It is a table again, and three tickers fit beside the panel.
+4. **"Rank by" carrying over: fixed** (code).
+
+Ideas 5 and 6 are parked and 7 is logged, as you said.
+
+**New from the fixes**
+- **Should fix:** with one strategy picked, the new top line still speaks of "the strategies". `compare-8-900-help` shows Momentum chosen beside "First here means the strategies fell short by least". `meaning(by:)` should name the chosen strategy.
+- **Idea:** in the narrower columns, SPY's name is now cut to "S&P 500 ETF Tru..." (`compare-6-900-tall`) and "SPDR S&P 500..." (`compare-3-900-panel`). The ticker stays clear, so little is lost.
+
+I saw nothing else broken in those pictures. The "Only 6.4 years of prices" mark sits well in the ranking at 418 and 1280.

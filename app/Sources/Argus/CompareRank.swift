@@ -16,7 +16,7 @@ struct CompareRank: Explains {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Which did the strategies do best on?").serif(17, .semibold).whole().accessibilityAddTraits(.isHeader)
                 Text(r.meaning(by: c.rankedBy)).fontWeight(.medium).whole().textSelection(.enabled)
-                quiet(rank.luck).textSelection(.enabled)
+                quiet(rank.luck(by: c.rankedBy)).textSelection(.enabled)
                 explained("compare-rank", "Growth a year in its own currency, after trading costs, \(day(r.from)) to \(day(r.to)).", [
                     "\"Against holding\" is a strategy's growth a year less that of just holding the same ticker, in its own currency. Below 0, just holding did better. A point is 1% a year.",
                     "The typical strategy is the middle one of those tested, so a single lucky one can't carry a ticker.",

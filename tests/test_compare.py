@@ -394,6 +394,15 @@ class Rank(Saved):
     def test_under_a_year_is_refused(self):
         for i in range(7):
             self.book(f"T{i}", walk(seed=30 + i, start="2024-06-03" if i else "2019-01-01"))
+        self.book("T0", walk(seed=30, start="2019-01-01")[:"2022-01-03"])
+        self.book("T1", walk(seed=31, start="2019-01-01"))
+        for i in range(2, 7):
+            self.book(f"T{i}", walk(seed=30 + i, start="2019-06-03"))
+        self.assertIn("T0's end first", self.ask(*(f"T{i}" for i in range(7)))["trouble"])
+
+    def test_the_youngest_is_named_when_its_years_are_too_few(self):
+        for i in range(7):
+            self.book(f"T{i}", walk(seed=30 + i, start="2024-06-03" if i else "2019-01-01"))
         self.assertIn("T1's start last", self.ask(*(f"T{i}" for i in range(7)))["trouble"])
 
 
