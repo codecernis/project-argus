@@ -9,7 +9,8 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from argus import attempt, company, compare, data, lookahead, report, search, watch
+from argus import attempt, company, compare, data, lookahead, move, report, search, store, watch
+from argus.files import home
 from argus.strategy import FOLDER, find
 
 STARTER = '''from argus.strategy import Slider, Strategy
@@ -183,6 +184,17 @@ def compares(args, folder, download, now, say) -> int:
     return 0
 
 
+def held(args, folder, download, now, say) -> int:
+    try:
+        wrong = move.check(home())
+    except store.Damaged as error:
+        say(str(error))
+        return 1
+    for line in wrong or ["Everything matches."]:
+        say(line)
+    return 1 if wrong else 0
+
+
 def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=out, figures=company.nothing) -> int:
     parser = argparse.ArgumentParser(prog="argus", description="Tests simple trading rules on any ticker, without letting them see the future.")
     commands = parser.add_subparsers(required=True, metavar="command")
@@ -208,6 +220,9 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
     p.add_argument("what", choices=["save", "rename", "delete", "check"])
     p.add_argument("json")
     p.set_defaults(go=watches)
+    p = commands.add_parser("data", help="check the prices, rates and company figures Argus holds")
+    p.add_argument("--check-move", action="store_true", required=True, help="compare the files from before with what was moved out of them")
+    p.set_defaults(go=held)
     p = commands.add_parser("new", help="write a starter strategy file")
     p.add_argument("name")
     p.set_defaults(go=new)
