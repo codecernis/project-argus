@@ -189,9 +189,19 @@ def compares(args, folder, download, now, say) -> int:
     return 0
 
 
+LONG = 30_000_000        # bytes, which take about 2 seconds to check
+
+
+def forewarn(path: Path, say) -> None:
+    """Of a check long enough to look stuck."""
+    if path.is_file() and path.stat().st_size > LONG:
+        say("Checking every price, which takes a few seconds.")
+
+
 def backs_up(args, folder, download, now, say) -> int:
     now = now or datetime.now(timezone.utc)
     try:
+        forewarn(Path(args.restore) if args.restore else truth(), say)
         if args.restore is None:
             say(f"Backed up to {store.backup(now.astimezone().date())}.")
         else:
@@ -214,6 +224,7 @@ def holds(args, folder, download, now, say) -> int:
         return 1
     try:
         if args.copy is not None:
+            forewarn(truth(), say)
             store.copy(Path(args.copy), now or datetime.now(timezone.utc))
             say(f"Copied to {args.copy}. It can be read, but nothing can be saved to it.")
             return 0
@@ -248,6 +259,8 @@ def collects(args, download, now, say) -> int:
 
 
 def summary(say) -> int:
+    if why := store.refused():          # first, as the damage can stop the rest being read
+        say(why)
     held, jobs = store.fetched(), store.jobs()
     failed, waiting = ([job for job in jobs if job.state == state] for state in ("failed", "waiting"))
     if held:

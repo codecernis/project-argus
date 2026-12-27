@@ -608,7 +608,7 @@ class Backups(Store):
 
     def refused(self, words, use, error=store.Damaged):
         """Said plainly, with every file left as it was."""
-        files = lambda: {path: path.read_bytes() for path in home().rglob("*") if path.is_file() and not path.name.endswith(".lock")}
+        files = lambda: {path: path.read_bytes() for path in home().rglob("*") if path.is_file() and not path.name.endswith((".lock", ".refused"))}
         before = files()
         with self.assertRaisesRegex(error, words):
             use()
@@ -655,7 +655,7 @@ class Backups(Store):
         self.assertEqual(len([name for name in self.names() if name.startswith("argus-")]), 7)
         whole = truth().read_bytes()
         truth().write_bytes(whole[:4096 * 6] + b"rubbish" * 600 + whole[4096 * 6 + 4200:])
-        self.refused("is damaged, so put a backup back", new)
+        self.refused("is damaged, so it wasn't backed up. Put the fullest backup back with: argus backup --restore .*argus-2030-01-07.db$", new)
         truth().unlink()
         with mock.patch.object(store, "check_lost"):        # a file begun again, however that happened
             self.fill()
@@ -1013,9 +1013,10 @@ class Backups(Store):
             other.join(30)
             self.assertFalse(other.is_alive())
 
-    def test_a_backup_cleared_while_a_restore_waits_is_said(self):
+    def test_a_backup_cleared_while_a_restore_waits_is_still_put_back(self):
         self.fill()
         saved, said = store.backup(date(2030, 1, 1)), []
+        self.fill()
 
         def late():
             try:
@@ -1025,18 +1026,20 @@ class Backups(Store):
         other = threading.Thread(target=late)
         with store.turn(store.lock(truth())):
             other.start()
-            other.join(0.3)
-            saved.unlink()
+            other.join(1)
+            saved.unlink()          # it has been checked and copied by now
+            self.assertTrue(other.is_alive())
         other.join(30)
-        self.assertEqual(said, [f"There's no file {saved}."])
+        self.assertEqual((said, store.latest("SPY").id), ([], 1))
 
     def test_a_backup_keeps_nobody_waiting(self):
         self.fill()
+        (other := home() / "other.db").write_bytes(truth().read_bytes())
         def meanwhile(*paths, real=os.replace):
             with mock.patch.object(store, "WAIT", 0.05):
                 self.same(store.prices("SPY"), made(60))
                 self.fill()
-                for use in (lambda: store.backup(date(2030, 1, 2)), lambda: store.restore(truth(), NOW)):
+                for use in (lambda: store.backup(date(2030, 1, 2)), lambda: store.restore(other, NOW)):
                     with self.assertRaisesRegex(store.Damaged, "busy"):       # but there's one at a time, and no restore
                         use()
             real(*paths)
@@ -1228,7 +1231,7 @@ class Backups(Store):
             lose()
             if truth().exists():
                 for use in (store.held, self.fill, lambda: store.backup(date(2030, 1, 4))):
-                    self.refused("data file .*argus.db is damaged, so put a backup back", use)
+                    self.refused("data file .*argus.db is damaged, so (put a backup back|it wasn't backed up. Put .*argus-2030-01-03.db)", use)
             store.restore(good, NOW)
             self.same(store.prices("SPY"), made(60))
 
@@ -1311,19 +1314,13 @@ class Backups(Store):
                 bad.write_bytes(truth().read_bytes())
                 uses = [lambda: store.prices("SPY"), lambda: self.save(made(60), LATER), lambda: store.save_closes("SPY", made(60).Close, facts(), LATER)]
                 rows = " price " in change
-                for use in uses + [lambda: self.save(None, LATER), lambda: store.backup(date(2030, 1, 2)), lambda: store.copy(home() / "copy.db", NOW)] * (not rows):
-                    self.refused("data file .*argus.db is damaged, so put a backup back", use)
                 if rows:
                     self.same(store.prices("SPY", 1), made(60))         # what isn't damaged can still be read
                     self.save(None, LATER)          # sealed as it should be, not as it is
-                    store.copy(copy := home() / "copy.db", NOW)
-                    with mock.patch.dict(os.environ, ARGUS_STORE=str(copy)):
-                        self.refused("is damaged", uses[0])
-                    copy.unlink()
-                    store.restore(bad, NOW)
-                    self.refused("is damaged", uses[0])
-                else:
-                    self.refused("bad.db is damaged, so it wasn't used", lambda: store.restore(bad, NOW))
+                for use in uses + [lambda: self.save(None, LATER)] * (not rows) + [lambda: store.copy(home() / "copy.db", NOW)]:
+                    self.refused("data file .*argus.db is damaged, so put a backup back", use)
+                self.refused("argus.db is damaged, so it wasn't backed up. Put .*argus-2030-01-01.db$", lambda: store.backup(date(2030, 1, 2)))
+                self.refused("bad.db is damaged, so it wasn't used", lambda: store.restore(bad, NOW))
         truth().write_bytes(whole)
         self.spoil("update price set high = 9 where fetch = 1 and day = (select min(day) from price)")
         self.same(store.prices("SPY"), made(60) * 1.01)
@@ -1346,13 +1343,44 @@ class Backups(Store):
         self.fill()
         self.same(store.prices("SPY"), made(60))
 
+    def test_a_damaged_file_never_pushes_out_good_backups(self):
+        for day in range(1, 8):
+            self.fill()
+            store.backup(date(2030, 1, day))
+        good = self.names()
+        self.spoil("update price set volume = 1 where day = (select min(day) from price)")
+        for day in range(8, 18):
+            self.refused("wasn't backed up", lambda: store.backup(date(2030, 1, day)))
+        self.assertEqual([name for name in self.names() if not name.endswith(".refused")], good)
+        self.assertRegex(store.refused(), "^The backup on 17 January 2030 was refused. The data file .* is damaged, so it wasn't backed up. Put .*argus-2030-01-07.db$")
+        store.restore(home() / "backups/argus-2030-01-07.db", NOW)
+        self.assertIsNone(store.refused())
+        self.same(store.prices("SPY"), made(60))
+
+    def test_reads_and_saves_go_on_while_a_file_is_checked(self):
+        self.fill()
+        saved, real, during = store.backup(date(2030, 1, 1)), store.history, []
+
+        def history(con, *rest):
+            if not during:
+                during.append(1)            # before the save, which looks here too
+                with mock.patch.object(store, "WAIT", 0.2):
+                    self.save(made(60), LATER)
+                    during.append(store.latest("SPY").at)
+            return real(con, *rest)
+        for use in (lambda: store.backup(date(2030, 1, 2)), lambda: store.copy(home() / "copy.db", NOW), lambda: store.restore(saved, NOW)):
+            during.clear()
+            with mock.patch.object(store, "history", history):
+                use()
+            self.assertEqual(during, [1, LATER])
+
     def test_the_smallest_change_is_noticed(self):
         self.fill()
         store.save_closes("SPY", pd.Series([5.0], pd.DatetimeIndex(["1999-01-04"])), facts(), NOW)
         whole, last = truth().read_bytes(), "where day = (select max(day) from price)"
         for change, uses in ((f"update price set day = '2199-01-01' {last}", (lambda: store.prices("SPY"), lambda: store.closes("SPY"))),
                              (f"update price set open = open + 1e-9 {last}", (lambda: store.prices("SPY"), self.fill)),       # less than rounding noise, so a save would keep it
-                             ("update price set close = close + 1e-9 where fetch = 2", (lambda: store.closes("SPY"), self.fill)),
+                             ("update price set close = close + 1e-9 where fetch = 2", (lambda: store.closes("SPY"), self.fill, lambda: store.backup(date(2030, 1, 1)))),
                              ("update fetch set at = '2031' || substr(at, 5)", (lambda: store.as_of("SPY", NOW.date()),)),
                              ("update seal set at = '2029' || substr(at, 5)", (lambda: store.as_of("SPY", date(2029, 6, 1)),))):
             truth().write_bytes(whole)

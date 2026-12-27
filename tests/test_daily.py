@@ -1,5 +1,7 @@
 import os
 import plistlib
+import re
+import sqlite3
 import subprocess
 import tempfile
 import unittest
@@ -234,6 +236,30 @@ class Running(Commands):
                     self.assertEqual(self.go(Yahoo()), (1, "Argus couldn't finish collecting, but backed up the data."))
                     self.assertIn(words, [line[17:] for line in self.said])
         self.assertEqual(self.backups(), [1])
+
+    def test_a_backup_refused_for_damage_is_said_everywhere(self):
+        self.fill()
+        good = store.backup(NOW.date() - timedelta(days=1))
+        con = sqlite3.connect(truth(), autocommit=True)
+        self.addCleanup(con.close)
+        con.execute("drop trigger price_no_update")
+        con.execute("update price set volume = 1 where day = (select min(day) from price)")
+        with mock.patch.object(collect, "SIZE", 2):
+            self.assertEqual(self.go(Yahoo(), LATER), (1, "Argus couldn't finish collecting and couldn't back up the data."))
+        why = f"The data file {truth()} is damaged, so it wasn't backed up. Put the fullest backup back with: argus backup --restore {good}"
+        self.assertIn(why, [line[17:] for line in self.said])
+        self.assertEqual(self.argus("data"), 0)
+        self.assertRegex(self.said[0], rf"^The backup on \d+ January 2030 was refused\. {re.escape(why)}$")
+        (bad := home() / "bad.db").write_bytes(truth().read_bytes())
+        self.assertEqual((self.argus("backup", "--restore", str(bad)), self.said), (1, [f"{bad} is damaged, so it wasn't used."]))
+        self.assertEqual((self.argus("backup", "--restore", str(good)), self.argus("data")), (0, 0))
+        self.assertFalse(any("refused" in line for line in self.said))
+
+    def test_a_long_check_is_said_first(self):
+        self.fill()
+        with mock.patch.object(cli, "LONG", 1):
+            self.argus("backup")
+        self.assertEqual((self.said[0], len(self.said)), ("Checking every price, which takes a few seconds.", 2))
 
     def test_a_backup_that_fails(self):
         with mock.patch.object(store, "backup", side_effect=OSError(28, "No space left on device")), mock.patch.object(collect, "SIZE", 2):

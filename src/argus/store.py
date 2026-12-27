@@ -917,7 +917,10 @@ def duplicate(path: Path, folder: Path):
                 new.execute(f"explain {question}", (0,) * count)          # the check above doesn't see damage to a table's or column's name
             try:
                 for ticker, what in new.execute("select ticker, what from fetch union select ticker, what from seal").fetchall():
-                    answer(new, ticker) if what == "reply" else proof(new, ticker, what)        # working out every history again would take several seconds, so that's left to whoever reads it
+                    if what == "reply":
+                        answer(new, ticker)
+                    else:
+                        proof(new, ticker, what), what == "prices" and history(new, ticker), ends(new, ticker)
             except Damaged as error:
                 raise Damaged(broken(path)) from error
         yield Path(name)
@@ -942,9 +945,36 @@ def tidy(folder: Path) -> None:
             file.unlink()
 
 
+def refusal(path: Path) -> Path:
+    """Where it's noted that a data file was too damaged to back up, as nothing can be saved in the file itself."""
+    return path.parent / "backups" / f".{path.name}.refused"
+
+
+def refused() -> str | None:
+    """When and why the last backup was refused for damage, if it was and nothing has been put back since."""
+    try:
+        return refusal(place().resolve()).read_text(errors="replace")
+    except OSError:
+        return None
+
+
 def backup(day: date) -> Path:
-    """Keep a checked copy of the whole file, named for the day, and the newest seven of them."""
-    path = existing("back up")
+    """Keep a checked copy of the whole file, named for the day, and the newest seven of them. A damaged file is refused, and every backup stays."""
+    try:
+        return keep_backup(existing("back up"), day)
+    except Damaged as error:
+        path = place().resolve()
+        if not str(error).startswith(broken(path)):
+            raise
+        best = [*sound(path)][-1:]
+        why = f"The data file {path} is damaged, so it wasn't backed up. " + (
+            f"Put the fullest backup back with: argus backup --restore {shlex.quote(str(best[0]))}" if best else "There's no backup to put back.")
+        with suppress(OSError):
+            refusal(path).write_text(f"The backup on {day.day} {day:%B %Y} was refused. {why}")
+        raise Damaged(why) from error
+
+
+def keep_backup(path: Path, day: date) -> Path:
     folder = path.parent / "backups"
     target = folder / f"{path.stem}-{day:%Y-%m-%d}.db"
     with plainly(folder):
@@ -962,6 +992,8 @@ def backup(day: date) -> Path:
                 raise Damaged(f"The data file holds {holds} download{'s' * (holds != 1)}, but {last.name} has {most}, so some were lost and it wasn't backed up."
                               " Put a backup back with argus backup --restore FILE.")
             os.replace(new, target)
+        with suppress(OSError):
+            refusal(path).unlink()
         for old in [file for file in backups(path) if file != target][:1 - KEPT]:
             old.unlink(missing_ok=True)
     return target
@@ -978,13 +1010,13 @@ def restore(path: Path, now: datetime, say=lambda text: None) -> Path | None:
     with plainly():
         real = place().resolve()
         real.parent.mkdir(parents=True, exist_ok=True)
-    with plainly(), turn(lock(real)):
         if not path.is_file():
             raise Damaged(f"There's no file {path}.")
         if real.exists() and path.samefile(real):
             raise Damaged(f"{path} is the data file itself, so there's nothing to put back.")
-        with duplicate(path, real.parent) as new, plainly():
-            refuse_copy(answers(new, COPIED, ()), str(path), "it can't be restored, or nothing could be saved afterwards")
+    with duplicate(path, real.parent) as new, plainly():        # checked before taking the lock, as that can take several seconds
+        refuse_copy(answers(new, COPIED, ()), str(path), "it can't be restored, or nothing could be saved afterwards")
+        with turn(lock(real)):
             if not real.exists():
                 number(new, real, None)
                 old, aside = None, swap(new, real, None, now)
@@ -1001,6 +1033,8 @@ def restore(path: Path, now: datetime, say=lambda text: None) -> Path | None:
                     number(new, real, reached(con, whole=True))
                     old = spare(real, "replaced", now)
                     aside = swap(new, real, old, now)
+        with suppress(OSError):
+            refusal(real).unlink()
     for file, to in aside.items():
         say(f"{file.name} has more downloads than {path.name}, so it's now called {to.name}, and is never cleared away.")
     return old
