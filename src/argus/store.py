@@ -967,6 +967,12 @@ def backup(day: date) -> Path:
     return target
 
 
+def unwritable(path: Path) -> bool:
+    """Whether the byte that says which SQLite may save to a file is damaged. SQLite then calls it read-only, not damaged."""
+    with path.open("rb") as file:
+        return file.read(19)[18:] not in (b"\1", b"\2")
+
+
 def restore(path: Path, now: datetime, say=lambda text: None) -> Path | None:
     """Put a backup back. What was there is moved aside, and this returns where, or None if nothing was. `say` hears of any backups set aside."""
     with plainly():
@@ -988,7 +994,7 @@ def restore(path: Path, now: datetime, say=lambda text: None) -> Path | None:
                     try:
                         con.execute("begin exclusive")          # puts right a save that was killed, and keeps out programs that aren't Argus
                     except sqlite3.Error as error:
-                        if kind(error) not in BROKEN:
+                        if kind(error) not in BROKEN and not unwritable(real):
                             raise           # nobody can be saving to a damaged one
                     if not os.path.samestat(was, real.stat()):
                         raise Damaged(SWAPPED)          # the lock is on a file that's no longer the one in use

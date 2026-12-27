@@ -1335,6 +1335,17 @@ class Backups(Store):
         self.save(frame)
         self.same(store.prices("SPY"), frame)
 
+    def test_a_file_damaged_into_read_only_can_be_replaced(self):
+        """Byte 18 says which SQLite may write to it."""
+        self.fill()
+        saved, whole = store.backup(date(2030, 1, 1)), truth().read_bytes()
+        truth().write_bytes(whole[:18] + b"\x07" + whole[19:])
+        with self.assertRaises(store.Damaged):
+            self.fill()
+        store.restore(saved, NOW)
+        self.fill()
+        self.same(store.prices("SPY"), made(60))
+
     def test_the_smallest_change_is_noticed(self):
         self.fill()
         store.save_closes("SPY", pd.Series([5.0], pd.DatetimeIndex(["1999-01-04"])), facts(), NOW)
