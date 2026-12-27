@@ -11,7 +11,7 @@ import tempfile
 import time
 import zlib
 from contextlib import contextmanager, nullcontext, suppress
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from functools import cache, partial
 from importlib import metadata
@@ -45,7 +45,7 @@ SWAPPED = "The data file was replaced just now, so nothing was changed. Try agai
 UNFINISHED = r"\.argus\.[a-z0-9_]{8}\.tmp(-journal)?"
 COPIED = "select value from about where key = 'copied_at'"
 REACHED = "select max(coalesce((select max(id) from fetch), 0), coalesce((select cast(value as integer) from about where key = 'numbered_upto'), 0))"      # the highest number given here, or before a restore
-KEYS = {"source": ("name",), "fetch": ("id",), "price": ("ticker", "day", "fetch"), "reply": ("fetch",)}
+KEYS = {"source": ("name",), "fetch": ("id",), "price": ("ticker", "day", "fetch"), "reply": ("fetch",), "seal": ("ticker", "what", "fetch")}
 
 TABLES = """
 create table source(name text primary key, owns text not null, terms text not null, trust text not null) without rowid;
@@ -57,6 +57,8 @@ create table price(ticker text not null, day text not null, fetch integer not nu
     open real, high real, low real, close real, volume real, dividends real, splits real,
     primary key(ticker, day, fetch)) without rowid;
 create table reply(fetch integer primary key references fetch, form text not null, body blob not null);
+create table seal(ticker text not null, what text not null, fetch integer not null references fetch, at text not null,
+    first text, last text, days integer, body integer, closes integer, whole integer not null, primary key(ticker, what, fetch)) without rowid;
 create table job(ticker text not null, what text not null, state text not null, asked text not null, named text, daily integer not null, begun text, tried text, said text,
     primary key(ticker, what)) without rowid;
 create table about(key text primary key, value text not null);
@@ -69,13 +71,17 @@ begin select raise(abort, 'rows are only ever added'); end;""" for table, keys i
 SOURCES = [("yahoo", "Prices, dividends, splits, exchange rates and company figures", "For personal use",
             "Unofficial. Old figures can change, and days can go missing")]
 
+# Each fetch has a seal, so that damage SQLite can't see is never taken for a figure. It holds checksums of what a reader should get
+# at that fetch, and `whole` is one of the fetch's own row and the seal's. It repeats the ticker, kind and time, as a fetch
+# that's damaged there can't be looked up, and only the seal then shows it's missing.
+
 # A fetch is of "prices", a whole history, or of "closes" by themselves, or a "reply". A history never sees the closes.
-# Each day's newest row as of fetch ?2. A day that's gone hides its price, unless ?3 is 0 and gone rows are passed over.
+# Each day's newest row as of fetch ?2. A day that's gone hides its price.
 # The + stops SQLite looking up every fetch for every day.
 PRICES = """
 select day, open, high, low, close, volume, dividends, splits from price p
 where ticker = ?1 and gone = 0 and fetch = (select max(fetch) from price q
-  where q.ticker = p.ticker and q.day = p.day and q.fetch <= ?2 and q.gone <= ?3
+  where q.ticker = p.ticker and q.day = p.day and q.fetch <= ?2
   and +q.fetch in (select id from fetch where ticker = ?1 and what = 'prices')) order by day"""
 
 # Each day's newest close as of fetch ?2, whichever kind sent it. A day that's gone has none, so it keeps its last.
@@ -84,13 +90,19 @@ select day, close from price p
 where ticker = ?1 and fetch = (select max(fetch) from price q
   where q.ticker = p.ticker and q.day = p.day and q.fetch <= ?2 and q.close > 0) order by day"""
 
-# SQLite takes a plain column, here gone, from the row with the max.
-HELD = """
-select ticker, min(day), max(day), count(*), at, name, kind, currency
-from (select ticker, day, gone, max(fetch) from price
-  where fetch not in (select id from fetch where what = 'closes') group by ticker, day)
-join (select ticker, at, name, kind, currency, max(id) from fetch where what = 'prices' group by ticker) using (ticker)
-where gone = 0 group by ticker order by ticker"""
+# A ticker's newest fetch of a kind and its newest seal, up to ?3. They're for the same one, or something is damaged.
+SAID, SEALED = "id, ticker, what, at, name, kind, currency, timezone, said", "first, last, days, body, closes"
+SEAL = f"""
+select {SAID}, sealed, {SEALED}, whole
+from (select {SAID} from fetch where ticker = ?1 and what = ?2 and id <= ?3 order by id desc limit 1)
+full join (select at as sealed, {SEALED}, whole from seal where ticker = ?1 and what = ?2 and fetch <= ?3 order by fetch desc limit 1) on true"""
+
+# The same for the prices of every ticker. SQLite takes the plain columns from the row with the max.
+HELD = f"""
+select {SAID}, sealed, {SEALED}, whole
+from (select {SAID}, max(id) from fetch where what = 'prices' group by ticker)
+full join (select ticker as whose, max(fetch), at as sealed, {SEALED}, whole from seal where what = 'prices' group by ticker) on ticker = whose
+order by ticker"""
 
 
 class Damaged(Exception):
@@ -120,6 +132,16 @@ class Fetch:
     currency: str
     timezone: str
     said: list[str]
+
+
+@dataclass(frozen=True)
+class Seal:
+    """What reading at a fetch should give: a history's first day, last day and length, and checksums of it or a reply, and of the closes."""
+    first: str | None = None
+    last: str | None = None
+    days: int | None = None
+    body: int = 0           # what `crc` gives for nothing
+    closes: int = 0
 
 
 def place() -> Path:
@@ -454,31 +476,41 @@ def saving():
         con.execute("commit")
 
 
-def answers(path: Path, question: str, values: tuple) -> list[tuple] | None:
-    """The answer, or None if there's no file or nothing was ever kept in it."""
+def look(path: Path, use):
+    """What `use` gives with the file open to read, all of it as of one moment. None if there's no file or nothing was ever kept in it."""
     try:
         path.stat()             # exists() would call a folder Argus can't look in empty
         with opened(path, "rw") as con:
             con.execute("pragma query_only=on")     # not mode=ro, which can't put right a save that was killed
+            con.execute("begin")
             if begun(con):
-                return con.execute(question, values).fetchall()
+                return use(con)
     except FileNotFoundError:
         pass
     check_lost(path)
     return None
 
 
+def answers(path: Path, question: str, values: tuple) -> list[tuple] | None:
+    return look(path, lambda con: con.execute(question, values).fetchall())
+
+
 @plainly()
-def ask(question: str, *values) -> list[tuple]:
-    """Read rows. No file is the same as no rows, and none is made unless there are old files to move into it."""
+def see(use):
+    """The same for the data file. None is made unless there are old files to move into it."""
     from argus import move          # it needs this module first
     path = place()
-    got = answers(path, question, values)
+    got = look(path, use)
     if got is None and own(path) and move.found(home()):
         with saving():
             pass
-        got = answers(path, question, values)
-    return got or []
+        got = look(path, use)
+    return got
+
+
+def ask(question: str, *values) -> list[tuple]:
+    """Read rows. No file is the same as no rows."""
+    return see(lambda con: con.execute(question, values).fetchall()) or []
 
 
 def moved_upto() -> int | None:
@@ -500,17 +532,76 @@ def stamp(at: datetime) -> str:
     return at.astimezone(timezone.utc).isoformat(timespec="microseconds")
 
 
-@sense()
-def table(rows: list[tuple]) -> pd.DataFrame:
+def calendar(rows: list[tuple]) -> pd.DatetimeIndex:
     days = pd.to_datetime([row[0] for row in rows], format="%Y-%m-%d").as_unit("us").rename("Date")     # no rows would be seconds
     if not days.is_unique:
         raise ValueError("a day is there twice")
-    return pd.DataFrame(np.array([row[1:] for row in rows], float).reshape(-1, len(COLUMNS)), days, COLUMNS)
+    return days
 
 
+@sense()
+def table(rows: list[tuple]) -> pd.DataFrame:
+    return pd.DataFrame(np.array([row[1:] for row in rows], float).reshape(-1, len(COLUMNS)), calendar(rows), COLUMNS)
+
+
+@sense()
 def line(rows: list[tuple]) -> pd.Series:
     """Closes by day."""
-    return table([(day, *[None] * 3, close, *[None] * 3) for day, close in rows]).Close
+    return pd.Series(np.array([close for _, close in rows], float), calendar(rows), name="Close")
+
+
+def crc(held: pd.DataFrame | pd.Series) -> int:
+    """A checksum of the days and values, the same whether they were sent or read back."""
+    values = held.to_numpy(float)
+    return zlib.crc32(np.where(np.isnan(values), np.nan, values + 0.0).tobytes(), zlib.crc32(held.index.as_unit("us").asi8.tobytes()))       # SQLite keeps no minus zero, and only one kind of nothing
+
+
+def whole(said: tuple, seal: tuple) -> int:
+    return zlib.crc32(repr((*said, *seal)).encode())
+
+
+def proved(row: tuple) -> tuple[Fetch, Seal]:
+    """A fetch and its seal, if both are as they were saved."""
+    said, (at, *seal, total) = row[:9], row[9:]
+    if (at, total) != (said[3], whole(said, seal)):         # the last has the fetch's number in it
+        raise ValueError("not as it was saved")
+    return Fetch(*said[:3], datetime.fromisoformat(at), *said[4:8], json.loads(said[8])), Seal(*seal)
+
+
+def proof(con, ticker: str, what: str, upto: int = NEWEST) -> tuple[Fetch, Seal] | None:
+    """A ticker's newest fetch of a kind and its seal."""
+    rows = con.execute(SEAL, (ticker, what, upto)).fetchall()
+    with sense():
+        return proved(rows[0]) if rows else None
+
+
+def matched(held, sum: int):
+    with sense():
+        if crc(held) != sum:
+            raise ValueError("not as it was saved")
+    return held
+
+
+def due(con, ticker: str, upto: int = NEWEST) -> Seal:
+    """What reading a ticker's history and closes should give as of a fetch. The closes come with a history and by themselves."""
+    prices, closes = (proof(con, ticker, what, upto) for what in ("prices", "closes"))
+    seal = prices[1] if prices else Seal(days=0)
+    return replace(seal, closes=closes[1].closes) if closes and (not prices or closes[0].id > prices[0].id) else seal
+
+
+def history(con, ticker: str, upto: int = NEWEST) -> pd.DataFrame:
+    """The whole history as of a fetch, checked against its seal."""
+    return matched(table(con.execute(PRICES, (ticker, upto)).fetchall()), due(con, ticker, upto).body)
+
+
+def ends(con, ticker: str, upto: int = NEWEST) -> pd.Series:
+    """The same for the closes."""
+    return matched(line(con.execute(CLOSES, (ticker, upto)).fetchall()), due(con, ticker, upto).closes)
+
+
+def over(old, new):
+    """What's held once the new days are in place."""
+    return pd.concat([old[~old.index.isin(new.index)], new]).sort_index()
 
 
 def add_rows(con, ticker: str, fetch: int, frame: pd.DataFrame) -> None:
@@ -518,17 +609,20 @@ def add_rows(con, ticker: str, fetch: int, frame: pd.DataFrame) -> None:
                     [(ticker, day, fetch, *values) for day, values in zip(frame.index.strftime("%Y-%m-%d"), frame.to_numpy().tolist())])
 
 
-def add_fetch(con, source: str, what: str, ticker: str, at: str, facts: dict, said) -> int:
-    """Fetches go in by date, or an older download would pass for the newest."""
+def add_fetch(con, source: str, what: str, ticker: str, at: str, facts: dict, said, seal: Seal) -> int:
+    """Fetches go in by date, or an older download would pass for the newest. The seal goes in with it."""
     last = con.execute("select max(at) from fetch where ticker = ? and what = ?", (ticker, what)).fetchone()[0]
     with sense():
         when = datetime.fromisoformat(last) if last and at < last else None
     if when:
         raise Late(f"Argus already has a newer download for {ticker}, from {when.day} {when:%B %Y}, so this one wasn't saved.")
-    return con.execute(         # numbered here, as SQLite would give a number lost in a restore to another download
+    said = json.dumps(list(said), ensure_ascii=False)
+    fetch = con.execute(         # numbered here, as SQLite would give a number lost in a restore to another download
         f"insert into fetch(id, source, what, ticker, at, name, kind, currency, timezone, said, argus, yfinance) values(({REACHED}) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (source, what, ticker, at, *(facts[key] for key in FACTS),
-         json.dumps(list(said), ensure_ascii=False), *versions())).lastrowid
+        (source, what, ticker, at, *(facts[key] for key in FACTS), said, *versions())).lastrowid
+    con.execute("insert into seal values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (ticker, what, fetch, at, *astuple(seal), whole((fetch, ticker, what, at, *(facts[key] for key in FACTS), said), astuple(seal))))
+    return fetch
 
 
 def check(sent: pd.DataFrame | pd.Series | None, facts: dict) -> None:
@@ -549,22 +643,25 @@ def moved(new: pd.Series, old: pd.Series, noise=NOISE[0]) -> np.ndarray:
 
 
 def keep_prices(con, ticker: str, frame: pd.DataFrame | None, facts: dict, at: str, said, source="yahoo") -> int:
-    fetch = add_fetch(con, source, "prices", ticker, at, facts, said)
     if frame is None:
-        return fetch
-    new, old = frame[COLUMNS].astype(float), table(con.execute(PRICES, (ticker, NEWEST, 1)).fetchall())
+        return add_fetch(con, source, "prices", ticker, at, facts, said, due(con, ticker))
+    new, old, closes = frame[COLUMNS].astype(float), history(con, ticker), ends(con, ticker)        # checked, or damage would be sealed as if it were sent
     same = np.isclose(new, old.reindex(new.index), rtol=NOISE, atol=0, equal_nan=True).all(axis=1) & new.index.isin(old.index)
-    beaten = (new.Close > 0) & moved(new.Close, line(con.execute(CLOSES, (ticker, NEWEST)).fetchall()))       # by a close since, so it's sent again
-    add_rows(con, ticker, fetch, new[~same | beaten])
+    beaten = (new.Close > 0) & moved(new.Close, closes)       # by a close since, so it's sent again
+    rows = new[~same | beaten]
+    held, days = over(old[old.index.isin(new.index)], rows), sorted(new.index.strftime("%Y-%m-%d"))
+    fetch = add_fetch(con, source, "prices", ticker, at, facts, said, Seal(days[0], days[-1], len(days), crc(held), crc(over(closes, rows.Close[rows.Close > 0]))))
+    add_rows(con, ticker, fetch, rows)
     con.executemany("insert into price(ticker, day, fetch, gone) values(?, ?, ?, 1)",
                     [(ticker, day, fetch) for day in old.index.difference(new.index).strftime("%Y-%m-%d")])
     return fetch
 
 
 def keep_closes(con, ticker: str, close: pd.Series, facts: dict, at: str, said, source="yahoo", noise=NOISE[0]) -> int:
-    fetch = add_fetch(con, source, "closes", ticker, at, facts, said)
-    new = close[moved(close, line(con.execute(CLOSES, (ticker, NEWEST)).fetchall()), noise)]
-    add_rows(con, ticker, fetch, new.astype(float).to_frame("Close").reindex(columns=COLUMNS))
+    held = ends(con, ticker)
+    new = close[moved(close, held, noise)].astype(float)
+    fetch = add_fetch(con, source, "closes", ticker, at, facts, said, Seal(closes=crc(over(held, new[new > 0]))))
+    add_rows(con, ticker, fetch, new.to_frame("Close").reindex(columns=COLUMNS))
     return fetch
 
 
@@ -572,8 +669,12 @@ def packed(reply: dict) -> bytes:
     return gzip.compress(json.dumps(reply, ensure_ascii=False, separators=(",", ":")).encode())
 
 
+def checksum(form: str, body: bytes) -> int:
+    return zlib.crc32(body, zlib.crc32(form.encode()))
+
+
 def keep_reply(con, ticker: str, body: bytes, facts: dict, at: str, said, source="yahoo", form="yahoo") -> int:
-    fetch = add_fetch(con, source, "reply", ticker, at, facts, said)
+    fetch = add_fetch(con, source, "reply", ticker, at, facts, said, Seal(body=checksum(form, body)))
     con.execute("insert into reply values(?, ?, ?)", (fetch, form, body))
     return fetch
 
@@ -616,10 +717,8 @@ def upto_(version: int | None) -> int:
 
 
 def newest(ticker: str, what: str, upto: int | None = None) -> Fetch | None:
-    rows = ask("select id, ticker, what, at, name, kind, currency, timezone, said from fetch"
-               " where ticker = ? and what = ? and id <= ? order by id desc limit 1", ticker, what, upto_(upto))
-    with sense():
-        return next((Fetch(*row[:3], datetime.fromisoformat(row[3]), *row[4:8], json.loads(row[8])) for row in rows), None)
+    got = see(lambda con: proof(con, ticker, what, upto_(upto)))
+    return got and got[0]
 
 
 def latest(ticker: str, what="prices") -> Fetch | None:
@@ -628,25 +727,37 @@ def latest(ticker: str, what="prices") -> Fetch | None:
 
 def prices(ticker: str, upto: int | None = None, gone=False) -> pd.DataFrame:
     """The whole history held as of a fetch. With gone, days since dropped are there too, at their last price."""
-    return table(ask(PRICES, ticker, upto_(upto), 0 if gone else 1))
+    def use(con):
+        held = history(con, ticker, upto_(upto))
+        for fetch, in con.execute("select distinct fetch from price where ticker = ? and fetch <= ? and gone <> 0 order by fetch desc", (ticker, upto_(upto))).fetchall() if gone else ():
+            held = over(history(con, ticker, fetch - 1), held)          # from before each drop, as that can be checked
+        return held
+    got = see(use)
+    return table([]) if got is None else got
 
 
 def closes(ticker: str, upto: int | None = None) -> pd.Series:
     """The newest close sent for every day there's been one, in a whole history or not, as of a fetch."""
-    return line(ask(CLOSES, ticker, upto_(upto)))
+    got = see(lambda con: ends(con, ticker, upto_(upto)))
+    return line([]) if got is None else got
+
+
+def answer(con, ticker: str, upto: int = NEWEST) -> tuple[Fetch, str, dict] | None:
+    if not (got := proof(con, ticker, "reply", upto)):
+        return None
+    fetch, seal = got
+    try:
+        form, body = con.execute("select form, body from reply where fetch = ?", (fetch.id,)).fetchall()[0]
+        if checksum(form, body) != seal.body:
+            raise ValueError("not as it was saved")
+        return fetch, form, json.loads(gzip.decompress(body))
+    except (IndexError, TypeError, AttributeError, OSError, EOFError, ValueError, zlib.error) as error:
+        raise Damaged(f"The company reply saved for {ticker} is damaged, so put a backup back with argus backup --restore FILE.") from error
 
 
 def reply(ticker: str, upto: int | None = None) -> tuple[Fetch, str, dict] | None:
     """The newest company reply as of a fetch, and its form."""
-    fetch = newest(ticker, "reply", upto)
-    if fetch is None:
-        return None
-    rows = ask("select form, body from reply where fetch = ?", fetch.id)
-    try:
-        form, body = rows[0]
-        return fetch, form, json.loads(gzip.decompress(body))
-    except (IndexError, TypeError, OSError, EOFError, ValueError, zlib.error) as error:
-        raise Damaged(f"The company reply saved for {ticker} is damaged, so put a backup back with argus backup --restore FILE.") from error
+    return see(lambda con: answer(con, ticker, upto_(upto)))
 
 
 def form(fetch: int) -> str | None:
@@ -657,9 +768,12 @@ def form(fetch: int) -> str | None:
 
 def as_of(ticker: str, day: date, what="prices") -> int | None:
     """The last fetch on or before a day, in UTC."""
-    rows = ask("select id from fetch where ticker = ? and what = ? and substr(at, 1, 10) <= ? order by id desc limit 1",
-               ticker, what, f"{day:%Y-%m-%d}")
-    return rows[0][0] if rows else None
+    rows = ask("select (select max(id) from fetch where ticker = ?1 and what = ?2 and substr(at, 1, 10) <= ?3),"
+               " (select max(fetch) from seal where ticker = ?1 and what = ?2 and substr(at, 1, 10) <= ?3)", ticker, what, f"{day:%Y-%m-%d}")
+    fetch, sealed = rows[0] if rows else (None, None)
+    if fetch != sealed:
+        raise Damaged(broken(truth()))
+    return fetch
 
 
 def lost_before(ticker: str, what: str) -> bool:
@@ -674,13 +788,17 @@ def lost_after(fetch: Fetch) -> bool:
     return bool(ask(f"select {after} - ?1 - 1 > (select count(*) from fetch where id > ?1 and id < {after})", fetch.id, fetch.ticker, fetch.what)[0][0])
 
 
-def held() -> list[dict]:
-    """Every ticker with prices, what it is, and when it was last fetched."""
+def every() -> list[tuple[Fetch, Seal]]:
+    """Every ticker's newest prices fetch, and its seal."""
     rows = ask(HELD)
     with sense():
-        return [{"ticker": ticker, "first": date.fromisoformat(first), "last": date.fromisoformat(last), "days": days,
-                 "fetched": datetime.fromisoformat(at), "name": name, "kind": kind, "currency": currency}
-                for ticker, first, last, days, at, name, kind, currency in rows]
+        return [proved(row) for row in rows]
+
+
+def held() -> list[dict]:
+    """Every ticker with prices, what it is, and when it was last fetched."""
+    return [{"ticker": fetch.ticker, "first": date.fromisoformat(seal.first), "last": date.fromisoformat(seal.last), "days": seal.days,
+             "fetched": fetch.at, "name": fetch.name, "kind": fetch.kind, "currency": fetch.currency} for fetch, seal in every() if seal.days]
 
 
 # What's waiting to be collected. It's a to-do list and not a figure, so these rows do change.
@@ -769,9 +887,7 @@ def jobs(state: str | None = None) -> list[Job]:
 
 def fetched() -> list[tuple[str, datetime]]:
     """Every ticker with prices, and when they were last fetched, oldest first."""
-    rows = ask("select ticker, max(at) from fetch where what = 'prices' group by ticker order by 2, 1")
-    with sense():
-        return [(ticker, datetime.fromisoformat(at)) for ticker, at in rows]
+    return sorted(((fetch.ticker, fetch.at) for fetch, _ in every()), key=lambda each: each[::-1])
 
 
 def existing(use: str) -> Path:
@@ -797,11 +913,13 @@ def duplicate(path: Path, folder: Path):
         with plainly(path), opened(Path(name), "rw", of=path) as new:        # after letting go of the old one, so nobody waits for this
             if new.execute("pragma integrity_check(1)").fetchall() != [("ok",)]:
                 raise Damaged(broken(path))
+            for question, count in ((PRICES, 2), (CLOSES, 2), (REACHED, 0), ("select * from reply", 0), ("select * from job", 0)):
+                new.execute(f"explain {question}", (0,) * count)          # the check above doesn't see damage to a table's or column's name
             try:
-                for question, count in ((PRICES, 3), (CLOSES, 2), (HELD, 0), (REACHED, 0), ("select * from reply", 0), ("select * from job", 0)):
-                    new.execute(f"explain {question}", (0,) * count)          # the check above doesn't see damage to a table's or column's name
-            except sqlite3.OperationalError as error:
-                raise Damaged(trouble(error, path)) from error
+                for ticker, what in new.execute("select ticker, what from fetch union select ticker, what from seal").fetchall():
+                    answer(new, ticker) if what == "reply" else proof(new, ticker, what)        # working out every history again would take several seconds, so that's left to whoever reads it
+            except Damaged as error:
+                raise Damaged(broken(path)) from error
         yield Path(name)
     finally:
         Path(name).unlink(missing_ok=True)

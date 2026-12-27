@@ -459,10 +459,7 @@ class Safe(Store):
         other = sqlite3.connect(truth(), autocommit=True, check_same_thread=False)
         self.addCleanup(other.close)
         other.execute("begin immediate")
-        columns = "source, what, ticker, at, name, kind, currency, timezone, said, argus, yfinance"
-        other.execute(f"insert into fetch({columns}) select {columns} from fetch")
-        other.execute("insert into price select ticker, day, 2, 0, open, high, low, 123.0, volume, dividends, splits from price"
-                      " where day = ?", (f"{old.index[10]:%Y-%m-%d}",))
+        store.keep_prices(other, "SPY", old.assign(Close=old.Close.where(old.index != old.index[10], 123.0)), facts(), store.stamp(NOW), ())
 
         class Waits(sqlite3.Connection):
             def execute(self, sql, *values):
@@ -1257,16 +1254,112 @@ class Backups(Store):
         store.save_reply("SPY", {"a": 1}, NOW)
         whole = truth().read_bytes()
         reads = (store.held, store.fetched, store.jobs, lambda: store.latest("SPY"), lambda: store.prices("SPY"), lambda: store.closes("SPY"), self.fill)
-        for find, put, told in ((b"2030-01-01T", b"2030-91-01T", (0, 1, 3)), (b"2030-01-01T", b"2030\xb101-01T", (0, 1, 3, 6)), (b"America/New", b"America\xb1New", (3,)), (b"[]", b"[!", (3,))):
+        for find, put in ((b"2030-01-01T", b"2030-91-01T"), (b"2030-01-01T", b"2030\xb101-01T"), (b"America/New", b"America\xb1New"), (b"[]", b"[!")):
             self.assertIn(find, whole)
             truth().write_bytes(whole.replace(find, put))
             for n, read in enumerate(reads):
                 with self.subTest(put, n=n):
-                    if n in told:
+                    if n == 2:          # a to-do list, which has no seal
+                        read()
+                    else:
                         with self.assertRaisesRegex(store.Damaged, "is damaged, so put a backup back"):
                             read()
-                    elif n != 6:
-                        read()
+
+    def spoil(self, change, path=None):
+        """Change a file behind Argus's back, leaving SQLite nothing to notice."""
+        con = sqlite3.connect(path or truth(), autocommit=True)
+        self.addCleanup(con.close)
+        rules = con.execute("select name, sql from sqlite_master where type = 'trigger'").fetchall()
+        for name, _ in rules:
+            con.execute(f"drop trigger {name}")
+        self.assertGreater(con.execute(change).rowcount, 0)
+        for _, sql in rules:
+            con.execute(sql)
+
+    def test_no_changed_byte_gives_a_wrong_figure(self):
+        frame = made(40)
+        self.save(frame)
+        self.save(frame.iloc[1:] * 1.01, LATER)
+        self.save(None, LATER, said=["A note."])
+        store.save_closes("SPY", frame.Close.iloc[:3] * 2, facts(), LATER)
+        store.save_reply("SPY", {"a": 1}, NOW)
+        store.save_prices("A", frame, facts(), NOW)
+        reads = [store.held, store.fetched, lambda: store.reply("SPY"), lambda: store.as_of("SPY", NOW.date()), lambda: store.prices("SPY", gone=True).to_csv(),
+                 *(partial(lambda read, n: (got := read("SPY", n)) is not None and getattr(got, "to_csv", lambda: got)(), read, n)
+                   for read in (store.prices, store.closes, lambda ticker, n: store.newest(ticker, "prices", n)) for n in (None, 1, 2, 3))]
+        whole, right, said = truth().read_bytes(), [read() for read in reads], 0
+        for at in range(3, len(whole), 211):
+            truth().write_bytes(whole[:at] + bytes([whole[at] ^ 1 << at % 8]) + whole[at + 1:])
+            for n, read in enumerate(reads):
+                try:
+                    self.assertEqual(read(), right[n], (at, n))
+                except store.Damaged:
+                    said += 1
+        self.assertGreater(said, 100)
+
+    def test_a_changed_figure_is_never_read_saved_over_or_passed_on(self):
+        self.fill()
+        self.save(made(60) * 1.01, LATER)
+        store.backup(date(2030, 1, 1))
+        whole, bad = truth().read_bytes(), home() / "bad.db"
+        for change in ("update price set close = close + 1e-9 where fetch = 2 and day = (select min(day) from price)", "update price set day = '1999-01-04' where fetch = 2 and day = (select max(day) from price)",
+                       "delete from price where fetch = 2 and day = (select max(day) from price)", "update fetch set currency = 'GBP' where id = 2", "update fetch set ticker = 'SPX' where id = 2",
+                       "update seal set days = 59 where fetch = 2", "delete from seal where fetch = 2", "update seal set at = '2031' || substr(at, 5) where fetch = 2"):
+            with self.subTest(change):
+                truth().write_bytes(whole)
+                self.spoil(change)
+                bad.write_bytes(truth().read_bytes())
+                uses = [lambda: store.prices("SPY"), lambda: self.save(made(60), LATER), lambda: store.save_closes("SPY", made(60).Close, facts(), LATER)]
+                rows = " price " in change
+                for use in uses + [lambda: self.save(None, LATER), lambda: store.backup(date(2030, 1, 2)), lambda: store.copy(home() / "copy.db", NOW)] * (not rows):
+                    self.refused("data file .*argus.db is damaged, so put a backup back", use)
+                if rows:
+                    self.same(store.prices("SPY", 1), made(60))         # what isn't damaged can still be read
+                    self.save(None, LATER)          # sealed as it should be, not as it is
+                    store.copy(copy := home() / "copy.db", NOW)
+                    with mock.patch.dict(os.environ, ARGUS_STORE=str(copy)):
+                        self.refused("is damaged", uses[0])
+                    copy.unlink()
+                    store.restore(bad, NOW)
+                    self.refused("is damaged", uses[0])
+                else:
+                    self.refused("bad.db is damaged, so it wasn't used", lambda: store.restore(bad, NOW))
+        truth().write_bytes(whole)
+        self.spoil("update price set high = 9 where fetch = 1 and day = (select min(day) from price)")
+        self.same(store.prices("SPY"), made(60) * 1.01)
+        self.refused("is damaged", lambda: store.prices("SPY", 1))
+
+    def test_nothing_and_minus_zero_are_the_same_read_back(self):
+        frame = made(60)
+        frame.iloc[5, 4], frame.iloc[6, 0] = -0.0, -np.nan
+        self.save(frame)
+        self.same(store.prices("SPY"), frame)
+
+    def test_the_smallest_change_is_noticed(self):
+        self.fill()
+        store.save_closes("SPY", pd.Series([5.0], pd.DatetimeIndex(["1999-01-04"])), facts(), NOW)
+        whole, last = truth().read_bytes(), "where day = (select max(day) from price)"
+        for change, uses in ((f"update price set day = '2199-01-01' {last}", (lambda: store.prices("SPY"), lambda: store.closes("SPY"))),
+                             (f"update price set open = open + 1e-9 {last}", (lambda: store.prices("SPY"), self.fill)),       # less than rounding noise, so a save would keep it
+                             ("update price set close = close + 1e-9 where fetch = 2", (lambda: store.closes("SPY"), self.fill)),
+                             ("update fetch set at = '2031' || substr(at, 5)", (lambda: store.as_of("SPY", NOW.date()),)),
+                             ("update seal set at = '2029' || substr(at, 5)", (lambda: store.as_of("SPY", date(2029, 6, 1)),))):
+            truth().write_bytes(whole)
+            self.spoil(change)
+            for n, use in enumerate(uses):
+                with self.subTest(change, n=n):
+                    self.refused("is damaged", use)
+
+    def test_a_changed_reply_is_said(self):
+        store.save_reply("SPY", {"a": 1}, NOW)
+        store.save_reply("A", {"a": 2}, NOW)
+        whole = truth().read_bytes()
+        for change in ("update reply set form = 'facts'", "update reply set body = (select body from reply where fetch = 2) where fetch = 1"):
+            with self.subTest(change):
+                truth().write_bytes(whole)
+                self.spoil(change)
+                self.refused("company reply saved for SPY is damaged", lambda: store.reply("SPY"))
+                self.refused("is damaged", lambda: store.backup(date(2030, 1, 1)))
 
     def test_a_day_that_is_there_twice_is_damage(self):
         with self.assertRaisesRegex(store.Damaged, "is damaged"):

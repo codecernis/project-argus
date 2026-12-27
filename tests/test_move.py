@@ -166,6 +166,18 @@ class Moving(Old):
                    *(f"{ticker}'s old prices couldn't be read, so they weren't moved." for ticker in ("AAA", "BBB", "CCC", "DDD", "EEE", "FFF")),
                    *(f"{ticker}'s old company figures couldn't be read, so they weren't moved." for ticker in ("AAA", "CCC")))
 
+    def test_what_moved_is_sealed_too(self):
+        old_home()
+        self.same(store.prices("SPY"), awkward())
+        con = sqlite3.connect(truth(), autocommit=True)
+        self.addCleanup(con.close)
+        con.execute("drop trigger price_no_update")
+        con.execute("update price set close = close + 1e-9 where day = (select max(day) from price where ticker = 'SGD=X') and ticker in ('SPY', 'SGD=X')")
+        for read in (lambda: store.closes("SGD=X"), lambda: store.prices("SPY")):
+            with self.assertRaisesRegex(store.Damaged, "is damaged"):
+                read()
+        self.assertGreater(len(store.prices("MYR=X")), 0)
+
     def test_half_an_emoji_in_a_name_stops_nothing(self):
         for ticker in ("A", "ODD", "Z"):
             old_prices(ticker, made(), **{"name": "Odd \ud83d", "said": ["A \ud83d note."]} if ticker == "ODD" else {})
