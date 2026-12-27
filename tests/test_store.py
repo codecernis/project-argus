@@ -1195,7 +1195,7 @@ class Backups(Store):
             store.lock(truth()).write_text(f"{text} {text}")
             store.restore(saved, NOW)
             self.assertLess(self.save(made(60)), 9)
-            self.assertLess(store.noted(store.lock(truth())), 9)
+            self.assertLess(store.marked(store.lock(truth())), 9)
 
     def test_a_file_from_elsewhere_keeps_its_own_count(self):
         """It may have gone further than the numbers still in it."""

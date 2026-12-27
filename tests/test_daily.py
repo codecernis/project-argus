@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
-from argus import basket, cli, collect, daily, data, search, store
+from argus import basket, cli, collect, daily, data, door, search, store
 from argus.files import home, truth
 from tests.test_collect import Yahoo
 from tests.test_data import LATER, NOW, Home, facts, made
@@ -136,6 +136,27 @@ class Running(Commands):
             self.assertEqual(self.go(yahoo, LATER), (0, "Argus left the collecting to another that was already running and backed up the data."))
         self.assertEqual((yahoo.asked, self.backups()), ([], [1]))
         self.assertEqual(len(store.jobs("waiting")), 2)
+
+    def test_one_that_stopped_the_last_collector_goes_last(self):
+        """Whichever collector it was, as the daily run and those agents start share the marks."""
+        collect.queue(["BAD"])
+        store.begin_job("BAD", "prices", collect.clock() - timedelta(days=3), True)
+        yahoo = Yahoo()
+        with mock.patch.object(collect, "SIZE", 2):
+            self.go(yahoo)
+        self.assertEqual((yahoo.asked[-1], len(yahoo.asked), store.noted("doing"), self.backups()), ("BAD", 3, None, [3]))
+
+    def test_its_log_is_kept_as_the_collectors_is(self):
+        """No ticker kept for judging, and neither half an emoji nor a full disk stops the backup."""
+        def say(text):
+            text.encode()
+            self.said.append(text)
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(door, "KEPT", {"KEPT"}), mock.patch.object(collect, "queue_all", side_effect=RuntimeError("KEPT \ud83d")):
+            self.fill()
+            self.assertEqual(daily.run(None, None, NOW, self.slept.append, say), 1)
+        self.assertIn("RuntimeError: a ticker kept for judging ?", self.said[-3])
+        self.assertEqual(self.backups(), [1])
 
     def test_a_ticker_that_fails_is_said_but_is_not_a_failed_run(self):
         with mock.patch.object(collect, "SIZE", 2):

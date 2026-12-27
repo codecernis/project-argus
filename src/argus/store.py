@@ -335,7 +335,7 @@ def peek(path: Path) -> int:
         con.close()
 
 
-def noted(file: Path) -> int:
+def marked(file: Path) -> int:
     """The number in a lock file, or 0 if it has none to believe. It's there twice, so one that's spoiled or half written shows."""
     try:
         first, second = map(int, file.read_bytes().split())
@@ -356,9 +356,9 @@ def jot(file: Path, number: int) -> None:
         raise barred(file, error, "save to") from error
 
 
-def note(con, path: Path) -> None:
+def mark(con, path: Path) -> None:
     """The same at the end of each save, before it's kept, so the note is never behind."""
-    if (now := reached(con) or 0) > noted(lock(path)):
+    if (now := reached(con) or 0) > marked(lock(path)):
         jot(lock(path), now)
 
 
@@ -367,7 +367,7 @@ def signs(real: Path) -> list[int]:
     replaced = [file for file in real.parent.iterdir() if re.fullmatch(re.escape(real.stem) + REPLACED + r"\.db", file.name, re.ASCII)]
     told = [*map(peek, [*backups(real), *backups(real, ASIDE), *replaced])]
     told += [0] * (real.parent / "backups").exists()
-    told += [mark] if (mark := noted(lock(real))) else []
+    told += [upto] if (upto := marked(lock(real))) else []
     for result in (home() / "tickers").glob("*/result.json"):
         with suppress(OSError):
             told += [believed(int(number)) or 0 for number in re.findall(rb'"data": ?([0-9]{1,15})\b', result.read_bytes())]      # far quicker than reading it all as JSON
@@ -438,12 +438,12 @@ def saving():
             begin(con, max([*before, seconds()]) if before or trace else 0)
             if own(path):
                 move_in(con)
-            note(con, path)
+            mark(con, path)
             con.execute("commit")           # by itself, so a save that's refused can't undo it
             con.execute("begin immediate")
         refuse_copy(con.execute(COPIED).fetchall(), "This", "nothing can be saved to it")
         yield con
-        note(con, path)
+        mark(con, path)
         con.execute("commit")
 
 

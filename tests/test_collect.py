@@ -399,6 +399,11 @@ class Run(Home):
         store.note("slow_until", (collect.clock() + timedelta(days=30)).isoformat())
         self.assertEqual(collect.slow(), 30)
 
+    def test_a_damaged_slow_down_is_said(self):
+        store.note("slow_until", "2030-91-01")
+        with self.assertRaisesRegex(store.Damaged, "is damaged"):
+            collect.slow()
+
     def test_a_slow_down_is_noted_until_yahoo_answers(self):
         until, yahoo = [], Yahoo(A=[data.Busy("slow down"), made()])
         collect.queue(["A"])

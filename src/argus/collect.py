@@ -165,6 +165,7 @@ def collecting() -> bool:
         return not locked(file, fcntl.LOCK_SH)
 
 
+@store.sense()
 def slow() -> int:
     """How many more minutes Yahoo's last word to slow down lasts."""
     until = store.noted("slow_until")
@@ -207,7 +208,7 @@ class Collector:
         self.download, self.figures, self.now, self.sleep, self.say = download, figures, now, sleep, say
         self.counts, self.tried, self.waits = {"done": 0, "failed": 0}, set(), iter(WAITS)
         self.lost, self.pause, self.stopped = 0, 0, False
-        self.began, self.crashed = clock(), store.noted("doing") is not None          # whether the last run ended partway through a ticker
+        self.began, self.crashed = clock(), False          # whether the last run ended partway through a ticker
 
     def clock(self) -> datetime:
         return self.now or clock()
@@ -285,6 +286,7 @@ def work(one: Collector) -> bool:
     """Do what's waiting. False if another collector is already doing it."""
     while one.next():       # again once the lock is let go, as something queued just before that was told this run would get to it
         with alone() as free:
+            one.crashed |= free and store.noted("doing") is not None         # only now, as before this it may be another's that's still going
             while free and (job := one.next()):
                 one.do(job)
         if not free:
@@ -307,10 +309,10 @@ def unnamed(text: str) -> str:
 
 
 def dated(say):
-    """For a log: each line starts with when it was said."""
+    """For a log: each line starts with when it was said. Nothing about saying it can stop a run."""
     def line(text: str) -> None:
         try:
-            say(f"{clock().astimezone():%Y-%m-%d %H:%M} {unnamed(text)}")
+            say(f"{clock().astimezone():%Y-%m-%d %H:%M} {unnamed(company.plain(text))}")
         except OSError:         # a full disk, which the store says better
             pass
     return line
