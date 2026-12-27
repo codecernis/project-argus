@@ -83,7 +83,7 @@ def old_prices(folder: Path) -> tuple[pd.DataFrame, dict, datetime, list[str]]:
     said = list(info["said"])
     if list(frame.columns) != store.COLUMNS or not all(isinstance(note, str) for note in said):
         raise ValueError("not prices Argus saved")
-    return frame.astype(float), {key: info[key] for key in store.FACTS}, moment(info["checked"]), said
+    return frame.astype(float), {key: store.text(info[key]) for key in store.FACTS}, moment(info["checked"]), [store.text(note) for note in said]
 
 
 def old_figures(path: Path) -> tuple[dict, dict, datetime, list[str]]:

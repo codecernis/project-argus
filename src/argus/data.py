@@ -388,7 +388,7 @@ def choose(ticker: str, sent: pd.DataFrame, facts: dict, saved: tuple[pd.DataFra
 
 def keep(ticker: str, raw: pd.DataFrame, facts: dict, now: datetime, choose=choose) -> int:
     """Check a download against what's held, save it, and give its version. A refused one raises before anything is written."""
-    sent = finished(raw, facts["timezone"], now)
+    sent, facts = finished(raw, facts["timezone"], now), {key: store.text(value) for key, value in facts.items()}
     for _ in range(TRIES):
         seen, saved = newest(ticker), load(ticker)      # in this order, so a save in between is noticed
         frame, info = choose(ticker, sent, facts, saved, now)

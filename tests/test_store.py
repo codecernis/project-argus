@@ -1235,6 +1235,22 @@ class Backups(Store):
             store.restore(good, NOW)
             self.same(store.prices("SPY"), made(60))
 
+    def test_what_a_caller_gives_is_never_called_damage(self):
+        self.save(made(60))
+        with self.assertRaises(UnicodeEncodeError):
+            store.save_prices("ODD", made(), facts() | {"name": "\ud83d"}, NOW)
+        with self.assertRaises(UnicodeEncodeError):
+            store.latest("\ud83d")
+        for version, found in ((2**70, 1), (-2**70, None)):
+            fetch = store.newest("SPY", "prices", version)
+            self.assertEqual((fetch and fetch.id, len(store.prices("SPY", version)) > 0, len(store.closes("SPY", version)) > 0), (found, bool(found), bool(found)))
+
+    def test_a_missing_column_is_said_in_sqlites_words_too(self):
+        """As it could be Argus's own mistake."""
+        self.save(made(60))
+        with self.assertRaisesRegex(store.Damaged, r"is damaged, so put a backup back .* SQLite said: no such column: odd\.$"):
+            store.ask("select odd from fetch")
+
     def test_figures_that_make_no_sense_are_said(self):
         """Damage that SQLite can't see."""
         self.fill()

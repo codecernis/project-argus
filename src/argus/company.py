@@ -193,7 +193,7 @@ def plain(x):
         return x
     if x is pd.NaT or x is pd.NA or isinstance(x, float) and math.isnan(x):
         return None
-    return str(x).encode(errors="replace").decode()      # half an emoji can't be saved
+    return store.text(str(x))
 
 
 def at_the_time(prices: pd.DataFrame, info: dict, when: datetime) -> pd.DataFrame:

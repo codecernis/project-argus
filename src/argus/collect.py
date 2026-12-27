@@ -165,11 +165,11 @@ def collecting() -> bool:
         return not locked(file, fcntl.LOCK_SH)
 
 
-@store.sense()
 def slow() -> int:
     """How many more minutes Yahoo's last word to slow down lasts."""
     until = store.noted("slow_until")
-    left = (datetime.fromisoformat(until) - clock()).total_seconds() if until else 0
+    with store.sense():
+        left = (datetime.fromisoformat(until) - clock()).total_seconds() if until else 0
     return max(0, math.ceil(min(left, WAITS[-1]) / 60))          # the clock may have been set back since
 
 

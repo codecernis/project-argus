@@ -146,6 +146,15 @@ class Running(Commands):
             self.go(yahoo)
         self.assertEqual((yahoo.asked[-1], len(yahoo.asked), store.noted("doing"), self.backups()), ("BAD", 3, None, [3]))
 
+    def test_half_an_emoji_in_a_name_stops_nothing(self):
+        class Odd(Yahoo):
+            def __call__(self, ticker):
+                frame, facts = super().__call__(ticker)
+                return frame, facts | {"name": f"{ticker} \ud83d"}
+        with mock.patch.object(collect, "SIZE", 2):
+            self.assertEqual(self.go(Odd()), (0, "Argus brought 2 downloads up to date and backed up the data."))
+        self.assertEqual(store.latest("GLD").name, "GLD ?")
+
     def test_its_log_is_kept_as_the_collectors_is(self):
         """No ticker kept for judging, and neither half an emoji nor a full disk stops the backup."""
         def say(text):

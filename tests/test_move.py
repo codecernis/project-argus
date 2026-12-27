@@ -166,6 +166,13 @@ class Moving(Old):
                    *(f"{ticker}'s old prices couldn't be read, so they weren't moved." for ticker in ("AAA", "BBB", "CCC", "DDD", "EEE", "FFF")),
                    *(f"{ticker}'s old company figures couldn't be read, so they weren't moved." for ticker in ("AAA", "CCC")))
 
+    def test_half_an_emoji_in_a_name_stops_nothing(self):
+        for ticker in ("A", "ODD", "Z"):
+            old_prices(ticker, made(), **{"name": "Odd \ud83d", "said": ["A \ud83d note."]} if ticker == "ODD" else {})
+        self.assertEqual(move.check(home()) if store.latest("A") else None, [])
+        self.assertEqual([row["ticker"] for row in store.held()], ["A", "ODD", "Z"])
+        self.assertEqual((store.latest("ODD").name, store.latest("ODD").said), ("Odd ?", ["A ? note."]))
+
     def test_a_surprise_in_one_ticker_leaves_none_of_it(self):
         old_home()
         old_prices("AAA", made())

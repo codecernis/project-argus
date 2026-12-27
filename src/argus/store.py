@@ -148,8 +148,10 @@ def trouble(error: Exception, path: Path | None = None) -> str:
     if isinstance(error, MemoryError):
         return "Argus ran out of memory, so try again soon."
     path = path or truth()
-    if kind(error) in BROKEN or re.search("Could not decode|no such (column|table)|has no column", str(error)):          # Python's words for text that isn't, and SQLite's for a damaged name
+    if kind(error) in BROKEN or "Could not decode" in str(error):          # Python's words for text that isn't
         return broken(path)
+    if re.search("no such (column|table)|has no column", str(error)):          # a damaged name, or Argus's own mistake, so what it was is said too
+        return f"{broken(path)} SQLite said: {error}."
     if getattr(error, "sqlite_errorcode", 0) == sqlite3.SQLITE_READONLY_DBMOVED:
         return SWAPPED
     if kind(error) in BUSY:
@@ -171,11 +173,16 @@ def plainly(path: Path | None = None):
 
 @contextmanager
 def sense():
-    """For turning what the data file gave into figures. SQLite can't see every kind of damage, such as a month 91."""
+    """For turning what the data file gave into figures, and nothing else, or what a caller gave would be called damage. SQLite can't see every kind, such as a month 91."""
     try:
         yield
     except (ValueError, TypeError, OverflowError) as error:
         raise Damaged(broken(truth())) from error
+
+
+def text(sent: str) -> str:
+    """As it can be saved. Yahoo can send half an emoji."""
+    return sent.encode(errors="replace").decode()
 
 
 def lock(path: Path) -> Path:
@@ -474,11 +481,11 @@ def ask(question: str, *values) -> list[tuple]:
     return got or []
 
 
-@sense()
 def moved_upto() -> int | None:
     """The last fetch that came from the old files, or 0 if none did. None if this file never took them in."""
     found = ask("select value from about where key = 'moved_upto'")
-    return int(found[0][0]) if found else None
+    with sense():
+        return int(found[0][0]) if found else None
 
 
 @cache
@@ -511,12 +518,12 @@ def add_rows(con, ticker: str, fetch: int, frame: pd.DataFrame) -> None:
                     [(ticker, day, fetch, *values) for day, values in zip(frame.index.strftime("%Y-%m-%d"), frame.to_numpy().tolist())])
 
 
-@sense()
 def add_fetch(con, source: str, what: str, ticker: str, at: str, facts: dict, said) -> int:
     """Fetches go in by date, or an older download would pass for the newest."""
     last = con.execute("select max(at) from fetch where ticker = ? and what = ?", (ticker, what)).fetchone()[0]
-    if last and at < last:
-        when = datetime.fromisoformat(last)
+    with sense():
+        when = datetime.fromisoformat(last) if last and at < last else None
+    if when:
         raise Late(f"Argus already has a newer download for {ticker}, from {when.day} {when:%B %Y}, so this one wasn't saved.")
     return con.execute(         # numbered here, as SQLite would give a number lost in a restore to another download
         f"insert into fetch(id, source, what, ticker, at, name, kind, currency, timezone, said, argus, yfinance) values(({REACHED}) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -603,11 +610,16 @@ def save_reply(ticker: str, reply: dict, at: datetime, form="yahoo", source="yah
         return keep_reply(con, ticker, body, dict.fromkeys(FACTS, ""), at, (), source, form)
 
 
-@sense()
+def upto_(version: int | None) -> int:
+    """The last fetch to look at. A result's own version can be spoiled, and SQLite takes no number past NEWEST."""
+    return NEWEST if version is None else min(max(version, 0), NEWEST)
+
+
 def newest(ticker: str, what: str, upto: int | None = None) -> Fetch | None:
     rows = ask("select id, ticker, what, at, name, kind, currency, timezone, said from fetch"
-               " where ticker = ? and what = ? and id <= ? order by id desc limit 1", ticker, what, NEWEST if upto is None else upto)
-    return next((Fetch(*row[:3], datetime.fromisoformat(row[3]), *row[4:8], json.loads(row[8])) for row in rows), None)
+               " where ticker = ? and what = ? and id <= ? order by id desc limit 1", ticker, what, upto_(upto))
+    with sense():
+        return next((Fetch(*row[:3], datetime.fromisoformat(row[3]), *row[4:8], json.loads(row[8])) for row in rows), None)
 
 
 def latest(ticker: str, what="prices") -> Fetch | None:
@@ -616,12 +628,12 @@ def latest(ticker: str, what="prices") -> Fetch | None:
 
 def prices(ticker: str, upto: int | None = None, gone=False) -> pd.DataFrame:
     """The whole history held as of a fetch. With gone, days since dropped are there too, at their last price."""
-    return table(ask(PRICES, ticker, NEWEST if upto is None else upto, 0 if gone else 1))
+    return table(ask(PRICES, ticker, upto_(upto), 0 if gone else 1))
 
 
 def closes(ticker: str, upto: int | None = None) -> pd.Series:
     """The newest close sent for every day there's been one, in a whole history or not, as of a fetch."""
-    return line(ask(CLOSES, ticker, NEWEST if upto is None else upto))
+    return line(ask(CLOSES, ticker, upto_(upto)))
 
 
 def reply(ticker: str, upto: int | None = None) -> tuple[Fetch, str, dict] | None:
@@ -662,12 +674,13 @@ def lost_after(fetch: Fetch) -> bool:
     return bool(ask(f"select {after} - ?1 - 1 > (select count(*) from fetch where id > ?1 and id < {after})", fetch.id, fetch.ticker, fetch.what)[0][0])
 
 
-@sense()
 def held() -> list[dict]:
     """Every ticker with prices, what it is, and when it was last fetched."""
-    return [{"ticker": ticker, "first": date.fromisoformat(first), "last": date.fromisoformat(last), "days": days,
-             "fetched": datetime.fromisoformat(at), "name": name, "kind": kind, "currency": currency}
-            for ticker, first, last, days, at, name, kind, currency in ask(HELD)]
+    rows = ask(HELD)
+    with sense():
+        return [{"ticker": ticker, "first": date.fromisoformat(first), "last": date.fromisoformat(last), "days": days,
+                 "fetched": datetime.fromisoformat(at), "name": name, "kind": kind, "currency": currency}
+                for ticker, first, last, days, at, name, kind, currency in rows]
 
 
 # What's waiting to be collected. It's a to-do list and not a figure, so these rows do change.
@@ -745,20 +758,20 @@ def finish(ticker: str, what: str, state: str, said: str | None, at: datetime) -
         con.execute("delete from about where key = 'doing'")
 
 
-@sense()
 def jobs(state: str | None = None) -> list[Job]:
     """In the order they're done, though named ones take turns with the rest, and any that stopped the collector wait behind them: named ones, ones never tried, ones that couldn't be reached, then by the last try. So all take turns, however early runs end."""
-    return [Job(ticker, what, now, datetime.fromisoformat(asked), tried and datetime.fromisoformat(tried), said, named is not None, bool(daily), begun and datetime.fromisoformat(begun))
-            for ticker, what, now, asked, tried, said, named, daily, begun in ask("select ticker, what, state, asked, tried, said, named, daily, begun from job"
-                                                             " where ?1 is null or state = ?1 order by named nulls last, tried is not null,"
-                                                             " state = 'waiting' and said is not null desc, tried, asked, what, ticker", state)]
+    rows = ask("select ticker, what, state, asked, tried, said, named, daily, begun from job where ?1 is null or state = ?1"
+               " order by named nulls last, tried is not null, state = 'waiting' and said is not null desc, tried, asked, what, ticker", state)
+    with sense():
+        return [Job(ticker, what, now, datetime.fromisoformat(asked), tried and datetime.fromisoformat(tried), said, named is not None, bool(daily), begun and datetime.fromisoformat(begun))
+                for ticker, what, now, asked, tried, said, named, daily, begun in rows]
 
 
-@sense()
 def fetched() -> list[tuple[str, datetime]]:
     """Every ticker with prices, and when they were last fetched, oldest first."""
-    return [(ticker, datetime.fromisoformat(at)) for ticker, at in
-            ask("select ticker, max(at) from fetch where what = 'prices' group by ticker order by 2, 1")]
+    rows = ask("select ticker, max(at) from fetch where what = 'prices' group by ticker order by 2, 1")
+    with sense():
+        return [(ticker, datetime.fromisoformat(at)) for ticker, at in rows]
 
 
 def existing(use: str) -> Path:
@@ -788,7 +801,7 @@ def duplicate(path: Path, folder: Path):
                 for question, count in ((PRICES, 3), (CLOSES, 2), (HELD, 0), (REACHED, 0), ("select * from reply", 0), ("select * from job", 0)):
                     new.execute(f"explain {question}", (0,) * count)          # the check above doesn't see damage to a table's or column's name
             except sqlite3.OperationalError as error:
-                raise Damaged(broken(path)) from error
+                raise Damaged(trouble(error, path)) from error
         yield Path(name)
     finally:
         Path(name).unlink(missing_ok=True)
