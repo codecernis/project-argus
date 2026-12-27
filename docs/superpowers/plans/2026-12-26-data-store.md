@@ -21,6 +21,15 @@
 - Run one test file with `uv run python -m unittest -q tests/test_x.py`, and everything with `scripts/test` (which needs a Mac for Swift). On Linux as root, `test_watch` and one worker test in `test_outside` already fail. Nothing else may.
 - Commit each task with the attribution lines in use. Push only to the working branch.
 
+## Changed while building
+
+The task text below is as first written. Where it differs, this holds, with the reasons in [DECISIONS.md](../../../DECISIONS.md):
+
+- `drop=False` and `gone=True` for rates went. Downloads are of two kinds, `prices` for whole histories and `closes` for bare rates.
+- There are two more files beside `argus.db`: its lock file, and a journal while something is being saved.
+- Every download has a checksum, and its number is never used again.
+- The `job` table has more columns: who asked, and when each was begun.
+
 ## Settled here, beyond the spec
 
 | Call | Why |

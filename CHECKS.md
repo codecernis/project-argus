@@ -2,6 +2,44 @@
 
 Every fault found becomes a check, so it can't come back. Rows from before the rewrite are kept where the part survived; the full old list is in git, on `main` before Argus 5.
 
+## Argus 5.9
+
+Found on 2026-12-26 and 27 by reviewers who tried to break each part. The worst ones are here. Smaller ones have tests too.
+
+### The data
+
+| Fault | Check |
+|---|---|
+| The check that answers hadn't changed passed even with every saved exchange rate doubled | `tests/golden.py` now reads the saved rates. Doubling them fails it |
+| A test could write to the real data file | `test_the_tests_leave_the_real_file_alone` |
+| An older download saved late became the newest | `test_an_older_download_is_refused` |
+| A short answer for an exchange rate left a hole in the history strategies are tested on | `test_a_short_answer_leaves_no_hole_in_the_history`, `test_any_order_of_compares_and_tests` |
+| Removing a ticker could delete an old file that changed after the move | `test_what_was_written_since_is_left` |
+| One changed byte in the file gave wrong prices without a word | `test_no_changed_byte_gives_a_wrong_figure`, `test_a_changed_figure_is_never_read_saved_over_or_passed_on` |
+| Half an emoji in a company name made a good file look damaged, and stopped the move | `test_half_an_emoji_in_a_name_stops_nothing` |
+
+### Backups
+
+| Fault | Check |
+|---|---|
+| A clock that was once ahead let the best backup be deleted | `test_a_clock_that_was_ahead_hides_no_loss` |
+| A save during a restore could be lost, though Argus said it was saved | `test_a_save_that_waits_for_a_restore_goes_into_the_restored_file`, `test_a_save_to_a_file_someone_swapped_is_refused` |
+| After a restore, a download's number could be used again, so an old result showed other prices | `test_a_number_is_never_given_twice`, `test_a_version_is_never_another_download_after_a_restore` |
+| One damaged backup blocked every other backup and restore | `test_one_damaged_backup_stops_nothing` |
+| Restoring a copy named `argus.bak` waited a minute for itself | `test_a_file_beside_it_with_another_ending_can_be_restored` |
+
+### Collecting and agents
+
+| Fault | Check |
+|---|---|
+| Three tickers that always fail stopped the rest from being collected | `test_three_that_always_fail_do_not_stop_the_rest` |
+| Half of a company reply was saved as if it were whole | `test_a_reply_cut_short_is_not_kept` |
+| One garbled error from Yahoo stopped all collecting for good | `test_half_an_emoji_in_an_error_stops_nothing`, `test_one_that_crashes_the_collector_goes_last` |
+| An agent waited for ever on a collector that had died | `test_a_collector_that_stops_is_said` |
+| An agent was told Yahoo couldn't be reached when it could | `test_an_old_failure_is_not_the_network` |
+| The same version could give an agent different company figures later | `test_one_reply_always_gives_the_same_figures` |
+| Hidden tickers could be read as a currency pair | `test_the_pairs_follow_the_basket`, `test_reserved_tickers_are_refused_everywhere` |
+
 ## Argus 5.8
 
 Found on 2026-12-26 by three role-played reviewers a stage, by a separate check of the sums, by looking at pictures and by driving the window. The reviews are in [docs/reviews/2026-12-compare](docs/reviews/2026-12-compare/README.md).

@@ -91,6 +91,30 @@ uv run argus new "My Genius Idea"
 
 That writes one file in `strategies/`. Edit it, run `uv run argus check`, then test a ticker again. There's nothing else to change.
 
+## The Data
+
+Everything Argus downloads is kept in one file, `~/Library/Application Support/Argus/argus.db`. It's only ever added to: when Yahoo changes an old price, the new one goes in beside the old one. So a result always names the exact prices it came from, and the sliders use those same prices.
+
+The first time this version runs, your old prices, exchange rates and company figures are copied in. The old files are left alone.
+
+| Command | Does |
+| --- | --- |
+| `uv run argus data --check-move` | Compares the old files with what was copied in |
+| `uv run argus data --collect` | Collects about 200 varied tickers, slowly. Stop it and it carries on next time |
+| `uv run argus data --collect NVDA GLD` | Collects just those |
+| `uv run argus data --daily on` | Collects and backs up every day at 13:30. `--at 18:00` picks another time, and `off` stops it |
+| `uv run argus data --copy FILE` | Makes a copy that can be read but not changed, for an agent somewhere else |
+
+**If the data is damaged or lost,** Argus says so and names a backup to use, with the command to put it back. The last seven daily backups are in `backups/`, beside the data. That's the same disk, so keep Time Machine on too.
+
+Don't put the Argus folder in iCloud or Dropbox. They can spoil a file that's in use, so Argus refuses.
+
+## For AI Agents
+
+An agent can use Argus without the app. It asks for what it needs in JSON, and Argus answers with the figures, what's doubtful about them and what to do next. [AGENTS.md](AGENTS.md) is all it needs to start.
+
+Agents can read the data and ask for more. They can't test strategies this way yet. 16 of the tickers Argus collects are hidden from them, so that there's something they haven't seen to judge their ideas on. That's a promise, not a lock: an agent that can open any file on your Mac could still read them.
+
 ## Working On It
 
 | Command | Does |
@@ -100,6 +124,9 @@ That writes one file in `strategies/`. Edit it, run `uv run argus check`, then t
 | `uv run argus list` | Lists what's been tested |
 | `uv run argus remove NVDA` | Forgets a ticker |
 | `uv run argus check` | Checks that no strategy sees the future |
+| `uv run argus data` | Says what's been collected, how old it is, what failed and why |
+| `uv run argus backup` | Backs up the data. Adding `--restore FILE` puts one back |
+| `uv run argus agent --list` | Lists the tools for AI agents |
 | `scripts/test` | Runs the Python and Swift tests |
 | `scripts/build-app` | Builds the app into `dist/` |
 
