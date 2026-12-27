@@ -10,7 +10,7 @@ import sqlite3
 import tempfile
 import time
 import zlib
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from functools import cache, partial
@@ -35,7 +35,7 @@ BUSY = (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 BARRED = (sqlite3.SQLITE_PERM, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_AUTH)
 BROKEN = (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
 UNFIT = (sqlite3.IntegrityError, sqlite3.DataError, sqlite3.ProgrammingError, sqlite3.InterfaceError)      # one ticker's own fault, not the file's or the disk's
-LEAP = 1_000_000        # how far above every number known to go on from, when what a lost file had reached can't be told
+MOST = 10**12           # no download was ever given a number this high, so one read anywhere is damage
 KEPT = 7                # daily backups
 DAY = r"-\d{4}-\d{2}-\d{2}"           # what a daily backup's name adds to the file's
 ASIDE = DAY + r"\.kept-[\d-]+"         # and one that's been set aside
@@ -148,7 +148,7 @@ def trouble(error: Exception, path: Path | None = None) -> str:
     if isinstance(error, MemoryError):
         return "Argus ran out of memory, so try again soon."
     path = path or truth()
-    if kind(error) in BROKEN:
+    if kind(error) in BROKEN or re.search("Could not decode|no such (column|table)|has no column", str(error)):          # Python's words for text that isn't, and SQLite's for a damaged name
         return broken(path)
     if getattr(error, "sqlite_errorcode", 0) == sqlite3.SQLITE_READONLY_DBMOVED:
         return SWAPPED
@@ -169,9 +169,22 @@ def plainly(path: Path | None = None):
         raise Damaged(trouble(error, path)) from error
 
 
+@contextmanager
+def sense():
+    """For turning what the data file gave into figures. SQLite can't see every kind of damage, such as a month 91."""
+    try:
+        yield
+    except (ValueError, TypeError, OverflowError) as error:
+        raise Damaged(broken(truth())) from error
+
+
 def lock(path: Path) -> Path:
     path = path.resolve()
     return path.with_name(f"{path.name}.lock")
+
+
+def barred(file: Path, error: OSError, what="open") -> Damaged:
+    return Damaged(f"Argus couldn't {what} its lock file {file} ({error.strerror}), so check its permissions and its folder's.")
 
 
 def handle(file: Path, alone: bool, make: bool) -> int | None:
@@ -189,7 +202,7 @@ def handle(file: Path, alone: bool, make: bool) -> int | None:
                 return None
             raise
     except OSError as error:
-        raise Damaged(f"Argus couldn't open its lock file {file} ({error.strerror}), so check its permissions and its folder's.") from error
+        raise barred(file, error) from error
 
 
 @contextmanager
@@ -217,12 +230,14 @@ def turn(file: Path, alone=True, make=True):
 
 
 @contextmanager
-def opened(path: Path, mode: str, alone=False):
-    """The file, for one call. Mode is SQLite's: rw, or rwc to make it if it isn't there. `alone` is for a caller that already has it to itself."""
+def opened(path: Path, mode: str, alone=False, of: Path | None = None):
+    """The file, for one call. Mode is SQLite's: rw, or rwc to make it if it isn't there. `alone` is for a caller that already has it to itself, and `of` for a copy of another file, which is the one to name."""
     with nullcontext() if alone else turn(lock(path), alone=False, make=path.resolve() == truth().resolve()):      # no lock files beside backups and copies
         con = sqlite3.connect(f"{path.absolute().as_uri()}?mode={mode}", uri=True, timeout=WAIT, autocommit=True)
         try:
             yield con
+        except UnicodeDecodeError as error:         # damage to a table's name or making. It isn't SQLite's error, but Python's in trying to say it
+            raise Damaged(broken(of or path)) from error
         finally:
             con.close()         # undoes anything not committed
 
@@ -289,10 +304,93 @@ def refuse_copy(marks: list[tuple], what: str, so: str) -> None:
         raise Copy(f"{what} is a copy of the data from {when.day} {when:%B %Y}, so {so}.")
 
 
-def begin(con) -> None:
-    """Fill a new file, inside the caller's transaction."""
+def seconds() -> int:
+    """The clock, which numbers go on from when what was lost can't be told. Downloads are far fewer than one a second."""
+    return int(time.time())
+
+
+def believed(number) -> int | None:
+    return number if isinstance(number, int) and 0 <= number < MOST else None
+
+
+def reached(con, whole=False) -> int | None:
+    """The highest number a file has given a download, or None if it can't be read. With `whole`, any damage counts, as it can lower the number and still be read."""
+    try:
+        if whole and con.execute("pragma integrity_check(1)").fetchall() != [("ok",)]:
+            return None
+        return believed(con.execute(REACHED).fetchone()[0]) if begun(con) else None
+    except (sqlite3.Error, Damaged, ValueError, TypeError):         # damage can turn anything into anything
+        return None
+
+
+def peek(path: Path) -> int:
+    """The same for a file nobody uses, without playing a journal left beside it. 0 if it can't be read."""
+    try:
+        con = sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro&immutable=1", uri=True, autocommit=True)
+    except sqlite3.Error:
+        return 0
+    try:
+        return reached(con) or 0
+    finally:
+        con.close()
+
+
+def noted(file: Path) -> int:
+    """The number in a lock file, or 0 if it has none to believe. It's there twice, so one that's spoiled or half written shows."""
+    try:
+        first, second = map(int, file.read_bytes().split())
+        return (believed(first) or 0) if first == second else 0
+    except (ValueError, FileNotFoundError):
+        return 0
+
+
+def jot(file: Path, number: int) -> None:
+    """Note the highest number given in the lock file, which outlives a data file that's lost with no backup. The clock alone wouldn't do, as it can be set back.
+
+    Written in place, as others hold the lock on this very file. Whoever writes has the data file to themselves."""
+    try:
+        with file.open("r+") as out:
+            out.write(f"{number} {number}")
+            out.truncate()
+    except OSError as error:
+        raise barred(file, error, "save to") from error
+
+
+def note(con, path: Path) -> None:
+    """The same at the end of each save, before it's kept, so the note is never behind."""
+    if (now := reached(con) or 0) > noted(lock(path)):
+        jot(lock(path), now)
+
+
+def signs(real: Path) -> list[int]:
+    """The highest number told by each thing that shows there was a data file here: its note, its backups, the ones moved aside, and results. 0 if it tells none."""
+    replaced = [file for file in real.parent.iterdir() if re.fullmatch(re.escape(real.stem) + REPLACED + r"\.db", file.name, re.ASCII)]
+    told = [*map(peek, [*backups(real), *backups(real, ASIDE), *replaced])]
+    told += [0] * (real.parent / "backups").exists()
+    told += [mark] if (mark := noted(lock(real))) else []
+    for result in (home() / "tickers").glob("*/result.json"):
+        with suppress(OSError):
+            told += [believed(int(number)) or 0 for number in re.findall(rb'"data": ?([0-9]{1,15})\b', result.read_bytes())]      # far quicker than reading it all as JSON
+    return told
+
+
+def number(new: Path, real: Path, had: int | None) -> None:
+    """Have the file about to be put back number its downloads from above any ever given, as results and agents name them by number. `had` is what the one it replaces had reached.
+
+    That's not enough if it can't be read, or is below what something else tells, as when it was itself copied there by hand. Then the clock counts too."""
+    known = max(signs(real), default=0)
+    floor = max(known, peek(new), had or 0, seconds() if had is None or had < known else 0)
+    jot(lock(real), floor)
+    with opened(new, "rw") as con:
+        con.execute("insert or replace into about values('numbered_upto', ?)", (str(floor),))
+
+
+def begin(con, floor: int) -> None:
+    """Fill a new file, inside the caller's transaction. Its downloads are numbered from above `floor`."""
     con.executescript(TABLES)
     con.executemany("insert into source values(?, ?, ?, ?)", SOURCES)
+    if floor:
+        con.execute("insert into about values('numbered_upto', ?)", (str(floor),))
     con.execute(f"pragma user_version={VERSION}")
 
 
@@ -328,6 +426,7 @@ def saving():
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists():
             check_lost(path)        # before opening makes an empty one
+        trace = path.exists() or lock(path).exists()        # and its lock file
     with plainly(), opened(path, "rwc") as con:
         begun(con)          # refuses a file that isn't ours before a setting can change it
         for setting in ("journal_mode=delete", "synchronous=full", "foreign_keys=on"):
@@ -335,13 +434,16 @@ def saving():
         con.execute("begin immediate")          # the others wait here, so what's held can't change under a save
         if not begun(con):
             check_lost(path)
-            begin(con)
+            before = signs(path.resolve())
+            begin(con, max([*before, seconds()]) if before or trace else 0)
             if own(path):
                 move_in(con)
+            note(con, path)
             con.execute("commit")           # by itself, so a save that's refused can't undo it
             con.execute("begin immediate")
         refuse_copy(con.execute(COPIED).fetchall(), "This", "nothing can be saved to it")
         yield con
+        note(con, path)
         con.execute("commit")
 
 
@@ -372,6 +474,7 @@ def ask(question: str, *values) -> list[tuple]:
     return got or []
 
 
+@sense()
 def moved_upto() -> int | None:
     """The last fetch that came from the old files, or 0 if none did. None if this file never took them in."""
     found = ask("select value from about where key = 'moved_upto'")
@@ -390,8 +493,11 @@ def stamp(at: datetime) -> str:
     return at.astimezone(timezone.utc).isoformat(timespec="microseconds")
 
 
+@sense()
 def table(rows: list[tuple]) -> pd.DataFrame:
     days = pd.to_datetime([row[0] for row in rows], format="%Y-%m-%d").as_unit("us").rename("Date")     # no rows would be seconds
+    if not days.is_unique:
+        raise ValueError("a day is there twice")
     return pd.DataFrame(np.array([row[1:] for row in rows], float).reshape(-1, len(COLUMNS)), days, COLUMNS)
 
 
@@ -405,6 +511,7 @@ def add_rows(con, ticker: str, fetch: int, frame: pd.DataFrame) -> None:
                     [(ticker, day, fetch, *values) for day, values in zip(frame.index.strftime("%Y-%m-%d"), frame.to_numpy().tolist())])
 
 
+@sense()
 def add_fetch(con, source: str, what: str, ticker: str, at: str, facts: dict, said) -> int:
     """Fetches go in by date, or an older download would pass for the newest."""
     last = con.execute("select max(at) from fetch where ticker = ? and what = ?", (ticker, what)).fetchone()[0]
@@ -496,6 +603,7 @@ def save_reply(ticker: str, reply: dict, at: datetime, form="yahoo", source="yah
         return keep_reply(con, ticker, body, dict.fromkeys(FACTS, ""), at, (), source, form)
 
 
+@sense()
 def newest(ticker: str, what: str, upto: int | None = None) -> Fetch | None:
     rows = ask("select id, ticker, what, at, name, kind, currency, timezone, said from fetch"
                " where ticker = ? and what = ? and id <= ? order by id desc limit 1", ticker, what, NEWEST if upto is None else upto)
@@ -521,10 +629,11 @@ def reply(ticker: str, upto: int | None = None) -> tuple[Fetch, str, dict] | Non
     fetch = newest(ticker, "reply", upto)
     if fetch is None:
         return None
-    form, body = ask("select form, body from reply where fetch = ?", fetch.id)[0]
+    rows = ask("select form, body from reply where fetch = ?", fetch.id)
     try:
+        form, body = rows[0]
         return fetch, form, json.loads(gzip.decompress(body))
-    except (OSError, EOFError, ValueError, zlib.error) as error:
+    except (IndexError, TypeError, OSError, EOFError, ValueError, zlib.error) as error:
         raise Damaged(f"The company reply saved for {ticker} is damaged, so put a backup back with argus backup --restore FILE.") from error
 
 
@@ -541,12 +650,19 @@ def as_of(ticker: str, day: date, what="prices") -> int | None:
     return rows[0][0] if rows else None
 
 
+def lost_before(ticker: str, what: str) -> bool:
+    """Whether any download before the ticker's first was lost, and so could have been the ticker's."""
+    first = "(select min(id) from fetch where ticker = ?1 and what = ?2)"
+    return bool(ask(f"select {first} - 1 > (select count(*) from fetch where id < {first})", ticker, what)[0][0])
+
+
 def lost_after(fetch: Fetch) -> bool:
     """Whether any download between this one and the ticker's next was lost in a restore, and so could have been the ticker's. Every number was given once, so a gap shows it."""
     after = f"coalesce((select min(id) from fetch where ticker = ?2 and what = ?3 and id > ?1), ({REACHED}) + 1)"
     return bool(ask(f"select {after} - ?1 - 1 > (select count(*) from fetch where id > ?1 and id < {after})", fetch.id, fetch.ticker, fetch.what)[0][0])
 
 
+@sense()
 def held() -> list[dict]:
     """Every ticker with prices, what it is, and when it was last fetched."""
     return [{"ticker": ticker, "first": date.fromisoformat(first), "last": date.fromisoformat(last), "days": days,
@@ -629,6 +745,7 @@ def finish(ticker: str, what: str, state: str, said: str | None, at: datetime) -
         con.execute("delete from about where key = 'doing'")
 
 
+@sense()
 def jobs(state: str | None = None) -> list[Job]:
     """In the order they're done, though named ones take turns with the rest, and any that stopped the collector wait behind them: named ones, ones never tried, ones that couldn't be reached, then by the last try. So all take turns, however early runs end."""
     return [Job(ticker, what, now, datetime.fromisoformat(asked), tried and datetime.fromisoformat(tried), said, named is not None, bool(daily), begun and datetime.fromisoformat(begun))
@@ -637,6 +754,7 @@ def jobs(state: str | None = None) -> list[Job]:
                                                              " state = 'waiting' and said is not null desc, tried, asked, what, ticker", state)]
 
 
+@sense()
 def fetched() -> list[tuple[str, datetime]]:
     """Every ticker with prices, and when they were last fetched, oldest first."""
     return [(ticker, datetime.fromisoformat(at)) for ticker, at in
@@ -657,15 +775,20 @@ def duplicate(path: Path, folder: Path):
         handle, name = tempfile.mkstemp(dir=folder, prefix=".argus.", suffix=".tmp")
         os.close(handle)
     try:
-        with plainly(path), opened(path, "rw") as old, opened(Path(name), "rw") as new:
+        with plainly(path), opened(path, "rw") as old, opened(Path(name), "rw", of=path) as new:
             old.execute("pragma query_only=on")
             old.execute("begin")
             if not begun(old):          # its first look takes the lock, which backup() would wait for without end
                 raise Damaged(f"{path} is empty, so it wasn't used.")
             old.backup(new)
-        with plainly(path), opened(Path(name), "rw") as new:        # after letting go of the old one, so nobody waits for this
+        with plainly(path), opened(Path(name), "rw", of=path) as new:        # after letting go of the old one, so nobody waits for this
             if new.execute("pragma integrity_check(1)").fetchall() != [("ok",)]:
                 raise Damaged(broken(path))
+            try:
+                for question, count in ((PRICES, 3), (CLOSES, 2), (HELD, 0), (REACHED, 0), ("select * from reply", 0), ("select * from job", 0)):
+                    new.execute(f"explain {question}", (0,) * count)          # the check above doesn't see damage to a table's or column's name
+            except sqlite3.OperationalError as error:
+                raise Damaged(broken(path)) from error
         yield Path(name)
     finally:
         Path(name).unlink(missing_ok=True)
@@ -711,48 +834,6 @@ def backup(day: date) -> Path:
         for old in [file for file in backups(path) if file != target][:1 - KEPT]:
             old.unlink(missing_ok=True)
     return target
-
-
-def reached(con, whole=False) -> int | None:
-    """The highest number a file has given a download, or None if it can't be read. With `whole`, any damage counts, as it can lower the number and still be read."""
-    try:
-        if whole and con.execute("pragma integrity_check(1)").fetchall() != [("ok",)]:
-            return None
-        got = con.execute(REACHED).fetchone()[0] if begun(con) else None
-        return got if isinstance(got, int) and got < 10**12 else None       # no more than that was ever given
-    except (sqlite3.Error, Damaged, ValueError, TypeError):         # damage can turn anything into anything
-        return None
-
-
-def peek(path: Path) -> int:
-    """The same for a file nobody uses, without playing a journal left beside it. 0 if it can't be read."""
-    try:
-        con = sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro&immutable=1", uri=True, autocommit=True)
-    except sqlite3.Error:
-        return 0
-    try:
-        return reached(con) or 0
-    finally:
-        con.close()
-
-
-def number(new: Path, real: Path, had: int | None) -> None:
-    """Have the file about to be put back number its downloads from above any ever given, as results and agents name them by number. `had` is what the one it replaces had reached.
-
-    It's also noted in the lock file, which is still there if the data and what was moved aside are both lost."""
-    folder, note = real.parent, lock(real)
-    noted = note.read_text(errors="replace").strip()
-    replaced = [file for file in folder.iterdir() if re.fullmatch(re.escape(real.stem) + REPLACED + r"\.db", file.name, re.ASCII)]
-    known = max(int(noted) if re.fullmatch(r"[0-9]{1,18}", noted) else 0, *map(peek, [*backups(real), *backups(real, ASIDE), *replaced]), 0)
-    if had is None:
-        floor = max(known, peek(new)) + LEAP
-    else:       # below what's known, it was itself put there by hand, over one that may have gone further
-        floor = max(had, peek(new), known + LEAP * (had < known))
-    with note.open("r+") as file:       # in place, as this file is the lock that's held
-        file.write(str(floor))
-        file.truncate()
-    with opened(new, "rw") as con:
-        con.execute("insert or replace into about values('numbered_upto', ?)", (str(floor),))
 
 
 def restore(path: Path, now: datetime, say=lambda text: None) -> Path | None:

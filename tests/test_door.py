@@ -615,6 +615,16 @@ class Answers(Door):
         self.assertGreater(self.ask("read_data", ticker="AAPL")["version"], lost)
         self.assertIn("never used again", self.ask("guide", topic="dates")["text"])
 
+    def test_a_first_download_that_was_lost_is_not_said_to_be_later(self):
+        self.keep("SPY")
+        saved = store.backup(NOW.date())
+        self.keep(at=NOW + timedelta(days=1))
+        store.restore(saved, NOW)
+        self.keep(at=NOW + timedelta(days=9))
+        day = str((NOW + timedelta(days=2)).date())
+        self.assertIn("lost since", self.refused("read_data", {"ticker": "AAPL", "as_of": day}))
+        self.assertIn("first downloaded later", self.refused("read_data", {"ticker": "SPY", "as_of": "2020-01-01"}))
+
     def test_as_of_a_day_whose_downloads_may_be_lost_says_so(self):
         said = "Downloads were lost when a backup was put back, so this may not be what Argus held on that day."
         for day in (0, 1, 2):

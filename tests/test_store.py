@@ -42,10 +42,10 @@ def die(frame):
 
 def die_beginning(spill):
     """Killed once the tables are made, before they're kept."""
-    def begin(con, real=store.begin):
+    def begin(con, floor, real=store.begin):
         if spill:
             con.execute("pragma cache_size=1")
-        real(con)
+        real(con, floor)
         os.kill(os.getpid(), signal.SIGKILL)
     with mock.patch.object(store, "begin", begin):
         store.save_prices("SPY", made(60), facts(), NOW)
@@ -304,6 +304,13 @@ class Fetches(Store):
             self.sql("update reply set body = ?", bad)
             with self.subTest(bad), self.assertRaisesRegex(store.Damaged, "SPY.*damaged.*argus backup --restore"):
                 store.reply("SPY")
+
+    def test_a_reply_whose_row_is_gone_is_said(self):
+        fetch = store.save_reply("SPY", {"a": 1}, NOW)
+        self.sql("drop trigger reply_no_delete")
+        self.sql("delete from reply where fetch = ?", fetch)
+        with self.assertRaisesRegex(store.Damaged, "company reply saved for SPY is damaged"):
+            store.reply("SPY")
 
     def test_replies_are_kept_whole(self):
         old, new = {"info": {"name": "Čez", "pe": 12.5, "none": None}, "years": []}, {"info": {}}
@@ -589,6 +596,12 @@ class Safe(Store):
 
 
 class Backups(Store):
+    def setUp(self):
+        super().setUp()
+        patched = mock.patch.object(store, "WAIT", 2)       # a backup that waits for itself fails, and doesn't hang
+        patched.start()
+        self.addCleanup(patched.stop)
+
     def fill(self, fetches=1):
         for _ in range(fetches):
             self.save(made(60))
@@ -1117,17 +1130,144 @@ class Backups(Store):
             path.unlink()
         self.assertEqual(self.save(made(60, seed=6)), lost[-1] + 3)          # the backup had the floor in it
 
-    def test_what_a_lost_file_had_reached_is_leapt_over(self):
+    def test_a_lost_file_is_followed_by_numbers_from_the_clock(self):
+        """What it had reached can't be told. Nor can the clock be trusted, so it's never the only thing gone by."""
         self.fill()
         saved, given = store.backup(date(2030, 1, 1)), {1}
-        for lose in (lambda: truth().write_bytes(b"rubbish" * 999), lambda: truth().write_bytes(b""), truth().unlink, truth().unlink):
-            for path in home().glob("argus.replaced-*"):
-                path.unlink()
-            lose()
+        ways = (lambda: truth().write_bytes(b"rubbish" * 999), lambda: truth().write_bytes(b""), truth().unlink)
+        for now in (5000, 4000, 9000):        # 4000 is a clock that was set back
+            for lose in ways:
+                with self.subTest(now=now), mock.patch.object(store, "seconds", return_value=now):
+                    for path in home().glob("argus.replaced-*"):
+                        path.unlink()
+                    lose()
+                    store.restore(saved, NOW)
+                    for _ in range(2):
+                        number = self.save(made(60, seed=2))
+                        self.assertEqual(number, max(*given, now) + 1)
+                        given.add(number)
+
+    def test_a_new_file_where_there_was_one_starts_from_the_clock(self):
+        """Lost with no backups, so there's nothing to put back, but results still name what it gave."""
+        def results(text):
+            path = home() / "tickers/AAA/result.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        signs = {"nothing": (lambda: None, 1), "a result from before": (lambda: results('{"format":4,"ticker":"AAA"}'), 1), "other files": ((home() / "collect.lock").touch, 1),
+                 "the lock file": (store.lock(truth()).touch, 5001), "a spoiled one": (lambda: store.lock(truth()).write_bytes(b"\xff 12"), 5001),
+                 "its note": (lambda: store.lock(truth()).write_text("7000 7000"), 7001), "half a note": (lambda: store.lock(truth()).write_text("7000 70"), 5001), "an empty file": (truth().touch, 5001), "backups": ((home() / "backups").mkdir, 5001),
+                 "a replaced file": (lambda: (home() / "argus.replaced-2030-01-03-120000.db").write_bytes(b"rubbish"), 5001),
+                 "a result": (lambda: results('{"format":4,"ran":"x","data":8000,"price":{}}'), 8001), "a result cut short": (lambda: results('{"format":4,"data":30,'), 5001)}
+        for name, (leave, first) in signs.items():
+            with self.subTest(name), mock.patch.object(store, "seconds", return_value=5000):
+                for path in sorted(home().rglob("*"), reverse=True):
+                    path.rmdir() if path.is_dir() else path.unlink()
+                leave()
+                self.assertEqual(self.save(made(60)), first)
+
+    def test_the_lock_file_notes_every_number(self):
+        """So a file that's lost with a clock set back still gives nothing twice."""
+        with mock.patch.object(store, "seconds", return_value=2):
+            for _ in range(3):
+                self.fill(4)
+                highest = self.sql("select max(id) from fetch")[0][0]
+                self.assertEqual(store.lock(truth()).read_text(), f"{highest} {highest}")
+                truth().unlink()
+                self.assertEqual(self.save(made(60)), highest + 1)
+
+    def test_a_lock_file_that_cannot_be_written_is_named(self):
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        def barred(path, mode="r", *rest, real=Path.open, **more):
+            if path == store.lock(truth()) and "+" in mode:
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real(path, mode, *rest, **more)
+        store.lock(truth()).write_bytes(b"")
+        with mock.patch.object(Path, "open", barred):
+            for use in (self.fill, lambda: store.restore(saved, NOW)):
+                self.refused(r"argus.db.lock \(Permission denied\)", use)
+            self.same(store.prices("SPY"), made(60))
+
+    def test_a_note_too_big_to_be_true_is_not_believed(self):
+        self.fill()
+        saved = store.backup(date(2030, 1, 1))
+        for text in ("9" * 18, "9" * 13, str(store.MOST)):
+            store.lock(truth()).write_text(f"{text} {text}")
             store.restore(saved, NOW)
-            number = self.save(made(60, seed=2))
-            self.assertGreater(number, max(given) + store.LEAP - 9)
-            given.add(number)
+            self.assertLess(self.save(made(60)), 9)
+            self.assertLess(store.noted(store.lock(truth())), 9)
+
+    def test_a_file_from_elsewhere_keeps_its_own_count(self):
+        """It may have gone further than the numbers still in it."""
+        self.fill()
+        mine = home() / "mine.bak"
+        shutil.copy(truth(), mine)
+        con = sqlite3.connect(mine, autocommit=True)
+        con.execute("insert or replace into about values('numbered_upto', '600')")
+        con.close()
+        store.restore(mine, NOW)
+        self.assertEqual(self.save(made(60)), 601)
+
+    def test_one_damaged_backup_stops_nothing(self):
+        """A byte in the list of tables that isn't text makes Python itself raise."""
+        self.fill()
+        bad = store.backup(date(2030, 1, 1))
+        self.fill()
+        good = store.backup(date(2030, 1, 2))
+        bad.write_bytes(bad.read_bytes().replace(b"fetch_of", b"fet\xb1h_of"))
+        self.assertIsNone(store.fetches(bad))
+        whole = good.read_bytes()
+        for word in (b"triggerprice_no_replace", b"CREATE TRIGGER price_no", b"CREATE TABLE price", b"dividends"):          # Python can fail at the list itself, or at saying what's wrong with it
+            worse = home() / "worse.db"
+            worse.write_bytes(whole.replace(word, word[:-1] + (b"z" if word == b"dividends" else b"\xb1")))
+            self.assertNotEqual(worse.read_bytes(), whole)
+            self.refused("worse.db is damaged, so it wasn't used", lambda: store.restore(worse, NOW))
+        self.refused(f"{bad.name} is damaged, so it wasn't used", lambda: store.restore(bad, NOW))
+        store.backup(date(2030, 1, 3))
+        whole = truth().read_bytes()
+        truth().unlink()
+        self.refused("--restore .*argus-2030-01-03.db", store.held)
+        for lose in (lambda: None, lambda: truth().write_bytes(whole.replace(b"fetch_of", b"fet\xb1h_of")), lambda: truth().write_bytes(whole.replace(b"currency text", b"currencz text"))):
+            lose()
+            if truth().exists():
+                for use in (store.held, self.fill, lambda: store.backup(date(2030, 1, 4))):
+                    self.refused("data file .*argus.db is damaged, so put a backup back", use)
+            store.restore(good, NOW)
+            self.same(store.prices("SPY"), made(60))
+
+    def test_figures_that_make_no_sense_are_said(self):
+        """Damage that SQLite can't see."""
+        self.fill()
+        store.save_reply("SPY", {"a": 1}, NOW)
+        whole = truth().read_bytes()
+        reads = (store.held, store.fetched, store.jobs, lambda: store.latest("SPY"), lambda: store.prices("SPY"), lambda: store.closes("SPY"), self.fill)
+        for find, put, told in ((b"2030-01-01T", b"2030-91-01T", (0, 1, 3)), (b"2030-01-01T", b"2030\xb101-01T", (0, 1, 3, 6)), (b"America/New", b"America\xb1New", (3,)), (b"[]", b"[!", (3,))):
+            self.assertIn(find, whole)
+            truth().write_bytes(whole.replace(find, put))
+            for n, read in enumerate(reads):
+                with self.subTest(put, n=n):
+                    if n in told:
+                        with self.assertRaisesRegex(store.Damaged, "is damaged, so put a backup back"):
+                            read()
+                    elif n != 6:
+                        read()
+
+    def test_a_day_that_is_there_twice_is_damage(self):
+        with self.assertRaisesRegex(store.Damaged, "is damaged"):
+            store.table([("2030-01-01", *[1.0] * 7)] * 2)
+
+    def test_a_lock_is_let_go_though_a_child_still_has_it(self):
+        self.fill()
+        held = []
+        def kept(*args, real=os.open):
+            held.append(os.dup(got := real(*args)))         # as a program forked meanwhile would
+            return got
+        with mock.patch.object(store.os, "open", kept):
+            store.prices("SPY")
+        self.addCleanup(lambda: [os.close(each) for each in held])
+        self.assertTrue(held)
+        with mock.patch.object(store, "WAIT", 0.05), store.turn(store.lock(truth())):
+            pass
 
     def test_a_number_read_from_a_damaged_file_is_not_trusted(self):
         self.fill()
@@ -1157,8 +1297,9 @@ class Backups(Store):
         store.lock(truth()).write_bytes(b"")
         for path in home().glob("argus.replaced-*"):
             path.unlink()
-        store.restore(saved, NOW)
-        self.assertGreater(self.save(made(60)), store.LEAP)
+        with mock.patch.object(store, "seconds", return_value=5000):
+            store.restore(saved, NOW)
+        self.assertEqual(self.save(made(60)), 5001)
 
     def test_every_file_kept_counts_towards_the_next_number(self):
         """Whatever way a file came to hold less than was given out, what else is there says so."""
@@ -1173,8 +1314,9 @@ class Backups(Store):
                 highest = self.sql("select max(id) from fetch")[0][0]
                 truth().write_bytes(early)          # as if copied over by hand
                 store.lock(truth()).write_bytes(b"")
-                store.restore(saved, NOW)
-                self.assertGreater(self.save(made(60)), highest + store.LEAP - 1)
+                with mock.patch.object(store, "seconds", return_value=highest + 50):
+                    store.restore(saved, NOW)
+                self.assertEqual(self.save(made(60)), highest + 51)
 
     def test_losses_are_counted_in_downloads_not_numbers(self):
         self.fill()

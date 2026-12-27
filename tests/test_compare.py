@@ -89,6 +89,11 @@ class Figures(Saved):
         self.assertTrue(mixed["note"].endswith(said))
         (self.home / "argus.db").write_bytes(b"rubbish" * 999)
         self.assertIn("damaged", self.ask("AAA", "BBB")["notes"][-1])
+        (self.home / "argus.db").unlink()
+        store.lock(self.home / "argus.db").unlink()
+        store.save_prices("AAA", closes(walk())[0], FACTS, NOW)
+        (self.home / "argus.db").write_bytes((self.home / "argus.db").read_bytes().replace(b"fetch_of", b"fet\xb1h_of"))
+        self.assertIn("damaged", self.ask("AAA", "BBB")["notes"][-1])
 
     def test_own_figures_equal_the_saved_ranges_when_nothing_was_shortened(self):
         self.book("AAA", walk(seed=1))

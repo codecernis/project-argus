@@ -257,6 +257,8 @@ def fetched(ticker: str, what: str, as_of: str | None = None) -> store.Fetch:
         raise Trouble(f"Argus holds no {words} for {ticker}.{only}", ASK, **like)
     if as_of:
         version = store.as_of(ticker, date.fromisoformat(as_of), what)
+        if version is None and store.lost_before(ticker, what):
+            raise Trouble(f"Argus holds nothing for {ticker} from {data.day(date.fromisoformat(as_of))} or before, but downloads have been lost since, so it may have then.", **like)
         if version is None:
             raise Trouble(f"Argus held nothing for {ticker} on {data.day(date.fromisoformat(as_of))}, as its {words} were first downloaded later.", **like)
         fetch = store.newest(ticker, what, version)

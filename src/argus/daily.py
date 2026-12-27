@@ -16,7 +16,7 @@ from argus.files import home
 LABEL = "local.kyle.argus.daily"
 START = "13:30"
 TRIES = 5       # a second apart
-LIMIT = 3       # hours of collecting. About 400 downloads at 5 seconds each, and every wait Yahoo can ask for, come to well under two, and the backup should still be made that day
+LIMIT = 3       # hours of collecting. About 400 downloads at 5 seconds each, and every wait Yahoo can ask for, come to well under two, and the backup should still be made that day. What's asked for by name can add an hour
 LOGS = ("daily.log", "daily-errors.log")
 
 
@@ -60,7 +60,7 @@ def run(download, figures, now: datetime | None, sleep, say) -> int:
     elif not free:
         did = ["left the collecting to another that was already running"]
     else:
-        did = [f"brought {done} download{'s' * (done != 1)} up to date"] if done or not failed and not waiting else []
+        did = [f"brought {one.sent} download{'s' * (one.sent != 1)} up to date"] if one.sent else [] if failed or waiting else ["found everything up to date"]
         did += [f"failed on {failed}"] * (failed > 0)
         did += [f"left {waiting} {'' if did else 'download' + 's' * (waiting != 1) + ' '}for next time"] * (waiting > 0)
     link = " and " if gathered == kept else " but " if gathered else ", but "

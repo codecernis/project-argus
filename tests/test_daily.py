@@ -3,6 +3,7 @@ import plistlib
 import subprocess
 import tempfile
 import unittest
+from contextlib import contextmanager
 from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
@@ -13,10 +14,18 @@ from tests.test_collect import Yahoo
 from tests.test_data import LATER, NOW, Home, facts, made
 
 
+def stopwatch():
+    """Only what the collector goes by. The real one times the waits for a lock."""
+    return mock.patch.object(collect, "time", mock.Mock(monotonic=mock.Mock(return_value=0.0)))
+
+
 class Commands(Home):
     def setUp(self):
         super().setUp()
         self.said = []
+        patched = mock.patch.object(store, "WAIT", 2)       # a backup that waits for itself fails, and doesn't hang
+        patched.start()
+        self.addCleanup(patched.stop)
 
     def argus(self, *words, now=NOW):
         self.said.clear()
@@ -98,7 +107,7 @@ class Running(Commands):
         with mock.patch.object(collect, "SIZE", 2):
             self.go(Yahoo())
             again = Yahoo()
-            self.assertEqual(self.go(again), (0, "Argus brought 2 downloads up to date and backed up the data."))
+            self.assertEqual(self.go(again), (0, "Argus found everything up to date and backed up the data."))
         self.assertEqual((again.asked, self.backups()), ([], [2]))
         with mock.patch.object(collect, "SIZE", 2):
             self.go(again, LATER)
@@ -136,14 +145,56 @@ class Running(Commands):
     def test_it_is_cut_short_after_three_hours(self):
         class Slow(Yahoo):
             def __call__(yahoo, ticker):
-                clock.return_value += 2 * 60 * 60
+                clock.monotonic.return_value += 2 * 60 * 60
                 return super().__call__(ticker)
         collect.queue([f"T{n}" for n in range(5)])
-        with mock.patch.object(collect.time, "monotonic", return_value=0.0) as clock, mock.patch.object(collect, "SIZE", 2):
+        with stopwatch() as clock, mock.patch.object(collect, "SIZE", 2):
             yahoo = Slow()
             self.assertEqual(self.go(yahoo), (1, "Argus brought 2 downloads up to date, left 5 for next time and backed up the data."))
         self.assertIn("Argus has been collecting for 3 hours, so the rest will wait until next time.", [line[17:] for line in self.said])
         self.assertEqual((len(yahoo.asked), self.backups()), (2, [2]))
+
+    def test_what_is_asked_for_by_name_gets_past_the_limit_but_not_for_ever(self):
+        """Whoever asked was told this run would get to it."""
+        class Slow(Yahoo):
+            def __call__(yahoo, ticker):
+                clock.monotonic.return_value += yahoo.hours * 60 * 60
+                if len(yahoo.asked) < 30:
+                    collect.queue([f"MINE{len(yahoo.asked)}"])
+                return super().__call__(ticker)
+        for hours in (3.5, 0.4):
+            with self.subTest(hours), stopwatch() as clock, mock.patch.object(collect, "SIZE", 2):
+                yahoo = Slow()
+                yahoo.hours = hours
+                before = len(self.backups()) if store.fetched() else 0
+                code, last = self.go(yahoo, LATER if before else NOW)
+                self.assertEqual(code, 1)
+                self.assertTrue(last.endswith("for next time and backed up the data."))
+                late = [ticker for n, ticker in enumerate(yahoo.asked) if n * hours > daily.LIMIT]
+                self.assertTrue(late and all(ticker.startswith("MINE") for ticker in late), yahoo.asked)
+                self.assertLessEqual(len(yahoo.asked) * hours, daily.LIMIT + collect.EXTRA + 2 * hours)
+                self.assertEqual(sum("collecting for 3 hours" in line for line in self.said), 1)
+        self.assertEqual(len(self.backups()), 2)
+
+    def test_what_is_asked_for_as_a_run_lets_go_is_done_too(self):
+        """Between its last look and letting the lock go, past the limit."""
+        with stopwatch() as clock:
+            one = collect.Collector(yahoo := Yahoo(), yahoo.figures, NOW, self.slept.append, self.said.append, 3)
+            collect.queue(["A"])
+            store.queue(["B"], "prices", NOW)
+            real, turns = collect.alone, []
+
+            @contextmanager
+            def alone():
+                with real() as free:
+                    clock.monotonic.return_value = 3.5 * 60 * 60
+                    yield free
+                    if not turns:
+                        turns.append(1)
+                        collect.queue(["LATE"])
+            with mock.patch.object(collect, "alone", alone):
+                self.assertTrue(collect.work(one))
+        self.assertEqual((yahoo.asked, [job.ticker for job in store.jobs("waiting")]), (["A", "LATE"], ["B"]))
 
     def test_a_fault_while_collecting_still_backs_up(self):
         self.fill()

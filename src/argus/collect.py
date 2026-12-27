@@ -21,6 +21,7 @@ OLD = {"prices": timedelta(hours=12), "reply": timedelta(days=7)}       # collec
 PAUSE = 2                   # seconds between downloads
 WAITS = (60, 300, 1800)     # seconds, each time Yahoo says to slow down
 STUCK = timedelta(days=1)   # one that stopped a collector is behind the others for this long
+EXTRA = 1                   # hours past a run's limit in which what's asked for by name is still done
 LOST = 3                    # downloads in a row that couldn't reach Yahoo, before giving up
 SIZE = 200                  # tickers in the whole list
 LOG = 1_000_000             # bytes, before a new log is begun
@@ -200,9 +201,9 @@ def lacking(ticker: str, now: datetime) -> bool:
 
 
 class Collector:
-    """One run. Its waits and pauses carry on if it lets go of the lock and takes it again. With a limit, in hours, it starts nothing after that."""
+    """One run. Its waits and pauses carry on if it lets go of the lock and takes it again. With a limit, in hours, it starts nothing after that but what was asked for by name, as whoever asked was told this run would get to it. That has an end too."""
     def __init__(self, download, figures, now, sleep, say, limit: int | None = None):
-        self.limit, self.since = limit, time.monotonic()
+        self.limit, self.since, self.late, self.sent = limit, time.monotonic(), False, 0         # the last is how many weren't already up to date
         self.download, self.figures, self.now, self.sleep, self.say = download, figures, now, sleep, say
         self.counts, self.tried, self.waits = {"done": 0, "failed": 0}, set(), iter(WAITS)
         self.lost, self.pause, self.stopped = 0, 0, False
@@ -218,10 +219,13 @@ class Collector:
     def next(self) -> store.Job | None:
         """Looked up each time, so what's queued meanwhile is done too. A job is tried once each time it's asked for."""
         left = [] if self.stopped else [job for job in store.jobs("waiting") if (job.ticker, job.what, job.asked) not in self.tried]
-        if left and self.limit and time.monotonic() - self.since > self.limit * 60 * 60:
-            self.stop(f"Argus has been collecting for {self.limit} hours")
-            left = []
         prices = {job.ticker for job in left if job.what == "prices"}
+        if self.limit and (over := (time.monotonic() - self.since) / 60 / 60 - self.limit) > 0:
+            kept = [job for job in left if job.named and over < EXTRA]
+            if len(kept) < len(left) and not self.late:
+                self.late = True        # and not stopped, or what's asked for from here until the lock is let go would be lost
+                self.say(f"Argus has been collecting for {self.limit} hours, so the rest will wait until next time.")
+            left = kept
         turn = store.noted("turn")
         ready = [job for job in left if job.what == "prices" or job.ticker not in prices]      # company figures use the prices held when they come
         # Those that stopped a collector go last, the longest ago first, as one may only have been cut off. If any were lost, one that was reached last time tells a lost network from a few tickers that never answer. Then by name and not, in turn.
@@ -248,6 +252,7 @@ class Collector:
                 state, said = outcome(job, self.download, self.figures, self.clock())
                 said = company.plain(said)          # half an emoji can't be saved
                 self.lost = 0
+                self.sent += state == "done"
                 if store.noted("slow_until"):
                     store.note("slow_until", None)
             except data.Busy:
