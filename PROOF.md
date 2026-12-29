@@ -7,7 +7,7 @@ Evidence for the [plan](docs/superpowers/plans/2026-12-26-data-store.md), gather
 | # | Done means | Evidence |
 |---|---|---|
 | 1 | Tests pass | 739 of 741 Python tests. The other two fail only on that machine, which runs as an administrator, and did before this work. The Swift tests need a Mac |
-| 2 | The app's answers haven't changed | Answers to a test, a list, sliders, comparisons, a mix, a watchlist and a removal were saved from 5.8's code. The new code gives the same ones: no differences. No Swift, strategy or scoring file changed |
+| 2 | The app's answers haven't changed | Answers to a test, a list, sliders, comparisons, a mix, a watchlist and a removal were saved from 5.8's code. The new code gives the same ones: no differences. On other made-up data, some comparisons in a second currency differed by up to 0.007%, because tiny rounding changes in exchange rates are now ignored. No Swift, strategy or scoring file changed |
 | 3 | Old data moves over whole | A home made by 5.8 with 13 tickers, a watchlist and rates: the move took about a second and "Everything matches." Stopped at four points, it finished next time |
 | 4 | Nothing is lost when Argus is killed | 45 kills while moving, and over 300 while saving, backing up and restoring. No file was damaged, and nothing that was reported as saved was lost |
 | 5 | Several programs can use it at once | Savers, readers, backups and restores raced each other. Nothing was lost in the final code |
