@@ -1,5 +1,9 @@
 # Status
 
+Status: active
+
+Summary: A Mac app that tests trading strategies on real market prices.
+
 Read this first.
 
 ## Now
