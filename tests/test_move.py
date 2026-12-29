@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from argus import attempt, collect, company, compare, daily, data, move, rates, store
-from argus.files import home, truth, write_json
+from argus.files import command, home, truth, write_json
 from tests import test_report
 from tests.test_data import facts, made, put
 
@@ -500,7 +500,7 @@ class Collecting(Old):
         with mock.patch.object(daily, "status", lambda: None):          # test_daily has that
             self.assertEqual(self.argus("data"), 0)
         self.assertRegex(self.said[0], "^Prices for 3 tickers, in ")
-        self.assertEqual(self.said[1:], ["Newest download: ZZZ, 2 March 2026. Oldest: MYR=X, 21 February 2026.", "No backup yet. To make one: argus backup"])
+        self.assertEqual(self.said[1:], ["Newest download: ZZZ, 2 March 2026. Oldest: MYR=X, 21 February 2026.", "No backup yet. To make one: " + command("backup")])
         truth().unlink()
         with mock.patch.object(collect.search, "find", side_effect=ConnectionError("no network")), mock.patch.object(collect.search, "quiet"):
             collect.queue_all(lambda seconds: None, self.said.append)
@@ -650,6 +650,29 @@ class Before(Old):
                 self.assertIsNone(was["trouble"])
                 self.assertEqual(now, was)
         self.check()
+
+    def sliders(self, *kept):
+        """What they answer for each result, from one place that stays open, or afresh."""
+        return [attempt.answer({"ticker": ticker, "through": self.read(f"{ticker}/result.json")["through"], **more}, *kept or [attempt.Prices()])
+                for ticker in ("AAA", "BBB") for more in ({"years": 2}, {"strategy": "momentum", "values": [63]})]
+
+    def test_sliders_answer_from_the_old_prices_after_a_new_day(self):
+        kept, was = attempt.Prices(), self.sliders()
+        self.assertEqual([got["trouble"] for got in was], [None] * 4)
+        self.sliders(kept)
+        for ticker, seed in (("AAA", 1), ("BBB", 2)):
+            store.save_prices(ticker, made(1601, seed=seed), facts(), DAY + timedelta(days=9))
+        self.assertEqual((self.sliders(), self.sliders(kept)), (was, was))
+
+    def test_sliders_answer_from_the_old_prices_after_an_old_one_is_corrected(self):
+        """The days are the same, so nothing would show that the figures were another's."""
+        kept, was = attempt.Prices(), self.sliders()
+        self.sliders(kept)
+        for ticker, seed in (("AAA", 1), ("BBB", 2)):
+            frame = made(1600, seed=seed)
+            frame.iloc[-300, :4] *= 1.02
+            store.save_prices(ticker, frame, facts(), DAY + timedelta(days=9))
+        self.assertEqual((self.sliders(), self.sliders(kept)), (was, was))
 
     def test_a_result_from_before_still_opens(self):
         self.assertEqual(self.argus("list"), 0)

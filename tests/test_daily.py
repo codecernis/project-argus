@@ -3,6 +3,7 @@ import plistlib
 import re
 import sqlite3
 import subprocess
+import sysconfig
 import tempfile
 import unittest
 from contextlib import contextmanager
@@ -11,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from argus import basket, cli, collect, daily, data, door, search, store
-from argus.files import home, truth
+from argus.files import command, home, truth
 from tests.test_collect import Yahoo
 from tests.test_data import LATER, NOW, Home, facts, made
 
@@ -270,7 +271,7 @@ class Running(Commands):
         con.execute("update price set volume = 1 where day = (select min(day) from price)")
         with mock.patch.object(collect, "SIZE", 2):
             self.assertEqual(self.go(Yahoo(), LATER), (1, "Argus couldn't finish collecting and couldn't back up the data."))
-        why = f"The data file {truth()} is damaged, so it wasn't backed up. Put the fullest backup back with: argus backup --restore {good}"
+        why = f"The data file {truth()} is damaged, so it wasn't backed up. Put the fullest backup back with: {command("backup", "--restore", str(good))}"
         self.assertIn(why, [line[17:] for line in self.said])
         self.assertEqual(self.argus("data"), 0)
         self.assertRegex(self.said[0], rf"^The backup on \d+ January 2030 was refused\. {re.escape(why)}$")
@@ -278,6 +279,20 @@ class Running(Commands):
         self.assertEqual((self.argus("backup", "--restore", str(bad)), self.said), (1, [f"{bad} is damaged, so it wasn't used."]))
         self.assertEqual((self.argus("backup", "--restore", str(good)), self.argus("data")), (0, 0))
         self.assertFalse(any("refused" in line for line in self.said))
+
+    def test_a_refused_backup_is_not_also_said_to_be_missing(self):
+        self.fill()
+        truth().write_bytes(truth().read_bytes().replace(b"2030-01-01T", b"2030-91-01T"))
+        self.assertEqual(self.argus("backup"), 1)
+        with mock.patch.object(store, "fetched", lambda: [("SPY", NOW)]):       # the damage is somewhere this doesn't look
+            self.argus("data")
+        self.assertRegex(self.said[0], "was refused")
+        self.assertFalse([line for line in self.said if "No backup yet" in line])
+        truth().rename(home() / "old.db")
+        self.assertEqual((self.argus("data"), self.said), (0, ["Nothing collected yet. Try: " + command("data", "--collect")]))
+        self.fill()
+        self.argus("data")
+        self.assertEqual(self.said[2:], ["No backup yet. To make one: " + command("backup")])
 
     def test_a_long_check_is_said_first(self):
         self.fill()
@@ -387,10 +402,10 @@ class Daily(Commands):
         self.assertEqual((self.loaded, self.file.exists()), (None, False))
 
     def test_what_argus_data_says(self):
-        self.assertEqual((self.argus("data"), self.said), (0, ["Nothing collected yet. Try: argus data --collect", "The daily run is off. To switch it on: argus data --daily on"]))
+        self.assertEqual((self.argus("data"), self.said), (0, ["Nothing collected yet. Try: " + command("data", "--collect"), "The daily run is off. To switch it on: " + command("data", "--daily", "on")]))
         self.fill()
         self.argus("data")
-        self.assertEqual(self.said[2:], ["No backup yet. To make one: argus backup", "The daily run is off. To switch it on: argus data --daily on"])
+        self.assertEqual(self.said[2:], ["No backup yet. To make one: " + command("backup"), "The daily run is off. To switch it on: " + command("data", "--daily", "on")])
         for day in (1, 3):
             store.backup(date(2030, 1, day))
         self.argus("data", "--daily", "on", "--at", "9:05")
@@ -398,10 +413,10 @@ class Daily(Commands):
         self.assertEqual(self.said[2:], ["Last backup: 3 January 2030.", "The daily run is on, at 09:05."])
         self.loaded = None
         self.argus("data")
-        self.assertEqual(self.said[3], "The daily run is set for 09:05, but macOS isn't running it. To fix that: argus data --daily on")
+        self.assertEqual(self.said[3], "The daily run is set for 09:05, but macOS isn't running it. To fix that: " + command("data", "--daily", "on"))
         self.file.write_bytes(b"rubbish")
         self.argus("data")
-        self.assertEqual(self.said[3], "The daily run's file is damaged. To fix that: argus data --daily on")
+        self.assertEqual(self.said[3], "The daily run's file is damaged. To fix that: " + command("data", "--daily", "on"))
         with mock.patch.object(daily.sys, "platform", "linux"):
             self.argus("data")
             self.assertEqual(self.said[2:], ["Last backup: 3 January 2030."])
@@ -464,7 +479,7 @@ class Daily(Commands):
 class Engine(unittest.TestCase):
     def test_it_is_where_the_app_looks(self):
         """scripts/build-app gives the app .venv/bin/argus."""
-        with mock.patch.object(daily.sysconfig, "get_path", lambda name: {"scripts": "/argus/.venv/bin"}[name]):
+        with mock.patch.object(sysconfig, "get_path", lambda name: {"scripts": "/argus/.venv/bin"}[name]):
             self.assertEqual(str(daily.engine()), "/argus/.venv/bin/argus")
 
 

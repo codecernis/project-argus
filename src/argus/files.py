@@ -1,6 +1,8 @@
 """Where Argus keeps its data, and safe writing."""
 import json
 import os
+import shlex
+import sysconfig
 import tempfile
 from pathlib import Path
 
@@ -14,6 +16,17 @@ def truth() -> Path:
     """The one file that holds the data."""
     custom = os.environ.get("ARGUS_STORE")
     return Path(custom) if custom else home() / "argus.db"
+
+
+def engine() -> Path:
+    """The installed argus of the Python that's running. scripts/build-app gives the app the same one."""
+    return Path(sysconfig.get_path("scripts")) / "argus"
+
+
+def command(*words: str) -> str:
+    """What to paste, whatever folder that's in. `argus` alone isn't a command on Kyle's Mac, and one meant for other data must never reach his own."""
+    moved = [f"{key}={shlex.quote(str(Path(custom).absolute()))}" for key in ("ARGUS_HOME", "ARGUS_STORE") if (custom := os.environ.get(key))]
+    return " ".join([*moved, shlex.join([str(engine()), *words])])
 
 
 def write_text(path: Path, text: str) -> None:

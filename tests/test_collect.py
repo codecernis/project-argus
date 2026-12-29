@@ -17,7 +17,7 @@ from unittest import mock
 import pandas as pd
 
 from argus import basket, cli, collect, company, daily, data, report, search, store
-from argus.files import home, truth
+from argus.files import command, home, truth
 from tests import test_data, test_report
 from tests.test_data import LATER, NOW, facts, made, put
 
@@ -847,6 +847,10 @@ class Start(Home):
         self.assertNotRegex("".join(said), "INTC|XLM")
         self.assertIn("a ticker kept for judging", "".join(said))
 
+    def test_a_hidden_ticker_keeps_the_full_stop_after_it(self):
+        self.assertEqual([collect.unnamed(text) for text in ("Nothing for INTC.", "INTC, INTC- and A.", "Spelt INTC=X.")],
+                         ["Nothing for a ticker kept for judging.", "a ticker kept for judging, a ticker kept for judging- and A.", collect.unnamed("Spelt INTC=X") + "."])
+
     def test_how_it_stops(self):
         collect.queue(["A"])
         with mock.patch.object(collect, "run", side_effect=KeyError("INTC")):
@@ -924,7 +928,7 @@ class Command(test_report.Home):
 
     def test_nothing_held(self):
         self.assertEqual(self.argus("data"), 0)
-        self.assertEqual(self.said, ["Nothing collected yet. Try: argus data --collect"])
+        self.assertEqual(self.said, ["Nothing collected yet. Try: " + command("data", "--collect")])
         self.assertFalse(truth().exists())
 
     def test_collecting_and_what_is_held(self):
@@ -936,7 +940,18 @@ class Command(test_report.Home):
         self.assertEqual(self.said[-1], "2 done, 1 failed, 0 waiting.")
         self.assertEqual(self.argus("data"), 0)
         self.assertRegex(self.said[0], r"^Prices for 1 ticker, in \d+\.\d MB\.$")
-        self.assertEqual(self.said[1:], ["Newest download: SPY, 1 January 2040. Oldest: SPY, 1 January 2040.", "1 failed:", f"  {data.unknown('BAD')}", "No backup yet. To make one: argus backup"])
+        self.assertEqual(self.said[1:], ["Newest download: SPY, 1 January 2040. Oldest: SPY, 1 January 2040.", "1 failed:", f"  {data.unknown('BAD')}", "No backup yet. To make one: " + command("backup")])
+
+    def test_no_network_is_said(self):
+        def down(ticker):
+            raise data.Offline("no network")
+        why = "Argus couldn't reach Yahoo, so what's waiting will be tried next time."
+        self.assertEqual(self.argus("data", "--collect", "A", "B", download=down), 1)
+        self.assertEqual(self.said[-2:], [why, "0 done, 0 failed, 2 waiting."])
+        self.argus("data", "--collect", "A", "B", "C", download=down)
+        self.assertEqual(self.said[-2:], ["Argus couldn't reach Yahoo over the network, so the rest will wait until next time.", "0 done, 0 failed, 3 waiting."])      # once is enough
+        self.argus("data", "--collect", "A", "B")
+        self.assertNotIn(why, self.said)
 
     def test_only_those_named_are_collected_and_counted(self):
         store.queue(["A", "OLD"], "prices", NOW)

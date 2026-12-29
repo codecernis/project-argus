@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import threading
 import unittest
 from datetime import timedelta
@@ -6,7 +7,7 @@ from unittest import mock
 
 import numpy as np
 
-from argus import attempt, report, store, strategy
+from argus import attempt, data, report, store, strategy
 from argus.files import write_json
 from argus.market import Market
 from argus.walk import simulate
@@ -136,6 +137,20 @@ class Answers(Home):
             self.assertEqual(self.reply()["trouble"], "Argus doesn't have the prices this needs for AAA. Test it again.")
             self.assertEqual(self.reply(years=3)["trouble"], "Argus doesn't have the prices this needs for AAA. Test it again.")
             self.assertGreater(store.save_prices("AAA", feed(1600, seed=3)("AAA")[0], FACTS, NOW + timedelta(days=2)), later["data"])
+
+    def test_damage_to_only_the_prices_tested_says_to_test_again(self):
+        """A backup may have the same damage, and nothing else needs them."""
+        self.newer()
+        con = sqlite3.connect(self.home / "argus.db", autocommit=True)
+        self.addCleanup(con.close)
+        con.execute("drop trigger seal_no_update")
+        con.execute("update seal set body = body + 1 where fetch = ?", (self.result["data"],))
+        for change in ({}, {"years": 3}):
+            self.assertEqual(self.reply(**change)["trouble"], "The prices AAA was tested with are damaged. Test it again.")
+        self.assertRaisesRegex(data.NoData, "^The prices AAA was tested with are damaged. Test it again.$", data.holds, "AAA", self.result["data"])
+        self.assertIsNone(self.reply(through=report.run("AAA", self.folder, feed(1700), NOW + timedelta(days=2), self.said.append)["through"])["trouble"])
+        con.execute("update seal set body = body + 1")          # today's too, which testing again would need
+        self.assertRegex(self.reply()["trouble"], r"^The data file .* is damaged\. ")
 
     def test_a_line_in_and_a_line_out(self):
         said, both = [], threading.Event()

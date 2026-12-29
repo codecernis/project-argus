@@ -5,7 +5,6 @@ import gzip
 import json
 import os
 import re
-import shlex
 import sqlite3
 import tempfile
 import time
@@ -20,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from argus.files import home, truth
+from argus.files import command, home, truth
 
 COLUMNS = ["Open", "High", "Low", "Close", "Volume", "Dividends", "Splits"]
 VERSION = 1
@@ -41,6 +40,7 @@ DAY = r"-\d{4}-\d{2}-\d{2}"           # what a daily backup's name adds to the f
 ASIDE = DAY + r"\.kept-[\d-]+"         # and one that's been set aside
 REPLACED = r"\.replaced-[\d-]+"        # and a data file that a restore moved aside
 ENGAGED = "Another program has kept Argus's data busy for over a minute, so try again soon."
+FULL = "The disk is full, so nothing was saved."
 SWAPPED = "The data file was replaced just now, so nothing was changed. Try again."
 UNFINISHED = r"\.argus\.[a-z0-9_]{8}\.tmp(-journal)?"
 COPIED = "select value from about where key = 'copied_at'"
@@ -150,7 +150,7 @@ def place() -> Path:
     folders = {*path.parent.parts, *path.resolve().parent.parts}
     names = [name for start, name in SYNCED.items() if any(folder.startswith(start) for folder in folders)]
     if names or "CloudStorage" in folders:          # where macOS puts Google Drive and others
-        raise Damaged(f"Argus can't keep its data in {names[0] if names else 'a synced folder'}, because syncing can damage it.")
+        raise Damaged(f"Argus can't keep its data in {names[0] if names else 'a synced folder'}, because syncing can damage it. Move the Argus folder somewhere else.")
     return path
 
 
@@ -159,9 +159,14 @@ def kind(error: Exception) -> int:
     return getattr(error, "sqlite_errorcode", 0) & 0xff
 
 
-def broken(path: Path) -> str:
+def hurt() -> str:
+    """How every sentence about a damaged data file starts."""
+    return f"The data file {truth()} is damaged"
+
+
+def broken(path: Path, detail="") -> str:
     if path.resolve() == truth().resolve():
-        return f"The data file {truth()} is damaged, so put a backup back with argus backup --restore FILE."
+        return f"{hurt()}{detail}. {cure(truth())}"
     return f"{path} is damaged, so it wasn't used."
 
 
@@ -173,13 +178,13 @@ def trouble(error: Exception, path: Path | None = None) -> str:
     if kind(error) in BROKEN or "Could not decode" in str(error):          # Python's words for text that isn't
         return broken(path)
     if re.search("no such (column|table)|has no column", str(error)):          # a damaged name, or Argus's own mistake, so what it was is said too
-        return f"{broken(path)} SQLite said: {error}."
+        return broken(path, f" (SQLite said: {error})")
     if getattr(error, "sqlite_errorcode", 0) == sqlite3.SQLITE_READONLY_DBMOVED:
         return SWAPPED
     if kind(error) in BUSY:
         return ENGAGED
     if kind(error) == sqlite3.SQLITE_FULL or getattr(error, "errno", None) == errno.ENOSPC:
-        return "The disk is full, so nothing was saved."
+        return FULL
     if kind(error) in BARRED or isinstance(error, PermissionError):
         return f"Argus couldn't open or save to {path}, so check the permissions of the file and its folder."
     return f"The data file {path} couldn't be used ({error})."
@@ -213,6 +218,8 @@ def lock(path: Path) -> Path:
 
 
 def barred(file: Path, error: OSError, what="open") -> Damaged:
+    if error.errno == errno.ENOSPC:
+        return Damaged(FULL)
     return Damaged(f"Argus couldn't {what} its lock file {file} ({error.strerror}), so check its permissions and its folder's.")
 
 
@@ -315,15 +322,39 @@ def sound(path: Path) -> dict[Path, int]:
     return dict(sorted(((file, n) for file, (n, copied) in seen.items() if n is not None and not copied), key=lambda each: each[1]))
 
 
+def fullest(path: Path) -> Path | None:
+    """The daily backup with the most downloads, or failing that the same of those set aside. It waits for nobody."""
+    def count(con) -> int | None:
+        rows = con.execute(f"select count(*), ({COPIED}) from fetch").fetchall() if begun(con) else [(None, None)]
+        return None if rows[0][1] else rows[0][0]
+    for name in (DAY, ASIDE):
+        if held := [(n, file) for file in backups(path, name) if (n := still(file, count)) is not None]:
+            return max(held)[1]
+    return None
+
+
+def cure(path: Path, it="it") -> str:
+    """What to do about a data file that's damaged or lost, which `it` names, or nothing if only its backups are in the way. This is said when something has already failed, so it never fails itself."""
+    from argus import move          # it needs this module first
+    folder = path.resolve().parent / "backups"
+    try:
+        if best := fullest(path):
+            return f"Put the fullest backup back with: {command('backup', '--restore', str(best))}"
+        spoiled = bool(backups(path) or backups(path, ASIDE))       # check_lost won't start afresh beside these
+        then = "starts a new one from the old files and fetches the rest again" if own(path) and move.found(home()) else "starts afresh"
+    except Damaged as error:
+        return str(error)
+    except Exception as error:
+        return f"Argus couldn't look in {folder} for a backup ({error})."
+    why = "None of its backups can be put back." if spoiled else "There's no backup."
+    return f"{why if it else ''} Rename {' and '.join([it] * bool(it) + [f'the folder {folder}'] * spoiled)}, and Argus {then}.".strip()
+
+
 def check_lost(path: Path) -> None:
     """For a file that's missing or empty. If it has backups, something destroyed it, and starting afresh would push them out."""
     if not (backups(path) or backups(path, ASIDE)):
         return
-    if good := [*sound(path)]:
-        raise Damaged(f"The data file {path} is missing or empty, but it has backups."
-                      f" Put the fullest back with: argus backup --restore {shlex.quote(str(good[-1]))}")
-    raise Damaged(f"The data file {path} is missing or empty, and none of its backups in {path.resolve().parent / 'backups'} can be put back as they are."
-                  " Try any set aside there with argus backup --restore FILE.")
+    raise Damaged(f"The data file {path} is missing or empty, {'but it has backups' if fullest(path) else 'and none of its backups can be put back'}. {cure(path, '')}")
 
 
 def refuse_copy(marks: list[tuple], what: str, so: str) -> None:
@@ -352,16 +383,23 @@ def reached(con, whole=False) -> int | None:
         return None
 
 
-def peek(path: Path) -> int:
-    """The same for a file nobody uses, without playing a journal left beside it. 0 if it can't be read."""
+def still(path: Path, use):
+    """What `use` gives with a file that nobody saves to, without waiting or playing a journal left beside it. None if it can't be read."""
     try:
         con = sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro&immutable=1", uri=True, autocommit=True)
     except sqlite3.Error:
-        return 0
+        return None
     try:
-        return reached(con) or 0
+        return use(con)
+    except (sqlite3.Error, Damaged, ValueError, TypeError):         # damage can turn anything into anything
+        return None
     finally:
         con.close()
+
+
+def peek(path: Path) -> int:
+    """The highest number such a file has given a download, or 0 if it can't be read."""
+    return still(path, reached) or 0
 
 
 def marked(file: Path) -> int:
@@ -458,7 +496,7 @@ def saving():
         trace = path.exists() or lock(path).exists()        # and its lock file
     with plainly(), opened(path, "rwc") as con:
         begun(con)          # refuses a file that isn't ours before a setting can change it
-        for setting in ("journal_mode=delete", "synchronous=full", "foreign_keys=on"):
+        for setting in ("journal_mode=delete", "synchronous=full", "fullfsync=on", "foreign_keys=on"):       # the third as a Mac's ordinary sync can lose a save in a power cut
             con.execute(f"pragma {setting}")
         con.execute("begin immediate")          # the others wait here, so what's held can't change under a save
         if not begun(con):
@@ -557,7 +595,8 @@ def crc(held: pd.DataFrame | pd.Series) -> int:
 
 
 def whole(said: tuple, seal: tuple) -> int:
-    return zlib.crc32(repr((*said, *seal)).encode())
+    """Of JSON in plain ASCII, as what repr gives for a character depends on the Python."""
+    return zlib.crc32(json.dumps((*said, *seal)).encode())
 
 
 def proved(row: tuple) -> tuple[Fetch, Seal]:
@@ -752,7 +791,7 @@ def answer(con, ticker: str, upto: int = NEWEST) -> tuple[Fetch, str, dict] | No
             raise ValueError("not as it was saved")
         return fetch, form, json.loads(gzip.decompress(body))
     except (IndexError, TypeError, AttributeError, OSError, EOFError, ValueError, zlib.error) as error:
-        raise Damaged(f"The company reply saved for {ticker} is damaged, so put a backup back with argus backup --restore FILE.") from error
+        raise Damaged(f"The company reply saved for {ticker} is damaged. {cure(truth(), str(truth()))}") from error
 
 
 def reply(ticker: str, upto: int | None = None) -> tuple[Fetch, str, dict] | None:
@@ -951,9 +990,11 @@ def refusal(path: Path) -> Path:
 
 
 def refused() -> str | None:
-    """When and why the last backup was refused for damage, if it was and nothing has been put back since."""
+    """When and why the last backup was refused for damage, if it was and that data file is still the one in use."""
+    path = place().resolve()
     try:
-        return refusal(place().resolve()).read_text(errors="replace")
+        file, _, why = refusal(path).read_text(errors="replace").partition(" ")
+        return why if file == str(path.stat().st_ino) else None
     except OSError:
         return None
 
@@ -971,13 +1012,11 @@ def backup(day: date) -> Path:
         return keep_backup(existing("back up"), day)
     except Damaged as error:
         path = place().resolve()
-        if not str(error).startswith(broken(path)):
+        if not str(error).startswith(hurt()):
             raise
-        best = [*sound(path)][-1:]
-        why = f"The data file {path} is damaged, so it wasn't backed up. " + (
-            f"Put the fullest backup back with: argus backup --restore {shlex.quote(str(best[0]))}" if best else "There's no backup to put back.")
+        why = f"{hurt()}, so it wasn't backed up. {cure(path)}"
         with suppress(OSError):
-            refusal(path).write_text(f"The backup on {day.day} {day:%B %Y} was refused. {why}")
+            refusal(path).write_text(f"{path.stat().st_ino} The backup on {day.day} {day:%B %Y} was refused. {why}")
         raise Damaged(why) from error
 
 
@@ -997,7 +1036,7 @@ def keep_backup(path: Path, day: date) -> Path:
             last, most = [*held.items()][-1] if held else (None, 0)
             if holds < most:            # rows are only ever added. It also means a backup removed below never holds more than this one
                 raise Damaged(f"The data file holds {holds} download{'s' * (holds != 1)}, but {last.name} has {most}, so some were lost and it wasn't backed up."
-                              " Put a backup back with argus backup --restore FILE.")
+                              f" {cure(path)}")
             os.replace(new, target)
         with suppress(OSError):
             refusal(path).unlink()

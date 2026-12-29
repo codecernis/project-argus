@@ -260,6 +260,18 @@ class Rates(Saved):
         self.assertEqual((got["converted"], got["notes"]), (True, ["Couldn't reach Yahoo, so the exchange rates are from 21 December 2026."]))
         self.assertEqual(got["rates"][0]["date"], "2026-12-21")
 
+    def test_a_full_disk_uses_the_saved_rates_and_says_so(self):
+        mixed = {"mix": {"weights": [50, 50], "strategy": "hold", "reset": False}}
+        with mock.patch.object(store, "save_closes", side_effect=store.Damaged(store.FULL)):
+            self.assertEqual(self.ask("AAA", "MMM", currency="MYR")["notes"], ["The disk is full, so Argus couldn't save exchange rates, and everything is in its own currency."])
+        self.feed.have["MYR=X"] = self.feed.have["MYR=X"][:"2026-12-21"]
+        self.now = NOW + timedelta(minutes=6)
+        was = self.ask("AAA", "MMM", currency="MYR"), self.ask("AAA", "MMM", currency="MYR", **mixed)["mix"]
+        self.now = NOW + timedelta(days=1)
+        with mock.patch.object(store, "save_closes", side_effect=store.Damaged(store.FULL)):
+            self.assertEqual(self.ask("AAA", "MMM", currency="MYR"), was[0] | {"notes": ["The disk is full, so the exchange rates are from 21 December 2026."]})
+            self.assertEqual(self.ask("AAA", "MMM", currency="MYR", **mixed)["mix"], was[1] | {"note": "The disk is full, so the exchange rates are the last ones saved."})
+
     def test_rates_over_a_week_old_end_the_chart(self):
         self.feed.have["MYR=X"] = self.feed.have["MYR=X"][:"2026-12-04"]
         got = self.ask("AAA", "MMM", currency="MYR")
@@ -299,7 +311,7 @@ class Rates(Saved):
         for more in ({}, {"mix": {"weights": [50, 50], "strategy": "hold", "reset": False}}):
             got = self.ask("AAA", "MMM", currency="MYR", **more)
             self.assertEqual(set(got), {"id", "trouble"})
-            self.assertRegex(got["trouble"], "^The data file .* is damaged, so put a backup back")
+            self.assertRegex(got["trouble"], r"^The data file .* is damaged\. ")
 
     def test_nothing_is_written_outside_the_store(self):
         before = {p: p.stat().st_mtime_ns for p in self.home.rglob("*") if p.is_file()}

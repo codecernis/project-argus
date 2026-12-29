@@ -4,14 +4,13 @@ import plistlib
 import re
 import subprocess
 import sys
-import sysconfig
 import time
 from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 
 from argus import collect, store
-from argus.files import home
+from argus.files import command, engine, home
 
 LABEL = "local.kyle.argus.daily"
 START = "13:30"
@@ -84,11 +83,6 @@ def launchctl(*words: str) -> subprocess.CompletedProcess:
     return subprocess.run(["/bin/launchctl", *words], capture_output=True, text=True)
 
 
-def engine() -> Path:
-    """The installed argus of the Python that's running. scripts/build-app gives the app the same one."""
-    return Path(sysconfig.get_path("scripts")) / "argus"
-
-
 def names() -> tuple[Path, str, str]:
     """The file macOS reads, the user's domain, and the job's name in it."""
     if sys.platform != "darwin":
@@ -149,16 +143,16 @@ def status() -> str | None:
     if sys.platform != "darwin":
         return None
     file, _, service = names()
-    again = "To fix that: argus data --daily on"
+    on = command("data", "--daily", "on")
     if not file.exists():
-        return "The daily run is off. To switch it on: argus data --daily on"
+        return f"The daily run is off. To switch it on: {on}"
     try:
         at = plistlib.loads(file.read_bytes())["StartCalendarInterval"]
         at = f"{at['Hour']:02}:{at['Minute']:02}"
     except OSError:
         raise
     except Exception:
-        return f"The daily run's file is damaged. {again}"
+        return f"The daily run's file is damaged. To fix that: {on}"
     if launchctl("print", service).returncode:
-        return f"The daily run is set for {at}, but macOS isn't running it. {again}"
+        return f"The daily run is set for {at}, but macOS isn't running it. To fix that: {on}"
     return f"The daily run is on, at {at}."

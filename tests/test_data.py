@@ -328,7 +328,7 @@ class Saved(Home):
         self.get(made())
         truth().write_bytes(b"not a database" * 100)
         for use in (lambda: self.get(made(), LATER), lambda: self.get(data.Offline(), LATER), lambda: data.at("SPY", 1)):
-            with self.assertRaisesRegex(data.NoData, "is damaged, so put a backup back"):
+            with self.assertRaisesRegex(data.NoData, r"is damaged\. "):
                 use()
 
     def test_a_save_that_fails_is_said(self):

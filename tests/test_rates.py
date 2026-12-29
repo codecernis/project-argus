@@ -126,13 +126,33 @@ class Saved(Home):
 
     def test_a_damaged_store_is_said(self):
         (self.home / "argus.db").write_bytes(b"not a database" * 100)
-        with self.assertRaisesRegex(data.NoData, "is damaged, so put a backup back"):
+        with self.assertRaisesRegex(data.NoData, r"is damaged\. "):
             self.get()
 
     def test_a_save_that_fails_is_said(self):
-        with mock.patch.object(store, "save_closes", side_effect=store.Damaged("The disk is full, so nothing was saved.")):
-            with self.assertRaisesRegex(data.NoData, "The disk is full, so nothing was saved."):
+        with mock.patch.object(store, "save_closes", side_effect=store.Damaged("Another fault.")):
+            with self.assertRaisesRegex(data.NoData, "Another fault."):
                 self.get()
+
+    def test_a_full_disk_uses_the_saved_ones_and_waits_5_minutes(self):
+        full = mock.patch.object(store, "save_closes", side_effect=store.Damaged(store.FULL))
+        with full:
+            self.assertTrue(self.get().empty)
+        self.assertEqual(self.rates.why("MYR"), "The disk is full")
+        self.now += timedelta(minutes=6)
+        self.get()
+        self.assertFalse(self.rates.unreached("MYR"))
+        self.now += timedelta(days=1)
+        with full:
+            for _ in range(2):
+                self.assertEqual(list(self.get()), [4.0, 4.1, 4.2])
+        self.assertEqual((len(self.feed.asked), self.rates.unreached("MYR"), self.rates.why("MYR")), (3, True, "The disk is full"))
+        self.feed.down = True
+        self.now += timedelta(minutes=6)
+        self.get()
+        self.assertEqual(self.rates.why("MYR"), "Couldn't reach Yahoo")
+        with mock.patch.object(rates, "load", side_effect=data.NoData(store.FULL)):       # nothing can be moved in from before the store
+            self.assertTrue(rates.Rates(self.feed, lambda: self.now).per_dollar("MYR", self.now).empty)
 
     def test_a_short_answer_loses_no_history(self):
         self.get()

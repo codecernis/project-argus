@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from argus import attempt, collect, company, compare, daily, data, door, lookahead, move, report, search, store, watch
-from argus.files import home, truth
+from argus.files import command, home, truth
 from argus.strategy import FOLDER, find
 
 STARTER = '''from argus.strategy import Slider, Strategy
@@ -269,7 +269,7 @@ def summary(say) -> int:
         (oldest, first), (newest, last) = held[0], held[-1]
         say(f"Newest download: {newest}, {data.day(last)}. Oldest: {oldest}, {data.day(first)}.")
     else:
-        say("Nothing collected yet. Try: argus data --collect")
+        say(f"Nothing collected yet. Try: {command('data', '--collect')}")
     if waiting:
         say(f"{len(waiting)} waiting.")
     if failed:
@@ -280,7 +280,10 @@ def summary(say) -> int:
         say(f"This is a copy from {data.day(datetime.fromisoformat(marks[0][0]))}, so nothing can be saved to it.")
     elif held:
         saved = store.backups(truth())
-        say(f"Last backup: {data.day(date.fromisoformat(saved[-1].stem[-10:]))}." if saved else "No backup yet. To make one: argus backup")
+        if saved:
+            say(f"Last backup: {data.day(date.fromisoformat(saved[-1].stem[-10:]))}.")
+        elif not why:
+            say(f"No backup yet. To make one: {command('backup')}")
     if status := daily.status():
         say(status)
     return 0

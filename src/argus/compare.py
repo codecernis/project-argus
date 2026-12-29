@@ -344,10 +344,10 @@ def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
     if money.unknown:
         notes.append(f"Yahoo doesn't say what currency {' and '.join(money.unknown)} is in, so everything is in its own currency.")
     elif not money.converted:
-        notes.append("Couldn't get exchange rates, so everything is in its own currency.")
-    elif any(rates.unreached(c) for c in money.legs):
+        notes.append("The disk is full, so Argus couldn't save exchange rates, and everything is in its own currency." if rates.full & {*money.coins, currency} else "Couldn't get exchange rates, so everything is in its own currency.")
+    elif missed := [c for c in money.legs if rates.unreached(c)]:
         dated = min(d[-1] for d, _ in money.legs.values())
-        notes.append(f"Couldn't reach Yahoo, so the exchange rates are from {data.day(dated.item())}.")
+        notes.append(f"{rates.why(missed[0])}, so the exchange rates are from {data.day(dated.item())}.")
     newest_rates = []
     for coin in money.coins if money.converted else []:
         got = rates.between(coin, currency)
@@ -393,7 +393,8 @@ def asked(question: dict, books: Books, rates: Rates) -> dict:
         return {"untested": untested}
     if "mix" in question:
         mixed = mix.answer(got, currency, name, rates, question["mix"])
-        return {"mix": mixed | {"note": " ".join(filter(None, [mixed["note"], *unheld(got)])) or None}}
+        stale = ["The disk is full, so the exchange rates are the last ones saved."] if mixed["converted"] and rates.full & ({b.coin for b in got} | {currency}) else []
+        return {"mix": mixed | {"note": " ".join(filter(None, [mixed["note"], *stale, *unheld(got)])) or None}}
     done = full(got, currency, name, rates) if len(got) <= SCAN else rank(got, currency, name)
     return done | {"notes": done["notes"] + unheld(got)}
 

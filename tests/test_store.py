@@ -2,12 +2,15 @@ import errno
 import gzip
 import multiprocessing
 import os
+import re
 import shlex
 import shutil
 import signal
 import sqlite3
 import threading
+import time
 import unittest
+import zlib
 from datetime import date, datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
@@ -18,7 +21,7 @@ import pandas as pd
 from pandas.testing import assert_frame_equal
 
 from argus import data, store
-from argus.files import home, truth
+from argus.files import command, engine, home, truth
 from tests import test_report
 from tests.test_data import LATER, NOW, PRICES, Home, facts, made, put
 
@@ -302,7 +305,7 @@ class Fetches(Store):
         self.sql("drop trigger reply_no_update")
         for bad in (b"", b"rubbish", body[:-12], body[:12] + b"\xff\xff" + body[14:], gzip.compress(b"{"), gzip.compress(b"\xff")):
             self.sql("update reply set body = ?", bad)
-            with self.subTest(bad), self.assertRaisesRegex(store.Damaged, "SPY.*damaged.*argus backup --restore"):
+            with self.subTest(bad), self.assertRaisesRegex(store.Damaged, "SPY.*damaged.*no backup. Rename .*argus.db, and Argus starts afresh.$"):
                 store.reply("SPY")
 
     def test_a_reply_whose_row_is_gone_is_said(self):
@@ -476,7 +479,7 @@ class Safe(Store):
         self.same(store.prices("SPY"), old)
 
     def test_the_settings_are_in_force(self):
-        for setting, wanted in (("foreign_keys", 1), ("synchronous", 2)):
+        for setting, wanted in (("foreign_keys", 1), ("synchronous", 2), ("fullfsync", 1)):
             with limited(f"{setting}=off"), store.saving() as con:
                 self.assertEqual(con.execute(f"pragma {setting}").fetchone(), (wanted,))
         self.refuses("couldn't be used", lambda: self.save(made(60), source="nobody"))
@@ -503,7 +506,7 @@ class Safe(Store):
         for bad in (b"rubbish", b"rubbish" * 9999, bytes(5000), whole[:len(whole) // 2]):
             truth().write_bytes(bad)
             for use in (lambda: store.latest("SPY"), lambda: store.prices("SPY"), lambda: self.save(made())):
-                with self.subTest(bad[:10]), self.assertRaisesRegex(store.Damaged, "argus backup --restore"):
+                with self.subTest(bad[:10]), self.assertRaisesRegex(store.Damaged, "There's no backup. Rename it, and Argus starts afresh.$"):
                     use()
             self.assertEqual(truth().read_bytes(), bad)
 
@@ -533,7 +536,7 @@ class Safe(Store):
             for path in (place, link / "argus.db"):
                 with self.subTest(path), mock.patch.dict(os.environ, ARGUS_STORE=str(path)):
                     for use in (lambda: store.latest("SPY"), lambda: self.save(made(60))):
-                        with self.assertRaisesRegex(store.Damaged, said):
+                        with self.assertRaisesRegex(store.Damaged, f"{said}, because syncing can damage it. Move the Argus folder somewhere else.$"):
                             use()
             self.assertEqual(list(place.parent.iterdir()), [])
 
@@ -655,7 +658,7 @@ class Backups(Store):
         self.assertEqual(len([name for name in self.names() if name.startswith("argus-")]), 7)
         whole = truth().read_bytes()
         truth().write_bytes(whole[:4096 * 6] + b"rubbish" * 600 + whole[4096 * 6 + 4200:])
-        self.refused("is damaged, so it wasn't backed up. Put the fullest backup back with: argus backup --restore .*argus-2030-01-07.db$", new)
+        self.refused("is damaged, so it wasn't backed up. Put the fullest backup back with:.*argus backup --restore .*argus-2030-01-07.db$", new)
         truth().unlink()
         with mock.patch.object(store, "check_lost"):        # a file begun again, however that happened
             self.fill()
@@ -680,7 +683,7 @@ class Backups(Store):
             lose()
             for use in (lambda: store.latest("SPY"), store.held, lambda: self.save(made(60)), lambda: store.backup(date(2030, 1, 2)),
                         lambda: store.copy(home() / "copy.db", NOW)):
-                self.refused("missing or empty.* argus backup --restore .*argus-2030-01-01.db", use)
+                self.refused("missing or empty.*argus backup --restore .*argus-2030-01-01.db", use)
         store.restore(saved, NOW)
         self.same(store.prices("SPY"), made(60))
 
@@ -898,7 +901,50 @@ class Backups(Store):
         truth().unlink()
         self.refused("--restore .*argus-2030-01-01.db", store.held)
         good.unlink()
-        self.refused("none of its backups in .*backups can be put back as they are", store.held)
+        self.refused(f"none of its backups can be put back. Rename the folder {re.escape(str(home().resolve() / 'backups'))}, and Argus starts afresh.$", store.held)
+        (home() / "backups").rename(home() / "old")
+        self.assertEqual(store.held(), [])
+        self.fill()
+
+    def test_what_to_do_about_damage_works(self):
+        """Every way it can be, doing just what's said each time."""
+        self.fill()
+        whole, bad = truth().read_bytes(), b"rubbish" * 999
+        reads = store.held, lambda: store.prices("SPY")
+        it = f"The data file {re.escape(str(truth()))} is damaged"
+        for old in (False, True):
+            if old:
+                (home() / "rates").mkdir()
+                (home() / "rates" / "MYR.json").write_text('{"checked": "2029-01-01T00:00:00+00:00", "dates": ["2028-12-29"], "close": [4.5]}')
+            then = "Argus starts a new one from the old files and fetches the rest again.$" if old else "Argus starts afresh.$"
+            truth().write_bytes(bad)
+            for read in reads:
+                self.refused(f"^{it}. There's no backup. Rename it, and {then}", read)
+            self.refused(f"^{it}, so it wasn't backed up. There's no backup. Rename it, and {then}", lambda: store.backup(date(2030, 1, 1)))
+            truth().rename(home() / f"damaged {old}")
+            self.assertEqual((store.held(), len(store.closes("MYR=X"))), ([], int(old)))
+            truth().write_bytes(whole)
+            store.backup(date(2030, 1, 1)).write_bytes(bad)
+            truth().write_bytes(bad)
+            self.refused(f"^{it}. None of its backups can be put back. Rename it and the folder {re.escape(str(home().resolve() / 'backups'))}, and {then}", store.held)
+            truth().rename(home() / f"damaged again {old}")
+            (home() / "backups").rename(home() / f"backups {old}")
+            self.assertEqual((store.held(), len(store.closes("MYR=X"))), ([], int(old)))
+            truth().write_bytes(whole)
+
+    def test_looking_for_a_backup_never_fails_or_waits(self):
+        self.fill(2)
+        store.backup(date(2030, 1, 1))
+        busy = sqlite3.connect(store.backup(date(2030, 1, 2)), autocommit=True)
+        self.addCleanup(busy.close)
+        busy.execute("begin exclusive")         # some other program has it
+        truth().write_bytes(b"rubbish" * 999)
+        began = time.monotonic()
+        self.refused("is damaged. Put the fullest backup back with: .*argus-2030-01-02.db$", store.held)
+        self.assertLess(time.monotonic() - began, 1)
+        for error in (PermissionError(13, "Permission denied"), RuntimeError("odd")):
+            with mock.patch.object(store, "backups", side_effect=error):
+                self.refused(r"is damaged\. Argus couldn't look in .*backups for a backup", store.held)
 
     def test_only_set_aside_backups_are_left(self):
         for day in (1, 2):
@@ -909,7 +955,10 @@ class Backups(Store):
         self.assertFalse(second.exists())
         first.unlink()
         truth().unlink()
-        self.refused("none of its backups", store.held)
+        aside, = store.backups(truth(), store.ASIDE)
+        self.refused(f"Put the fullest backup back with: .*{aside.name}$", store.held)
+        store.restore(aside, NOW)
+        self.assertEqual(len(store.held()), 1)
 
     def test_another_stores_backups_do_not_count(self):
         with mock.patch.dict(os.environ, ARGUS_STORE=str(home() / "argus-test.db")):
@@ -925,7 +974,20 @@ class Backups(Store):
             truth().unlink()
             with self.assertRaises(store.Damaged) as caught:
                 store.held()
-        self.assertEqual(shlex.split(str(caught.exception).partition("back with: ")[2]), ["argus", "backup", "--restore", str(saved)])
+            words = shlex.split(str(caught.exception).partition("back with: ")[2])
+            self.assertEqual(words, [f"ARGUS_HOME={home()}", f"ARGUS_STORE={truth()}", str(engine()), "backup", "--restore", str(saved)])
+        self.assertTrue(os.access(engine(), os.X_OK) and engine().is_absolute())
+
+    def test_only_a_moved_home_is_named_in_a_command(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ARGUS_HOME")
+            self.assertEqual(shlex.split(command("backup")), [str(engine()), "backup"])
+        with mock.patch.dict(os.environ, ARGUS_HOME="here"), mock.patch("argus.files.engine", lambda: Path("/My Argus/argus")):
+            self.assertEqual(command("backup"), f"ARGUS_HOME={shlex.quote(str(Path.cwd() / 'here'))} '/My Argus/argus' backup")
+
+    def test_a_checksum_does_not_depend_on_the_python(self):
+        """repr shows a character as itself only if that Python knows it."""
+        self.assertEqual(store.whole((1, "\U0001fae9", None), (2, None)), zlib.crc32(rb'[1, "\ud83e\udee9", null, 2, null]'))
 
     def test_a_store_that_is_a_link(self):
         disk = home() / "disk"
@@ -1231,7 +1293,7 @@ class Backups(Store):
             lose()
             if truth().exists():
                 for use in (store.held, self.fill, lambda: store.backup(date(2030, 1, 4))):
-                    self.refused("data file .*argus.db is damaged, so (put a backup back|it wasn't backed up. Put .*argus-2030-01-03.db)", use)
+                    self.refused(r"data file .*argus.db is damaged(, so it wasn't backed up| \(SQLite said: .*\))?. Put .*argus-2030-01-03.db$", use)
             store.restore(good, NOW)
             self.same(store.prices("SPY"), made(60))
 
@@ -1248,7 +1310,7 @@ class Backups(Store):
     def test_a_missing_column_is_said_in_sqlites_words_too(self):
         """As it could be Argus's own mistake."""
         self.save(made(60))
-        with self.assertRaisesRegex(store.Damaged, r"is damaged, so put a backup back .* SQLite said: no such column: odd\.$"):
+        with self.assertRaisesRegex(store.Damaged, r"is damaged \(SQLite said: no such column: odd\)\. There's no backup\."):
             store.ask("select odd from fetch")
 
     def test_figures_that_make_no_sense_are_said(self):
@@ -1265,7 +1327,7 @@ class Backups(Store):
                     if n == 2:          # a to-do list, which has no seal
                         read()
                     else:
-                        with self.assertRaisesRegex(store.Damaged, "is damaged, so put a backup back"):
+                        with self.assertRaisesRegex(store.Damaged, r"is damaged\. "):
                             read()
 
     def spoil(self, change, path=None):
@@ -1318,7 +1380,7 @@ class Backups(Store):
                     self.same(store.prices("SPY", 1), made(60))         # what isn't damaged can still be read
                     self.save(None, LATER)          # sealed as it should be, not as it is
                 for use in uses + [lambda: self.save(None, LATER)] * (not rows) + [lambda: store.copy(home() / "copy.db", NOW)]:
-                    self.refused("data file .*argus.db is damaged, so put a backup back", use)
+                    self.refused(r"data file .*argus.db is damaged\. ", use)
                 self.refused("argus.db is damaged, so it wasn't backed up. Put .*argus-2030-01-01.db$", lambda: store.backup(date(2030, 1, 2)))
                 self.refused("bad.db is damaged, so it wasn't used", lambda: store.restore(bad, NOW))
         truth().write_bytes(whole)

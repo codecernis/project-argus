@@ -321,9 +321,32 @@ def newest(ticker: str) -> int | None:
 
 
 @plainly()
+def before(ticker: str) -> int | None:
+    """The prices of a result from before the store, which names none: the ones that were moved in, or else the newest."""
+    fetch = store.newest(ticker, "prices", store.moved_upto()) or store.latest(ticker)
+    return fetch and fetch.id
+
+
+@contextmanager
+def pinned(ticker: str, version: int | None):
+    """If the only damage is to the older prices a result names, say to test again. A backup may have it too, and a test needs only the newest."""
+    try:
+        yield
+    except store.Damaged as error:
+        if version is None or not str(error).startswith(store.hurt()):
+            raise
+        try:
+            store.prices(ticker), store.closes(ticker)
+        except store.Damaged:
+            raise error
+        raise NoData(f"The prices {ticker} was tested with are damaged. Test it again.") from error
+
+
+@plainly()
 def holds(ticker: str, version: int) -> bool:
     """Whether it still has the prices a result names. A restore can lose them."""
-    fetch = store.newest(ticker, "prices", version)
+    with pinned(ticker, version):
+        fetch = store.newest(ticker, "prices", version)
     return fetch is not None and fetch.id == version
 
 
@@ -354,10 +377,12 @@ def save_closes(ticker: str, close: pd.Series, facts: dict, now: datetime) -> No
 def at(ticker: str, version: int | None = None) -> Prices:
     """The prices exactly as one fetch left them, or the newest ones. Never downloads."""
     ticker = clean(ticker)
-    fetch = store.newest(ticker, "prices", version)
-    if fetch is None or version not in (None, fetch.id):        # never the one before it
-        raise NoData(f"Argus doesn't have the prices this needs for {ticker}. Test it again.")
-    return build(ticker, *held(fetch), fetch.at)
+    with pinned(ticker, version):
+        fetch = store.newest(ticker, "prices", version)
+        if fetch is None or version not in (None, fetch.id):        # never the one before it
+            raise NoData(f"Argus doesn't have the prices this needs for {ticker}. Test it again.")
+        saved = held(fetch)
+    return build(ticker, *saved, fetch.at)
 
 
 def today(zone: str, now: datetime):

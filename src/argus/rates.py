@@ -59,11 +59,14 @@ class Rates:
     """Each currency's rate per US dollar, fetched when old and kept in the store with the prices."""
     def __init__(self, download=data.yahoo, clock=clock, limit: float = 10):
         self.download, self.clock, self.limit = download, clock, limit
-        self.held, self.failed = {}, {}      # currency -> (when fetched, tidied series), and -> when it last failed
+        self.held, self.failed, self.full = {}, {}, set()      # currency -> (when fetched, tidied series), and -> when it last failed, and those that failed as the disk was full
 
     def unreached(self, currency: str) -> bool:
         """Whether the newest try failed, so what's given is the saved copy."""
         return currency in self.failed
+
+    def why(self, currency: str) -> str:
+        return "The disk is full" if currency in self.full else "Couldn't reach Yahoo"
 
     def per_dollar(self, currency: str, now: datetime) -> pd.Series:
         """Units of the currency per dollar. Empty when none can be had."""
@@ -71,17 +74,21 @@ class Rates:
             checked = self.held.get(currency, (None,))[0]
             return checked is None or not timedelta(0) <= now - checked < OLD
         if old() and not (currency in self.failed and now - self.failed[currency] < AGAIN):
-            self.held[currency] = load(currency)        # a test may have fetched it since
-            if old():
-                try:
-                    got = self.fetch(currency, now)
-                except data.Offline:
-                    self.failed[currency] = now
-                    return self.held[currency][1]
-                save(currency, *got, now)
-                self.held[currency] = now, load(currency)[1]
-            self.failed.pop(currency, None)
-        return self.held[currency][1]
+            self.full.discard(currency)
+            try:
+                self.held[currency] = load(currency)        # a test may have fetched it since
+                if old():
+                    save(currency, *self.fetch(currency, now), now)
+                    self.held[currency] = now, load(currency)[1]
+                self.failed.pop(currency, None)
+            except data.Offline:
+                self.failed[currency] = now
+            except data.NoData as error:
+                if str(error) != store.FULL:
+                    raise
+                self.failed[currency] = now
+                self.full.add(currency)
+        return self.held[currency][1] if currency in self.held else pd.Series(dtype=float)
 
     def fetch(self, currency: str, now: datetime) -> tuple[pd.Series, pd.DataFrame, dict]:
         """The finished days' rates and the whole download, or Offline after `limit` seconds."""

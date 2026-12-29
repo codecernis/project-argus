@@ -145,9 +145,9 @@ class Odd(test_report.Home):
         self.run_one()
         (self.home / "argus.db").write_bytes(b"not a database" * 100)
         self.assertEqual(self.argus("run", "AAA"), 1)
-        self.assertIn("is damaged, so put a backup back", self.said[-1])
+        self.assertIn("is damaged. ", self.said[-1])
         self.assertEqual(self.argus("check", "AAA"), 1)
-        self.assertIn("is damaged, so put a backup back", self.said[-1])
+        self.assertIn("is damaged. ", self.said[-1])
         self.assertEqual(self.argus("new", "x" * 300), 1)
         self.assertNotIn("\n", "".join(self.said))
 

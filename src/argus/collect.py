@@ -22,6 +22,7 @@ PAUSE = 2                   # seconds between downloads
 WAITS = (60, 300, 1800)     # seconds, each time Yahoo says to slow down
 STUCK = timedelta(days=1)   # one that stopped a collector is behind the others for this long
 EXTRA = 1                   # hours past a run's limit in which what's asked for by name is still done
+UNREACHED = "Argus couldn't reach Yahoo."
 LOST = 3                    # downloads in a row that couldn't reach Yahoo, before giving up
 SIZE = 200                  # tickers in the whole list
 LOG = 1_000_000             # bytes, before a new log is begun
@@ -286,7 +287,7 @@ class Collector:
                 state = "waiting"
                 self.stop("Yahoo keeps asking Argus to slow down")
             except data.Offline:
-                state, said, self.lost = "waiting", "Argus couldn't reach Yahoo.", self.lost + 1
+                state, said, self.lost = "waiting", UNREACHED, self.lost + 1
         self.tried.add((ticker, what, job.asked))
         held = store.latest(ticker) if what == "prices" and state != "waiting" else None
         if held and held.kind in company.KINDS and not fresh(ticker, "reply", self.clock()) and not lacking(ticker, self.clock()):
@@ -326,14 +327,16 @@ def work(one: Collector) -> bool:
 def run(download, figures, now: datetime | None = None, sleep=time.sleep, say=print, only: set[str] | None = None) -> dict:
     """Do what's waiting, or only some of it, unless another collector is. Gives how many of those are done, failed and still waiting."""
     one = Collector(download, figures, now, sleep, say, only=only)
-    work(one)
-    return one.counts | {"waiting": len(one.waiting())}
+    free, left = work(one), one.waiting()
+    if free and not one.stopped and any(job.said == UNREACHED for job in left):
+        say("Argus couldn't reach Yahoo, so what's waiting will be tried next time.")
+    return one.counts | {"waiting": len(left)}
 
 
 def unnamed(text: str) -> str:
     """Without the tickers kept for judging, as an agent could read the log."""
     from argus import door          # it needs this module first
-    return re.sub(r"[A-Z0-9^][A-Z0-9^.=-]*(?![a-z])", lambda word: "a ticker kept for judging" if door.reserved(word[0].rstrip(".-")) else word[0], text)
+    return re.sub(r"[A-Z0-9^](?:[A-Z0-9^.=-]*[A-Z0-9^=])?(?![a-z])", lambda word: "a ticker kept for judging" if door.reserved(word[0]) else word[0], text)
 
 
 def dated(say):
