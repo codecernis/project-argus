@@ -2,6 +2,8 @@
 
 Parked. Not promised.
 
+Options, once planned as 5.8 and then 5.9: delta, theta and the rest, for US tickers only. Kyle: "nice to have". [Design](docs/superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](docs/research/2026-12-26-options-and-strategies/README.md).
+
 From building Argus 5:
 
 - Futures prices joined up between contracts, so gold and oil can be tested without a fund.
@@ -74,3 +76,25 @@ From stage 4's reviewers:
 - Take the first day's trading cost out of a mix that starts on a ticker's first tested day.
 - Say "earlier falls aren't counted" on the chart's own line, or "from Jun 2022" beside the mix's two main figures, for when the full reason is below the fold.
 - Keep the table's columns when the mix opens in a small window.
+
+## Left from 5.9
+
+Small things the reviewers found and nobody has fixed. None loses data or gives a wrong figure.
+
+Watch for these on the first real runs:
+
+- Yahoo may refuse company figures in a way Argus doesn't take as "slow down".
+- An error on Yahoo's side can look like "no figures", and then waits a week.
+- If Yahoo's volumes change every day, the file grows faster than planned.
+
+Worth doing at some point:
+
+- One damaged price stops all collecting until a backup is put back. It could stop only that ticker.
+- If every run is cut off during a download, a ticker that was cut off can wait a long time for its turn.
+- Backups check every ticker's newest prices, not the older versions behind them.
+- `describe_data` can't be asked about a past date, as `read_data` can.
+- If the fullest backup is damaged too, Argus goes on naming it. It could name the next one.
+- Files made for agents in `exports/` are never cleared.
+- `argus data` still says the daily run is on if the project folder has been moved.
+- The note that Yahoo changed old prices can be missed if a comparison saw the change first.
+- `store.py` is over 1,000 lines. The job list and backups could be files of their own, and the numbering could be shorter.

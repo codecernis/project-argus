@@ -1,4 +1,4 @@
-"""argus run, list, remove, check and new."""
+"""argus run, list, remove, check, data and new."""
 import argparse
 import keyword
 import os
@@ -7,9 +7,11 @@ import sys
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-from argus import attempt, company, compare, data, lookahead, report, search, watch
+from argus import attempt, collect, company, compare, daily, data, door, lookahead, move, report, search, store, watch
+from argus.files import command, home, truth
 from argus.strategy import FOLDER, find
 
 STARTER = '''from argus.strategy import Slider, Strategy
@@ -78,12 +80,16 @@ def show(args, folder, download, now, say) -> int:
 
 def remove(args, folder, download, now, say) -> int:
     try:
-        gone = report.remove(args.ticker)
+        kept = report.remove(args.ticker)
     except data.NoData as error:
         say(str(error))
         return 1
-    say(f"Removed {args.ticker.upper()}." if gone else f"{args.ticker.upper()} hasn't been tested.")
-    return 0 if gone else 1
+    if kept is None:
+        say(f"{args.ticker.upper()} hasn't been tested.")
+        return 1
+    but = f", but kept old files that aren't in Argus's data: {' and '.join(', '.join(kept).rsplit(', ', 1))}" if kept else ""
+    say(f"Removed {args.ticker.upper()}{but}.")
+    return 0
 
 
 def watches(args, folder, download, now, say) -> int:
@@ -183,6 +189,112 @@ def compares(args, folder, download, now, say) -> int:
     return 0
 
 
+LONG = 30_000_000        # bytes, which take about 2 seconds to check
+
+
+def forewarn(path: Path, say) -> None:
+    """Of a check long enough to look stuck."""
+    if path.is_file() and path.stat().st_size > LONG:
+        say("Checking every price, which takes a few seconds.")
+
+
+def backs_up(args, folder, download, now, say) -> int:
+    now = now or datetime.now(timezone.utc)
+    try:
+        forewarn(Path(args.restore) if args.restore else truth(), say)
+        if args.restore is None:
+            say(f"Backed up to {store.backup(now.astimezone().date())}.")
+        else:
+            old = store.restore(Path(args.restore), now, say)
+            say(f"Put back {args.restore}.{f' What was there before is now {old}.' if old else ''}")
+    except (store.Damaged, store.Copy) as error:
+        say(str(error))
+        return 1
+    return 0
+
+
+def each_day(args, folder, download, now, say) -> int:
+    return daily.run(download, args.figures, now, time.sleep, say)
+
+
+def holds(args, folder, download, now, say) -> int:
+    """What's held, or one of the things to do with it."""
+    if args.at is not None and args.daily != "on":
+        say("--at only goes with --daily on.")
+        return 1
+    try:
+        if args.copy is not None:
+            forewarn(truth(), say)
+            store.copy(Path(args.copy), now or datetime.now(timezone.utc))
+            say(f"Copied to {args.copy}. It can be read, but nothing can be saved to it.")
+            return 0
+        if args.daily:
+            say(daily.on(daily.START if args.at is None else args.at) if args.daily == "on" else daily.off())
+            return 0
+        if args.check_move:
+            return moved(say)
+        if args.collect is not None:
+            return collects(args, download, now, say)
+        return summary(say)
+    except (data.NoData, store.Damaged, store.Copy, daily.Refused) as error:
+        say(str(error))
+        return 1
+
+
+def moved(say) -> int:
+    wrong = move.check(home())
+    for line in wrong or ["Everything matches."]:
+        say(line)
+    return 1 if wrong else 0
+
+
+def collects(args, download, now, say) -> int:
+    only = {data.clean(ticker) for ticker in args.collect} or None
+    if only:
+        collect.queue(only)
+    else:
+        collect.queue_all(time.sleep, say, now)
+    got = collect.run(download, args.figures, now, time.sleep, say, only)
+    say(f"{got['done']} done, {got['failed']} failed, {got['waiting']} waiting.")
+    return 1 if got["failed"] or got["waiting"] else 0
+
+
+def summary(say) -> int:
+    if why := store.refused():          # first, as the damage can stop the rest being read
+        say(why)
+    held, jobs = store.fetched(), store.jobs()
+    failed, waiting = ([job for job in jobs if job.state == state] for state in ("failed", "waiting"))
+    if held:
+        say(f"Prices for {len(held)} {'ticker' if len(held) == 1 else 'tickers'}, in {truth().stat().st_size / 1e6:.1f} MB.")
+        (oldest, first), (newest, last) = held[0], held[-1]
+        say(f"Newest download: {newest}, {data.day(last)}. Oldest: {oldest}, {data.day(first)}.")
+    else:
+        say(f"Nothing collected yet. Try: {command('data', '--collect')}")
+    if waiting:
+        say(f"{len(waiting)} waiting.")
+    if failed:
+        say(f"{len(failed)} failed:")
+    for job in failed:
+        say(f"  {job.said}")
+    if marks := store.ask(store.COPIED):
+        say(f"This is a copy from {data.day(datetime.fromisoformat(marks[0][0]))}, so nothing can be saved to it.")
+    elif held:
+        saved = store.backups(truth())
+        if saved:
+            say(f"Last backup: {data.day(date.fromisoformat(saved[-1].stem[-10:]))}.")
+        elif not why:
+            say(f"No backup yet. To make one: {command('backup')}")
+    if status := daily.status():
+        say(status)
+    return 0
+
+
+def agent(args, folder, download, now, say) -> int:
+    answer = door.answer(args.words, sys.stdin)
+    say(door.written(answer))
+    return 1 if answer["trouble"] else 0
+
+
 def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=out, figures=company.nothing) -> int:
     parser = argparse.ArgumentParser(prog="argus", description="Tests simple trading rules on any ticker, without letting them see the future.")
     commands = parser.add_subparsers(required=True, metavar="command")
@@ -208,6 +320,21 @@ def main(argv=None, folder: Path = FOLDER, download=data.yahoo, now=None, say=ou
     p.add_argument("what", choices=["save", "rename", "delete", "check"])
     p.add_argument("json")
     p.set_defaults(go=watches)
+    p = commands.add_parser("data", help="what's been collected, collecting more, copies and the daily run")
+    either = p.add_mutually_exclusive_group()
+    either.add_argument("--collect", nargs="*", metavar="TICKER", help="download these, or with none the whole list, slowly")
+    either.add_argument("--check-move", action="store_true", help="compare the files from before with what was moved out of them")
+    either.add_argument("--copy", metavar="FILE", help="make a copy that can only be read")
+    either.add_argument("--daily", choices=["on", "off"], help="switch the daily run on or off")
+    p.add_argument("--at", metavar="HH:MM", help=f"when the daily run starts, {daily.START} unless you say")
+    p.set_defaults(go=holds)
+    p = commands.add_parser("backup", help="back up the data, or put a backup back")
+    p.add_argument("--restore", metavar="FILE", help="the backup to put back")
+    p.set_defaults(go=backs_up)
+    commands.add_parser("daily").set_defaults(go=each_day)         # macOS runs it, so it's left out of the help
+    p = commands.add_parser("agent", help="answer an AI agent, in JSON. Start with argus agent --list", prefix_chars="\0", add_help=False)      # no options, so every mistake is answered in JSON
+    p.add_argument("words", nargs="*")
+    p.set_defaults(go=agent)
     p = commands.add_parser("new", help="write a starter strategy file")
     p.add_argument("name")
     p.set_defaults(go=new)

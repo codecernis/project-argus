@@ -8,9 +8,10 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from argus import cli, compare, data, rates, stock
+from argus import cli, compare, data, rates, stock, store
 from argus.files import write_json
-from tests.test_report import Home
+from tests.test_rates import closes
+from tests.test_report import FACTS, Home
 
 NOW = datetime(2026, 12, 26, 12, tzinfo=timezone.utc)
 EXAMPLE = json.loads((Path(__file__).parent / "examples/compare.json").read_text())
@@ -29,12 +30,13 @@ def flat(value, start="2003-12-01", end="2026-12-24"):
 
 class Feed:
     def __init__(self, **have):
-        self.have, self.down = {f"{k}=X": v for k, v in have.items()}, False
+        self.have, self.asked, self.down = {f"{k}=X": v for k, v in have.items()}, [], False
 
     def __call__(self, ticker):
+        self.asked.append(ticker)
         if self.down or ticker not in self.have:
             raise data.Offline("no network")
-        return self.have[ticker]
+        return closes(self.have[ticker])
 
 
 class Saved(Home):
@@ -69,6 +71,30 @@ class Saved(Home):
 
 
 class Figures(Saved):
+    def test_results_whose_prices_are_gone_say_so(self):
+        """The saved figures still stand, but nothing can check them."""
+        held = store.save_prices("AAA", closes(walk())[0], FACTS, NOW)
+        self.book("AAA", data=held)
+        self.book("BBB", cost=5)            # from before results named any
+        clean = self.ask("AAA", "BBB")
+        self.assertFalse(any("no longer" in note for note in clean["notes"]))
+        self.book("AAA", data=held + 1, cost=5)
+        said = "AAA was tested with prices Argus no longer holds, so test it again."
+        self.assertEqual(self.ask("AAA", "BBB"), clean | {"notes": [*clean["notes"], said]})
+        for ticker in "CDEFG":
+            self.book(ticker * 3, data=99)
+        self.assertEqual(self.ask("AAA", "BBB", *(t * 3 for t in "CDEFG"))["notes"][-1],
+                         "AAA, CCC, DDD, EEE, FFF and GGG were tested with prices Argus no longer holds, so test them again.")
+        mixed = self.ask("AAA", "BBB", mix={"weights": [50, 50], "strategy": "hold", "reset": True})["mix"]
+        self.assertTrue(mixed["note"].endswith(said))
+        (self.home / "argus.db").write_bytes(b"rubbish" * 999)
+        self.assertIn("damaged", self.ask("AAA", "BBB")["notes"][-1])
+        (self.home / "argus.db").unlink()
+        store.lock(self.home / "argus.db").unlink()
+        store.save_prices("AAA", closes(walk())[0], FACTS, NOW)
+        (self.home / "argus.db").write_bytes((self.home / "argus.db").read_bytes().replace(b"fetch_of", b"fet\xb1h_of"))
+        self.assertIn("damaged", self.ask("AAA", "BBB")["notes"][-1])
+
     def test_own_figures_equal_the_saved_ranges_when_nothing_was_shortened(self):
         self.book("AAA", walk(seed=1))
         self.book("BBB", walk(seed=2))
@@ -234,6 +260,18 @@ class Rates(Saved):
         self.assertEqual((got["converted"], got["notes"]), (True, ["Couldn't reach Yahoo, so the exchange rates are from 21 December 2026."]))
         self.assertEqual(got["rates"][0]["date"], "2026-12-21")
 
+    def test_a_full_disk_uses_the_saved_rates_and_says_so(self):
+        mixed = {"mix": {"weights": [50, 50], "strategy": "hold", "reset": False}}
+        with mock.patch.object(store, "save_closes", side_effect=store.Damaged(store.FULL)):
+            self.assertEqual(self.ask("AAA", "MMM", currency="MYR")["notes"], ["The disk is full, so Argus couldn't save exchange rates, and everything is in its own currency."])
+        self.feed.have["MYR=X"] = self.feed.have["MYR=X"][:"2026-12-21"]
+        self.now = NOW + timedelta(minutes=6)
+        was = self.ask("AAA", "MMM", currency="MYR"), self.ask("AAA", "MMM", currency="MYR", **mixed)["mix"]
+        self.now = NOW + timedelta(days=1)
+        with mock.patch.object(store, "save_closes", side_effect=store.Damaged(store.FULL)):
+            self.assertEqual(self.ask("AAA", "MMM", currency="MYR"), was[0] | {"notes": ["The disk is full, so the exchange rates are from 21 December 2026."]})
+            self.assertEqual(self.ask("AAA", "MMM", currency="MYR", **mixed)["mix"], was[1] | {"note": "The disk is full, so the exchange rates are the last ones saved."})
+
     def test_rates_over_a_week_old_end_the_chart(self):
         self.feed.have["MYR=X"] = self.feed.have["MYR=X"][:"2026-12-04"]
         got = self.ask("AAA", "MMM", currency="MYR")
@@ -263,11 +301,23 @@ class Rates(Saved):
             self.assertEqual((t["growth_in"], t["drop_in"], t["rate"], t["price_in"]), (None, None, None, None))
             self.assertAlmostEqual(t["line"][-1] / 100 - 1, t["growth"], places=4)
 
-    def test_nothing_is_written_outside_rates(self):
+    def test_each_currency_is_asked_for_once(self):
+        for name in compare.RANGES:
+            self.ask("AAA", "MMM", currency="SGD", range=name)
+        self.assertEqual(self.feed.asked, ["MYR=X", "SGD=X"])
+
+    def test_a_damaged_store_is_said(self):
+        (self.home / "argus.db").write_bytes(b"not a database" * 100)
+        for more in ({}, {"mix": {"weights": [50, 50], "strategy": "hold", "reset": False}}):
+            got = self.ask("AAA", "MMM", currency="MYR", **more)
+            self.assertEqual(set(got), {"id", "trouble"})
+            self.assertRegex(got["trouble"], r"^The data file .* is damaged\. ")
+
+    def test_nothing_is_written_outside_the_store(self):
         before = {p: p.stat().st_mtime_ns for p in self.home.rglob("*") if p.is_file()}
         self.ask("AAA", "MMM", currency="SGD")
         after = {p: p.stat().st_mtime_ns for p in self.home.rglob("*") if p.is_file()}
-        self.assertEqual({p.relative_to(self.home).as_posix() for p in set(after) - set(before)}, {"rates/MYR.json", "rates/SGD.json"})
+        self.assertEqual({p.relative_to(self.home).as_posix() for p in set(after) - set(before)}, {"argus.db", "argus.db.lock"})
         self.assertEqual({p: after[p] for p in before}, before)
 
 

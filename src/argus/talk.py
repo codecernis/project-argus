@@ -13,11 +13,12 @@ def newest(lines, kind=lambda question: None):
             waiting.put(line)
         waiting.put(None)
     threading.Thread(target=read, daemon=True).start()
-    held = {}
+    held, ended = {}, False
     while True:
-        while not held or not waiting.empty():
+        while not ended and (not held or not waiting.empty()):
             if (line := waiting.get()) is None:
-                return
+                ended = True        # what's held is still answered
+                break
             try:
                 question = json.loads(line)
             except ValueError:
@@ -25,4 +26,6 @@ def newest(lines, kind=lambda question: None):
             if isinstance(question, dict):
                 held.pop(kind(question), None)
                 held[kind(question)] = question
+        if not held:
+            return
         yield held.pop(next(iter(held)))

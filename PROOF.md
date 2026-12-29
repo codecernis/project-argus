@@ -1,5 +1,55 @@
 # Proof
 
+## 5.9: one place for the data, and a way in for agents
+
+Evidence for the [plan](docs/superpowers/plans/2026-12-26-data-store.md), gathered from 26 to 29 December 2026 on a cloud machine running Linux, with made-up prices and a pretend Yahoo. One agent built each part and another tried to break it, then two more reviewed the whole thing.
+
+| # | Done means | Evidence |
+|---|---|---|
+| 1 | Tests pass | 739 of 741 Python tests. The other two fail only on that machine, which runs as an administrator, and did before this work. The Swift tests need a Mac |
+| 2 | The app's answers haven't changed | Answers to a test, a list, sliders, comparisons, a mix, a watchlist and a removal were saved from 5.8's code. The new code gives the same ones: no differences. On other made-up data, some comparisons in a second currency differed by up to 0.007%, because tiny rounding changes in exchange rates are now ignored. No Swift, strategy or scoring file changed |
+| 3 | Old data moves over whole | A home made by 5.8 with 13 tickers, a watchlist and rates: the move took about a second and "Everything matches." Stopped at four points, it finished next time |
+| 4 | Nothing is lost when Argus is killed | 45 kills while moving, and over 300 while saving, backing up and restoring. No file was damaged, and nothing that was reported as saved was lost |
+| 5 | Several programs can use it at once | Savers, readers, backups and restores raced each other. Nothing was lost in the final code |
+| 6 | Damage never gives a wrong price without a word | 3,000 changes of one byte: no wrong price went unmentioned. 2,650 random histories, read 70,000 times: a good file was never called damaged |
+| 7 | An old result always means the same prices | 240 random runs of saves, losses, restores and wrong clocks: no download's number was used twice |
+| 8 | Collecting is fair and carries on | A daily run, a person and two agents at once made 112 downloads, none of them twice. With up to three tickers that always crash the collector, all the others still came in |
+| 9 | An agent that has never seen Argus can use it | It answered 10 questions out of 10, checked against separate sums on the made-up prices |
+| 10 | Hidden tickers stay hidden | 2,884 tries with every spelling the reviewer could think of. None got through |
+| 11 | Fast enough | One ticker's prices take about 20 ms to read. The first slider after moving over takes 1.5 s, then they're about as quick as before |
+
+**Then on Kyle's Mac,** on 29 December 2026, first with copies of his real data, then installed:
+
+| Checked | Evidence |
+|---|---|
+| Tests pass | All 741 Python tests and the Swift tests. Five Python tests failed at first, because of the tests and not Argus ([CHECKS.md](CHECKS.md)) |
+| His old data moves over whole | `argus data --check-move`: "Everything matches", in about 2.5 seconds. The old files were untouched |
+| The answers haven't changed | All 20 saved tickers retested by 5.8 and 5.9 with no network: 3,055,776 values, 0 different. 115 comparisons and mixes, and 380 slider and monthly questions, gave the same answers. `tests.golden`: no differences |
+| Damage never gives a wrong price without a word | 24 damaged copies, 120 reads: 111 right, 9 refused, none wrong. `argus data` alone doesn't notice damage. Reading the damaged part or backing up does |
+| Backups | A damaged file was put back from its backup, and everything matched |
+| It works with the real Yahoo | NVDA, 1155.KL, GLD, 7203.T and BTC-USD: 9 downloads, 0 failed. Stopped after the first and started again, none was fetched twice, and asking again fetched nothing. No impossible prices, and all five could then be tested with no network |
+| An update adds little | NVDA added 1 row and 1155.KL 3, all new days. Yahoo had changed none of their old prices. That's two tickers, once, 3 and 7 days after their last download |
+| The window works | Installed and driven on his real data, 418 and 851 wide: search, a first test of GLD in about 5 seconds, the strategies panel, a slider, comparing in ringgit, a mix both ways, closing the window straight after a drag, opening it again and removing GLD. No engine was left running, and every file from before was unchanged |
+
+What this doesn't show:
+
+- **The daily run on a real Mac,** or what the window looks like during the move. The move was started from the command line, just after the window opened.
+- **A watchlist, the full chart and a stopped test** in the installed app.
+- **The label under the pointer in a comparison** can cover the names under the chart, and the two texts run together. Seen at 851 wide with the mix open. The window's code is the same as 5.8's. Not fixed.
+- **The real Yahoo at full size:** whether 2 seconds between downloads is slow enough for 200 tickers, how it says "slow down", and how often it changes old prices, which decides how fast the file grows.
+- **That Yahoo is right.** Argus keeps what Yahoo said, and says what looks odd.
+- **That agents can't peek.** The hidden tickers are kept from the tools, not from an agent that opens the file itself.
+
+Only Kyle can tick these, on his Mac:
+
+- [ ] `scripts/test` passes, Swift included.
+- [ ] On a copy of the real Argus folder, `argus data --check-move` says everything matches.
+- [ ] Search, test, sliders, compare, mix and remove all work in the app.
+- [ ] `argus data --collect` finishes after being stopped halfway.
+- [ ] Collected again the next day, it adds under 20 rows a ticker on average. If it adds more, find out why before switching on the daily run.
+- [ ] Seven daily runs in a row, and one backup restored into another folder and checked.
+- [ ] A fresh agent answers ten questions on real prices.
+
 ## 5.8: comparing tickers
 
 Evidence for the [handover](docs/superpowers/specs/2026-12-26-compare-handover.md), gathered on 26 December 2026 on copies of the data. The reviewers are role-played by fresh Sonnet agents, so they stand in for Kyle and don't replace him. What they wrote is in [docs/reviews/2026-12-compare](docs/reviews/2026-12-compare/README.md).

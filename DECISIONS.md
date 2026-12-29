@@ -192,3 +192,50 @@ Calls made while building from the [handover](docs/superpowers/specs/2026-12-26-
 For Kyle, from the reviewers: they'd like the comparison to start with where each ticker stands now. It's in [IDEAS.md](IDEAS.md), not built. The handover says the five-or-six view has "no explanations"; each row kept its **?**, because the beginner used them.
 
 Also for Kyle: a mix that's just held is built from the tested results, as the handover asks, so a young ticker makes it start two years late and its figures differ a little from the table's. The trader would build it from prices instead. It would match the table, but then not the strategies beside it.
+
+## 5.9: one place for the data, and a way in for agents
+
+Calls made while building from the [plan](docs/superpowers/plans/2026-12-26-data-store.md) with Kyle away. The plan has the earlier ones, under "Settled here".
+
+**What's kept**
+
+| Call | Why |
+|---|---|
+| Whole price histories and bare exchange-rate closes are stored as two kinds of download | Mixed together, a short answer for a rate could leave a hole in the history that strategies are tested on |
+| A download older than the newest one held is refused, and Argus says so | A wrong clock would otherwise make old prices look like the latest |
+| Volumes, dividends and splits have to match exactly. Prices may differ by 1 part in 10 million | It should keep what Yahoo said. If volumes change a lot from day to day, the file grows faster, which the first week on the Mac will show |
+| A company reply that's cut short is shown if there's nothing else, but never saved | Half an answer shouldn't pass for the truth |
+| Every download has a checksum, checked each time it's read | One changed byte gave wrong prices without a word in about a quarter of reads. Now Argus says the file is damaged |
+| A download's number is never used twice, even after a restore | Results name their prices by it. After a loss, numbers carry on from the clock, so they turn large |
+| A result whose prices are gone says "Test it again" | The nearest prices would look right and be wrong |
+
+**Moving, backing up and restoring**
+
+| Call | Why |
+|---|---|
+| If a ticker's old files can't be read, the rest still move. A full disk stops the whole move | One will never work, and the other will once there's room |
+| `argus remove` keeps old files that never made it in | They may be the only copy |
+| Backups check every price, which takes several seconds on a full file | A damaged file must never push out the good backups |
+| The backup with the most downloads is never cleared, whatever its date | A clock set ahead once made the best backup look like the oldest |
+| Restoring an older backup renames the newer ones instead of deleting them | Changing your mind should be possible |
+| There's a small lock file beside the data | Without it, a save during a restore could be lost |
+
+**Collecting**
+
+| Call | Why |
+|---|---|
+| No ticker is dropped for good. One that Yahoo doesn't know is asked for again each week, or each day if it's on Argus's own list | Yahoo is sometimes wrong about what exists |
+| Tickers asked for by name take turns with the daily list | Agents can't push the daily list aside by asking for more |
+| A ticker that crashes the collector goes to the back | It could otherwise stop everything behind it |
+| The daily run stops collecting after 3 hours, or 4 for tickers asked for by name | The day's backup should still be made |
+
+**Agents**
+
+| Call | Why |
+|---|---|
+| Currency pairs with CAD, SGD, ADA or XLM on either side are hidden too | They're the hidden tickers' prices under another name |
+| Price to earnings and yield use the prices held when the company reply came | The same version has to give the same answer every time |
+| Yahoo's own words stay in a field of their own | An agent could take them for instructions |
+| Any agent can cancel what another asked for, but not the daily list | Requests for one ticker are shared, and the tool says so |
+
+For Kyle: this branch has no Claude credit lines and is under his name, as he asked.

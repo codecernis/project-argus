@@ -1,6 +1,6 @@
 """Tickers side by side. Answers the app while it's open.
 
-It reads the saved results, never prices.csv, and downloads only exchange rates."""
+It reads the saved results, never the prices behind them though it says if those are gone, and downloads only exchange rates."""
 import json
 from itertools import combinations
 
@@ -344,10 +344,10 @@ def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
     if money.unknown:
         notes.append(f"Yahoo doesn't say what currency {' and '.join(money.unknown)} is in, so everything is in its own currency.")
     elif not money.converted:
-        notes.append("Couldn't get exchange rates, so everything is in its own currency.")
-    elif any(rates.unreached(c) for c in money.legs):
+        notes.append("The disk is full, so Argus couldn't save exchange rates, and everything is in its own currency." if rates.full & {*money.coins, currency} else "Couldn't get exchange rates, so everything is in its own currency.")
+    elif missed := [c for c in money.legs if rates.unreached(c)]:
         dated = min(d[-1] for d, _ in money.legs.values())
-        notes.append(f"Couldn't reach Yahoo, so the exchange rates are from {data.day(dated.item())}.")
+        notes.append(f"{rates.why(missed[0])}, so the exchange rates are from {data.day(dated.item())}.")
     newest_rates = []
     for coin in money.coins if money.converted else []:
         got = rates.between(coin, currency)
@@ -358,6 +358,18 @@ def full(books: list[Book], currency: str, name: str, rates: Rates) -> dict:
         "tickers": [figures(b, money, name, days, close, at) for b, close in zip(books, closes)],
         **({"pairs": together(books, money, days[-1]), "grid": grid(books, days[0], days[-1])} if len(books) <= FULL else {"pairs": None, "grid": None}), "rank": None,
     }
+
+
+def unheld(books: list[Book]) -> list[str]:
+    """The note on results whose prices are gone, after a restore perhaps. The figures are as they were saved, never worked out from other prices."""
+    try:
+        gone = [b.r["ticker"] for b in books if b.r.get("data") is not None and not data.holds(b.r["ticker"], b.r["data"])]
+    except data.NoData as error:
+        return [str(error)]
+    if not gone:
+        return []
+    one = len(gone) == 1
+    return [f"{' and '.join(filter(None, [', '.join(gone[:-1]), gone[-1]]))} {'was' if one else 'were'} tested with prices Argus no longer holds, so test {'it' if one else 'them'} again."]
 
 
 def asked(question: dict, books: Books, rates: Rates) -> dict:
@@ -380,8 +392,11 @@ def asked(question: dict, books: Books, rates: Rates) -> dict:
     if untested := [t for t, book in zip(tickers, got) if book is None]:
         return {"untested": untested}
     if "mix" in question:
-        return {"mix": mix.answer(got, currency, name, rates, question["mix"])}
-    return full(got, currency, name, rates) if len(got) <= SCAN else rank(got, currency, name)
+        mixed = mix.answer(got, currency, name, rates, question["mix"])
+        stale = ["The disk is full, so the exchange rates are the last ones saved."] if mixed["converted"] and rates.full & ({b.coin for b in got} | {currency}) else []
+        return {"mix": mixed | {"note": " ".join(filter(None, [mixed["note"], *stale, *unheld(got)])) or None}}
+    done = full(got, currency, name, rates) if len(got) <= SCAN else rank(got, currency, name)
+    return done | {"notes": done["notes"] + unheld(got)}
 
 
 def answer(question: dict, books: Books, rates: Rates) -> dict:

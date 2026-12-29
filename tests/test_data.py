@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -7,7 +8,8 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from argus import data
+from argus import data, store
+from argus.files import truth
 
 NOW = datetime(2030, 1, 1, 12, tzinfo=timezone.utc)
 LATER = NOW + timedelta(days=1)
@@ -41,9 +43,10 @@ class Home(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        patched = mock.patch.dict(os.environ, ARGUS_HOME=folder.name)
+        patched = mock.patch.dict(os.environ, ARGUS_HOME=os.path.realpath(folder.name))      # on a Mac it's given through a link, and Argus names the real place
         patched.start()
         self.addCleanup(patched.stop)
+        os.environ.pop("ARGUS_STORE", None)         # it would win, and may be the real file
         self.calls = 0
 
     def get(self, feed, now=NOW, ticker="SPY", **kw):
@@ -253,6 +256,7 @@ class Length(Home):
         said = self.refused(made(807), ticker="nvda")
         self.assertEqual(said, "NVDA needs 5 years of daily prices, and has 3.2.")
         self.assertFalse(data.folder("NVDA").exists())
+        self.assertFalse(truth().exists())
 
     def test_never_says_it_has_5_when_refused(self):
         self.assertIn("has 4.9.", self.refused(made(1259)))
@@ -301,16 +305,17 @@ class Saved(Home):
         df = made(1600)
         put(df, 10, "Close", 0.0)
         self.get(df)
-        folder = data.folder("SPY")
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["info.json", "prices.csv"])
-        self.assertEqual(len(pd.read_csv(folder / "prices.csv")), 1600)
+        self.assertEqual(len(store.prices("SPY")), 1600)
+        fetch = store.latest("SPY")
+        self.assertEqual({key: getattr(fetch, key) for key in store.FACTS}, facts())
+        self.assertEqual((fetch.at, fetch.said), (NOW, []))
 
     def test_checked_today_is_not_downloaded_again(self):
         first = self.get(made())
         again = self.get(made(), NOW + timedelta(hours=11))
         self.assertEqual(self.calls, 1)
         pd.testing.assert_frame_equal(again.frame, first.frame, check_freq=False, check_index_type=False)
-        self.assertEqual(again.notes, first.notes)
+        self.assertEqual((again.notes, again.version), (first.notes, store.latest("SPY").id))
 
     def test_a_new_day_or_twelve_hours_downloads_again(self):
         self.get(made(), NOW.replace(hour=0))
@@ -319,35 +324,87 @@ class Saved(Home):
         self.get(made(), NOW.replace(hour=23) + timedelta(hours=2))
         self.assertEqual(self.calls, 3)
 
-    def test_damaged_copy_counts_as_none(self):
-        for name, text in [("prices.csv", ""), ("prices.csv", "Date,Open\nx,1\n"), ("info.json", "{half"),
-                           ("info.json", "[]"), ("info.json", '{"checked": 3}')]:
-            self.get(made(), LATER)
-            (data.folder("SPY") / name).write_text(text)
-            with self.subTest(name=name, text=text):
-                before = self.calls
-                self.assertEqual(len(self.get(made(), LATER).frame), 1400)
-                self.assertEqual(self.calls, before + 1)
-                self.assertIn("network", self.damaged_offline(name, text))
+    def test_a_damaged_store_is_said(self):
+        self.get(made())
+        truth().write_bytes(b"not a database" * 100)
+        for use in (lambda: self.get(made(), LATER), lambda: self.get(data.Offline(), LATER), lambda: data.at("SPY", 1)):
+            with self.assertRaisesRegex(data.NoData, r"is damaged\. "):
+                use()
 
-    def damaged_offline(self, name, text):
-        (data.folder("SPY") / name).write_text(text)
-        return self.refused(data.Offline(), now=LATER)
+    def test_a_save_that_fails_is_said(self):
+        with mock.patch.object(store, "save_prices", side_effect=store.Damaged("The disk is full, so nothing was saved.")):
+            self.assertEqual(self.refused(made()), "The disk is full, so nothing was saved.")
+
+    def test_a_newer_download_already_saved_is_used(self):
+        self.get(made(1500), LATER)
+        got = self.get(made(), NOW)
+        self.assertEqual((len(got.frame), got.version), (1500, store.latest("SPY").id))
+        self.assertIn("Argus already has a newer download for SPY, from 2 January 2030, so this one wasn't saved.", got.notes)
+
+    def test_a_copy_answers_from_what_it_holds(self):
+        first = self.get(made())
+        con = sqlite3.connect(truth(), autocommit=True)
+        con.execute("insert into about values('copied_at', ?)", (NOW.isoformat(),))
+        con.close()
+        said = "This is a copy of the data from 1 January 2030, so nothing can be saved to it."
+        got = self.get(made(1500), LATER)
+        self.assertEqual((len(got.frame), got.version), (1400, first.version))
+        self.assertIn(said, got.notes)
+        self.assertEqual(self.refused(made(), ticker="NEW"), said)
+
+    def test_an_old_version_reads_as_it_was(self):
+        first = self.get(made())
+        second = self.get(made(1500), LATER)
+        self.assertGreater(second.version, first.version)
+        for was in (first, second):
+            again = data.at("spy", was.version)
+            pd.testing.assert_frame_equal(again.frame, was.frame)
+            self.assertEqual((again.notes, again.version, again.market), (was.notes, was.version, was.market))
+        self.assertEqual(data.at("SPY").version, second.version)
+
+    def test_a_version_that_is_not_held_is_refused(self):
+        self.get(made())
+        for ticker, version in (("SPY", 2), ("SPY", 0), ("NEW", 1), ("NEW", None)):
+            with self.subTest(ticker, version=version), self.assertRaisesRegex(data.NoData, f"doesn't have the prices .* {ticker}"):
+                data.at(ticker, version)
+
+    def test_the_answer_is_what_is_held(self):
+        first = self.get(made())
+        noisy = made()
+        noisy[PRICES] *= 1 + 5e-8           # rounding noise, which the store passes over
+        pd.testing.assert_frame_equal(self.get(noisy, LATER).frame, first.frame, check_exact=True)
+
+    def test_a_short_download_is_not_kept_as_truth(self):
+        self.get(made())
+        got = self.get(made().iloc[5:], LATER)
+        fetch = store.latest("SPY")
+        self.assertEqual((fetch.at, fetch.id), (LATER, got.version))
+        self.assertIn(fetch.said[0], got.notes)
+        self.assertIn("fewer days", fetch.said[0])
+        self.assertEqual(len(store.prices("SPY")), 1400)
+        self.assertEqual(store.ask("select count(*) from price where fetch = ?", fetch.id), [(0,)])       # Yahoo didn't send the old ones again
 
     def test_no_network_uses_the_saved_copy(self):
-        self.get(made())
+        first = self.get(made())
         got = self.get(data.Offline(), LATER)
-        self.assertEqual(len(got.frame), 1400)
+        self.assertEqual((len(got.frame), got.version), (1400, first.version))
         self.assertIn("Couldn't reach Yahoo, so this uses the prices saved on 1 January 2030.", got.notes)
 
     def test_no_network_and_no_copy(self):
         self.assertIn("is the network on?", self.refused(data.Offline()))
         self.assertFalse(data.folder("SPY").exists())
+        self.assertFalse(truth().exists())
+
+    def test_told_to_slow_down(self):
+        self.assertEqual(self.refused(data.Busy()), "Yahoo asked Argus to slow down, so try SPY again in a few minutes.")
+        self.get(made())
+        self.assertIn("Yahoo asked Argus to slow down, so this uses the prices saved on 1 January 2030.", self.get(data.Busy(), LATER).notes)
 
     def test_unknown_ticker(self):
         self.assertEqual(self.refused(data.unknown("SPY")),
                          "Yahoo has no daily prices for SPY. Check the spelling, or it may have stopped trading.")
         self.assertFalse(data.folder("SPY").exists())
+        self.assertFalse(truth().exists())
 
     def test_yahoo_forgetting_a_saved_ticker_keeps_the_copy(self):
         self.get(made())
@@ -393,13 +450,51 @@ class Saved(Home):
         self.refused(bad, now=LATER)
         self.assertEqual(len(self.get(data.Offline(), LATER).frame), 1400)
 
-    def test_a_save_that_dies_leaves_no_half_file(self):
+
+class TwoPrograms(Home):
+    """Another program saves the same ticker while this one is downloading."""
+    def during(self, mine, theirs=1450, at=LATER - timedelta(seconds=5)):
+        def download(ticker):
+            store.save_prices("SPY", made(theirs), facts(), at)
+            return mine, facts()
+        return data.get("SPY", download, LATER)
+
+    def none_gone(self, days):
+        self.assertEqual((len(store.prices("SPY")), len(store.prices("SPY", gone=True))), (days, days))
+
+    def test_with_older_prices_held(self):
         self.get(made())
-        before = (data.folder("SPY") / "prices.csv").read_bytes()
-        with mock.patch("os.replace", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
-            self.get(made(1500), LATER)
-        self.assertEqual((data.folder("SPY") / "prices.csv").read_bytes(), before)
-        self.assertEqual(len(list(data.folder("SPY").iterdir())), 2)
+        got = self.during(made().iloc[5:])
+        self.none_gone(1450)
+        self.assertEqual((len(got.frame), got.version), (1450, store.latest("SPY").id))
+        self.assertIn(f"Yahoo sent fewer days than before (1395, not 1450), so the saved prices are used, up to {data.day(made(1450).index[-1])}.", got.notes)
+
+    def test_with_nothing_held(self):
+        got = self.during(made())
+        self.none_gone(1450)
+        self.assertEqual((len(got.frame), got.version), (1450, store.latest("SPY").id))
+        self.assertIn("fewer days than before (1400, not 1450)", " ".join(got.notes))
+
+    def test_a_later_download_wins(self):
+        self.get(made())
+        got = self.during(made().iloc[5:], at=LATER + timedelta(seconds=5))
+        self.none_gone(1450)
+        self.assertEqual((len(got.frame), got.version), (1450, store.latest("SPY").id))
+        self.assertIn("Argus already has a newer download for SPY, from 2 January 2030, so this one wasn't saved.", got.notes)
+
+    def test_a_save_before_the_answer_is_read(self):
+        def save(*args, real=store.save_prices, **how):
+            mine = real(*args, **how)
+            real("SPY", made(1450), facts(), LATER)
+            return mine
+        with mock.patch.object(store, "save_prices", save):
+            got = self.get(made())
+        self.assertEqual((len(got.frame), got.version), (1400, store.latest("SPY").id - 1))
+
+    def test_one_that_never_stops_is_given_up_on(self):
+        with mock.patch.object(store, "save_prices", side_effect=store.Moved) as save:
+            self.assertEqual(self.refused(made()), "Another program keeps saving prices for SPY, so try again soon.")
+        self.assertEqual((self.calls, save.call_count), (1, data.TRIES))
 
 
 class Adjust(unittest.TestCase):
@@ -444,8 +539,23 @@ class Yahoo(Home):
             with self.assertRaisesRegex(data.NoData, "Check the spelling"):
                 self.yahoo(error)
         for error in [ConnectionError("no route"), YFRateLimitError(), ValueError("not json")]:
-            with self.assertRaises(data.Offline):
+            with self.assertRaises(data.Offline) as caught:
                 self.yahoo(error)
+            self.assertEqual(isinstance(caught.exception, data.Busy), isinstance(error, YFRateLimitError))
+
+    def test_only_a_lost_connection_is_no_network(self):
+        from curl_cffi.requests import exceptions as curl
+        from requests import exceptions as plain
+        from yfinance.exceptions import YFException
+        answered = mock.Mock(status_code=503)
+        for error in [ConnectionError("x"), TimeoutError("x"), curl.DNSError("x", 6), curl.Timeout("x", 28), curl.ProxyError("x", 5), curl.SSLError("x", 35),
+                      curl.HTTPError("stream closed", 92), curl.IncompleteRead("x", 18), plain.ConnectionError("x"), plain.ReadTimeout("x"), plain.ChunkedEncodingError("x")]:
+            with self.subTest(error=error):
+                self.assertIs(type(data.trouble(error)), data.Offline)
+        for error in [curl.HTTPError("HTTP Error 503: ", 0, answered), plain.HTTPError("503 Server Error", response=answered), curl.JSONDecodeError("x", "", 0),
+                      plain.JSONDecodeError("x", "", 0), YFException("Empty fundamentals-timeseries result"), KeyError("x"), PermissionError("x")]:
+            with self.subTest(error=error):
+                self.assertIs(type(data.trouble(error)), data.Garbled)
 
 
 if __name__ == "__main__":

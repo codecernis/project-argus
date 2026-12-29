@@ -1,19 +1,24 @@
 import json
+import multiprocessing
 import os
 import shutil
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from concurrent.futures import ProcessPoolExecutor
+from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
-from argus import cli, data, report, strategy
+from argus import cli, data, report, store, strategy
 from tests import made_up
 
 NOW = datetime(2040, 1, 1, tzinfo=timezone.utc)
 CHEAP = ("momentum.py", "steady_risk.py")
 FACTS = {"name": "Made Up Inc", "kind": "EQUITY", "currency": "USD", "timezone": "America/New_York"}
+FRESH = partial(ProcessPoolExecutor, mp_context=multiprocessing.get_context("spawn"))      # as on a Mac. Linux's workers keep the first test's folder
 
 
 def feed(days=1600, **kw):
@@ -28,9 +33,10 @@ class Home(unittest.TestCase):
             made = tempfile.TemporaryDirectory()
             self.addCleanup(made.cleanup)
             setattr(self, name, Path(made.name))
-        old = os.environ.get("ARGUS_HOME")
-        os.environ["ARGUS_HOME"] = str(self.home)
-        self.addCleanup(lambda: os.environ.pop("ARGUS_HOME") if old is None else os.environ.update(ARGUS_HOME=old))
+        for patched in (mock.patch.dict(os.environ, ARGUS_HOME=str(self.home)), mock.patch.object(cli, "ProcessPoolExecutor", FRESH)):
+            patched.start()
+            self.addCleanup(patched.stop)
+        os.environ.pop("ARGUS_STORE", None)         # it would win, and may be the real file
         for name in CHEAP:
             shutil.copy(strategy.FOLDER / name, self.folder)
         self.said = []
@@ -81,6 +87,17 @@ class Run(Home):
         one = (self.home / "tickers/AAA/result.json").read_bytes()
         self.run_one()
         self.assertEqual(one, (self.home / "tickers/AAA/result.json").read_bytes())
+
+    def test_a_result_can_be_repeated(self):
+        first = self.run_one()
+        changed = made_up.prices(1650).assign(Dividends=0.0, Splits=0.0)
+        changed.iloc[100:200, :4] *= 1.02
+        second = report.run("AAA", self.folder, lambda ticker: (changed, dict(FACTS)), NOW + timedelta(days=1), self.said.append)
+        self.assertNotEqual(first["price"]["close"][100], second["price"]["close"][100])
+        self.assertEqual(self.read("AAA/result.json")["data"], second["data"])
+        for r in (first, second):
+            p = data.at("AAA", r["data"])
+            self.assertEqual([float(f"{x:.6g}") for x in data.adjust(p.frame).Close], r["price"]["close"])
 
     def test_a_strategy_that_fails_is_named_and_the_rest_run(self):
         (self.folder / "typo.py").write_text("def oops(:")
@@ -182,6 +199,13 @@ class Commands(Home):
         for bad in ("..", ".", "/"):
             self.assertEqual(self.argus("remove", bad), 1)
         self.assertTrue((self.home / "tickers/BBB").exists())
+
+    def test_removing_keeps_the_prices(self):
+        self.argus("run", "AAA")
+        self.assertEqual(self.argus("remove", "AAA"), 0)
+        self.assertFalse((self.home / "tickers/AAA").exists())
+        self.assertEqual(len(store.prices("AAA")), 1600)
+        self.assertIsNotNone(store.latest("AAA"))
 
     def test_list(self):
         self.assertEqual(self.argus("list"), 0)

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from argus import company, data, stock
+from argus import company, data, move, stock
 from argus.files import home, write_json
 from argus.score import luck, measures, recent
 from argus.search import PLAIN
@@ -75,7 +75,7 @@ def run(ticker: str, folder: Path = FOLDER, download=data.yahoo, now: datetime |
         "format": FORMAT, "ticker": ticker, "name": PLAIN.get(ticker, p.name), "kind": p.kind, "currency": p.currency,
         "days": market.days, "cost": market.cost, "years": p.years, "short": p.short, "notes": p.notes,
         "from": dates[0], "through": dates[-1], "ran": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
-        "price": price, "lately": stock.lately(df, market.days, p.frame.Close) | {"close": price["close"][-1]}, "ranges": stock.ranges(df, market.days, p.jump), "company": about,
+        "data": p.version, "price": price, "lately": stock.lately(df, market.days, p.frame.Close) | {"close": price["close"][-1]}, "ranges": stock.ranges(df, market.days, p.jump), "company": about,
         "dates": dates, "hold": {"balance": balance(hold.returns), "measures": held, "recent": recent(hold.returns, market.days)},
         "strategies": entries, "failed": failed,
     }
@@ -116,10 +116,21 @@ def index() -> dict:
     return out
 
 
-def remove(ticker: str) -> bool:
-    path = data.folder(data.clean(ticker))
+def remove(ticker: str) -> list[str] | None:
+    """Forget a ticker, all but old files the store lacks, which it names. None if there's nothing to forget."""
+    ticker = data.clean(ticker)
+    path = data.folder(ticker)
     if not path.exists():
-        return False
-    shutil.rmtree(path)
+        return None
+    with data.plainly():
+        kept = move.unmoved(home(), ticker)
+    gone = [item for item in path.iterdir() if item.name not in kept]
+    if not kept:
+        shutil.rmtree(path)
+    elif all(item.name.startswith(".") for item in gone):       # only what a Mac puts in any folder
+        return None
+    else:
+        for item in gone:
+            shutil.rmtree(item) if item.is_dir() and not item.is_symlink() else item.unlink()
     index()
-    return True
+    return kept

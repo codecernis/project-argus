@@ -1,9 +1,8 @@
-"""One ticker's prices: download, check, save."""
-import json
+"""One ticker's prices: download, check, save, and read as of a version."""
 import logging
-import os
 import re
-import tempfile
+import socket
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,15 +11,21 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from argus.files import home, write_json
+from argus import store
+from argus.files import home
 from argus.market import Market, days_in_year
 
 PRICES = ["Open", "High", "Low", "Close"]
-COLUMNS = PRICES + ["Volume", "Dividends", "Splits"]
+COLUMNS = store.COLUMNS
 COSTS = {"ETF": 3.0, "MUTUALFUND": 3.0, "EQUITY": 5.0, "CRYPTOCURRENCY": 15.0,
          "FUTURE": 3.0, "CURRENCY": 3.0, "INDEX": 3.0}
 STOPPED = pd.Timedelta(days=15)     # longer than any holiday
+ENDED = "The newest price is from {}, so the latest decision is out of date."
+INDEX = "{} is an index, which can't be bought, so treat these results as a guide."
+FUTURE = "{} is a future, whose price jumps between contracts, so treat these results with care."
+SHAKY = "Only {} years of prices, so these results are shaky."
 SETTLING = 5              # the newest days, which Yahoo may still correct
+TRIES = 5                 # at saving, when another program keeps saving first
 
 
 class NoData(Exception):
@@ -28,7 +33,20 @@ class NoData(Exception):
 
 
 class Offline(Exception):
-    """Yahoo couldn't be reached, which says nothing about the ticker."""
+    """Yahoo couldn't be reached, which says nothing about the ticker. `came` is what arrived before that, if anything."""
+    came = None
+
+
+class Busy(Offline):
+    """Yahoo asked for fewer downloads, so the next one has to wait."""
+
+
+class Garbled(Offline):
+    """Yahoo answered, but not with anything usable. To the app that's no better than no answer."""
+
+
+class Young(NoData):
+    """Too few days to test, with no wrong prices to blame, so time will mend it."""
 
 
 @dataclass(frozen=True)
@@ -41,6 +59,7 @@ class Prices:
     notes: list[str]
     market: Market
     jump: pd.Timestamp | None = None        # a day whose price may be a mistake
+    version: int | None = None              # the fetch these are as of. None only while a download is being checked
 
     @property
     def years(self) -> float:
@@ -83,6 +102,20 @@ def quiet_yahoo():
     return yfinance
 
 
+def trouble(error: Exception) -> Offline:
+    """What went wrong at yfinance: told to slow down, the connection failed, or the answer was no use."""
+    from curl_cffi.requests import exceptions as curl       # what yfinance downloads with, or requests if it can't
+    from requests import exceptions as plain
+    from yfinance.exceptions import YFRateLimitError
+    if isinstance(error, YFRateLimitError):
+        return Busy(str(error))
+    lost = (ConnectionError, TimeoutError, socket.gaierror, curl.ConnectionError, curl.Timeout, curl.ProxyError,
+            plain.ConnectionError, plain.Timeout, plain.ChunkedEncodingError)
+    if isinstance(error, lost) or isinstance(error, curl.HTTPError) and error.code:     # curl's own code, for a stream that broke. A 404 has none
+        return Offline(str(error))
+    return Garbled(f"{type(error).__name__}: {error}")
+
+
 def yahoo(ticker: str) -> tuple[pd.DataFrame, dict]:
     yfinance = quiet_yahoo()
     from yfinance.exceptions import YFTickerMissingError
@@ -93,7 +126,7 @@ def yahoo(ticker: str) -> tuple[pd.DataFrame, dict]:
     except YFTickerMissingError as error:
         raise unknown(ticker) from error
     except Exception as error:
-        raise Offline(str(error)) from error
+        raise trouble(error) from error
     frame = frame.rename(columns={"Stock Splits": "Splits"}).reindex(columns=COLUMNS)
     frame = frame.fillna({"Volume": 0, "Dividends": 0, "Splits": 0})
     frame.index = frame.index.tz_localize(None).normalize()
@@ -128,12 +161,18 @@ def finished(frame: pd.DataFrame, zone: str, now: datetime) -> pd.DataFrame:
     return frame.iloc[:whole[-1] + 1] if len(whole) else frame.iloc[:0]
 
 
+def closed(frame: pd.DataFrame, zone: str, now: datetime) -> pd.Series:
+    """The closing price of each day that is over, even where that's all there is."""
+    close = frame.Close[(frame.Close > 0) & (frame.index < pd.Timestamp(today(zone, now)))]
+    return close[~close.index.duplicated(keep="last")].sort_index()
+
+
 def day(date) -> str:
     return f"{date.day} {date:%B %Y}"
 
 
-def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
-    """Everything after the last unusable day, and the note saying why it starts there."""
+def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None, bool]:
+    """Everything after the last unusable day, the note saying why it starts there, and whether any price is wrong, not only missing."""
     prices = frame[PRICES]
     close = frame.Close.where(frame.Close > 0)
     paid = frame.Dividends
@@ -148,14 +187,14 @@ def usable(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
          "on {} the price moved more than 10 times in a day with no split"),
         (gap > 15, 0, "there were no prices for over 15 days before it"),
     ]
-    start, why = 0, None
+    start, why, wrong = 0, None, any(bad.any() for bad, _, _ in faults[:-1])        # the last is a gap
     for bad, after, words in faults:
         found = np.flatnonzero(bad.to_numpy())
         if len(found) and found[-1] + after > start:
             start, why = found[-1] + after, words.format(day(frame.index[found[-1]]))
     if start >= len(frame):
-        return frame.iloc[:0], None
-    return frame.iloc[start:], why and f"Uses prices from {day(frame.index[start])}: {why}."
+        return frame.iloc[:0], None, wrong
+    return frame.iloc[start:], why and f"Uses prices from {day(frame.index[start])}: {why}.", wrong
 
 
 def filled(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
@@ -207,26 +246,28 @@ def widen(frame: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     return out, f"Widened the high or low on {days} to fit the open and close." if count else None
 
 
-def build(ticker: str, raw: pd.DataFrame, info: dict, now: datetime) -> Prices:
+def build(ticker: str, raw: pd.DataFrame, info: dict, now: datetime, least: int = 5) -> Prices:
+    """The prices cleaned, and what to say about them. Refused if they're under `least` years."""
     whole, missing = filled(raw)
     real, fakes = untraded(whole)
-    frame, cut = usable(real)
+    frame, cut, wrong = usable(real)
     frame, widened = widen(frame)
     days = days_in_year(frame.index)
-    if len(frame) < 5 * days:
-        raise NoData(f"{ticker} needs 5 years of daily prices, and has {years(frame, days)}.")
+    if frame.empty or len(frame) < least * days:
+        wrong = wrong or (raw[PRICES] <= 0).any(axis=None)         # on a day left out, too
+        raise (NoData if wrong else Young)(f"{ticker} needs 5 years of daily prices, and has {years(frame, days)}.")
     kind = info["kind"]
     leap = jump(frame, kind)
     got = Prices(ticker, info["name"], kind, info["currency"], frame,
-                 [note for note in (cut, missing, fakes, huge(frame, leap), widened, repeated(frame)) if note], Market(days, COSTS.get(kind, 5.0)), leap)
+                 [note for note in (cut, missing, fakes, huge(frame, leap), widened, repeated(frame)) if note], Market(days, COSTS.get(kind, 5.0)), leap, info.get("version"))
     if got.short:
-        got.notes.append(f"Only {got.years} years of prices, so these results are shaky.")
+        got.notes.append(SHAKY.format(got.years))
     if pd.Timestamp(now.date()) - frame.index[-1] > STOPPED:
-        got.notes.append(f"The newest price is from {day(frame.index[-1])}, so the latest decision is out of date.")
+        got.notes.append(ENDED.format(day(frame.index[-1])))
     if kind == "INDEX":
-        got.notes.append(f"{ticker} is an index, which can't be bought, so treat these results as a guide.")
+        got.notes.append(INDEX.format(ticker))
     if kind == "FUTURE":
-        got.notes.append(f"{ticker} is a future, whose price jumps between contracts, so treat these results with care.")
+        got.notes.append(FUTURE.format(ticker))
     got.notes.extend(info["said"])
     return got
 
@@ -258,33 +299,90 @@ def compare(new: pd.DataFrame, old: pd.DataFrame) -> tuple[pd.DataFrame, list[st
     return new, [f"Yahoo has changed {moved} old closing {prices}, and the new ones are used."] if moved else []
 
 
+@contextmanager
+def plainly():
+    """The store's troubles, said the way a refused ticker is."""
+    try:
+        yield
+    except store.Damaged as error:
+        raise NoData(str(error)) from error
+
+
+def held(fetch: store.Fetch) -> tuple[pd.DataFrame, dict]:
+    return store.prices(fetch.ticker, fetch.id), {key: getattr(fetch, key) for key in store.FACTS} | {
+        "checked": fetch.at, "said": fetch.said, "version": fetch.id}
+
+
+@plainly()
+def newest(ticker: str) -> int | None:
+    """The newest fetch of a ticker's prices."""
+    fetch = store.latest(ticker)
+    return fetch and fetch.id
+
+
+@plainly()
+def before(ticker: str) -> int | None:
+    """The prices of a result from before the store, which names none: the ones that were moved in, or else the newest."""
+    fetch = store.newest(ticker, "prices", store.moved_upto()) or store.latest(ticker)
+    return fetch and fetch.id
+
+
+@contextmanager
+def pinned(ticker: str, version: int | None):
+    """If the only damage is to the older prices a result names, say to test again. A backup may have it too, and a test needs only the newest."""
+    try:
+        yield
+    except store.Damaged as error:
+        if version is None or not str(error).startswith(store.hurt()):
+            raise
+        try:
+            store.prices(ticker), store.closes(ticker)
+        except store.Damaged:
+            raise error
+        raise NoData(f"The prices {ticker} was tested with are damaged. Test it again.") from error
+
+
+@plainly()
+def holds(ticker: str, version: int) -> bool:
+    """Whether it still has the prices a result names. A restore can lose them."""
+    with pinned(ticker, version):
+        fetch = store.newest(ticker, "prices", version)
+    return fetch is not None and fetch.id == version
+
+
+@plainly()
 def load(ticker: str) -> tuple[pd.DataFrame, dict] | None:
-    """The saved copy. A damaged one is as good as none."""
-    try:
-        info = json.loads((folder(ticker) / "info.json").read_text(encoding="utf-8"))
-        info["checked"] = datetime.fromisoformat(info["checked"]).astimezone(timezone.utc)
-        frame = pd.read_csv(folder(ticker) / "prices.csv", index_col=0)
-        frame.index = pd.to_datetime(frame.index, format="%Y-%m-%d")
-        texts = [info[key] for key in ("name", "kind", "currency", "timezone")] + list(info["said"])
-        if list(frame.columns) != COLUMNS or frame.empty or not all(isinstance(t, str) for t in texts):
-            return None
-        return frame.astype(float), info
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+    """The newest prices held."""
+    fetch = store.latest(ticker)
+    return held(fetch) if fetch else None
 
 
-def save(ticker: str, frame: pd.DataFrame, info: dict) -> None:
-    """Swap finished files in, so a killed or second process never leaves half of one."""
-    path = folder(ticker)
-    path.mkdir(parents=True, exist_ok=True)
-    handle, temp = tempfile.mkstemp(dir=path, prefix=".prices.", suffix=".tmp")
-    os.close(handle)
-    try:
-        frame.to_csv(temp)
-        os.replace(temp, path / "prices.csv")
-    finally:
-        Path(temp).unlink(missing_ok=True)
-    write_json(path / "info.json", info | {"checked": info["checked"].isoformat()})
+@plainly()
+def save(ticker: str, frame: pd.DataFrame | None, info: dict, seen: int | None) -> int:
+    """Keep a download that was compared with fetch `seen`, or only its note, and give its version."""
+    return store.save_prices(ticker, frame, info, info["checked"], info["said"], seen=seen)
+
+
+@plainly()
+def save_closes(ticker: str, close: pd.Series, facts: dict, now: datetime) -> None:
+    """Keep the closes sent that the history lacks, for rates. If newer ones are held, those do."""
+    if len(close):
+        try:
+            store.save_closes(ticker, close, facts, now)
+        except (store.Late, store.Copy):
+            pass
+
+
+@plainly()
+def at(ticker: str, version: int | None = None) -> Prices:
+    """The prices exactly as one fetch left them, or the newest ones. Never downloads."""
+    ticker = clean(ticker)
+    with pinned(ticker, version):
+        fetch = store.newest(ticker, "prices", version)
+        if fetch is None or version not in (None, fetch.id):        # never the one before it
+            raise NoData(f"Argus doesn't have the prices this needs for {ticker}. Test it again.")
+        saved = held(fetch)
+    return build(ticker, *saved, fetch.at)
 
 
 def today(zone: str, now: datetime):
@@ -293,6 +391,44 @@ def today(zone: str, now: datetime):
         return now.astimezone(ZoneInfo(zone)).date()
     except (KeyError, ValueError):
         return now.astimezone(timezone.utc).date()
+
+
+def fallback(ticker: str, saved: tuple[pd.DataFrame, dict], why: str, now: datetime) -> Prices:
+    """The newest prices held, and why they had to do."""
+    frame, info = saved
+    return build(ticker, frame, info | {"said": info["said"] + [why]}, now)
+
+
+def compared(ticker: str, sent: pd.DataFrame, facts: dict, saved: tuple[pd.DataFrame, dict] | None, now: datetime) -> tuple[pd.DataFrame, dict]:
+    """The history to keep after a download, the one sent or the one held."""
+    frame, said = compare(sent, saved[0]) if saved else (sent, [])
+    if frame.empty:
+        raise unknown(ticker)
+    return frame, facts | {"checked": now, "said": said}
+
+
+def choose(ticker: str, sent: pd.DataFrame, facts: dict, saved: tuple[pd.DataFrame, dict] | None, now: datetime) -> tuple[pd.DataFrame, dict]:
+    """The history to keep, if it can be tested. A ticker that's refused raises."""
+    frame, info = compared(ticker, sent, facts, saved, now)
+    build(ticker, frame, info, now)
+    return frame, info
+
+
+def keep(ticker: str, raw: pd.DataFrame, facts: dict, now: datetime, choose=choose) -> int:
+    """Check a download against what's held, save it, and give its version. A refused one raises before anything is written."""
+    sent, facts = finished(raw, facts["timezone"], now), {key: store.text(value) for key, value in facts.items()}
+    for _ in range(TRIES):
+        seen, saved = newest(ticker), load(ticker)      # in this order, so a save in between is noticed
+        frame, info = choose(ticker, sent, facts, saved, now)
+        try:
+            version = save(ticker, frame if frame is sent else None, info, seen)       # Yahoo didn't send the old prices again
+        except store.Moved:
+            continue
+        if ticker.endswith("=X"):       # rates read these too, and won't ask again today
+            close = closed(raw, facts["timezone"], now)
+            save_closes(ticker, close[~close.index.isin(sent.index)] if frame is sent else close, facts, now)
+        return version
+    raise NoData(f"Another program keeps saving prices for {ticker}, so try again soon.")
 
 
 def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
@@ -304,25 +440,24 @@ def get(ticker: str, download=yahoo, now: datetime | None = None) -> Prices:
         if today(zone, checked) == today(zone, now) and timedelta(0) <= now - checked < timedelta(hours=12):
             return build(ticker, *saved, now)
     try:
-        frame, facts = download(ticker)
+        raw, facts = download(ticker)
     except (NoData, Offline) as error:
         if not saved:
             if isinstance(error, NoData):
                 raise
+            if isinstance(error, Busy):
+                raise NoData(f"Yahoo asked Argus to slow down, so try {ticker} again in a few minutes.") from error
             raise NoData(f"Couldn't reach Yahoo for {ticker}; is the network on?") from error
-        old, info = saved
-        why = "Couldn't reach Yahoo" if isinstance(error, Offline) else "Yahoo sent nothing this time"
-        info["said"] = info["said"] + [f"{why}, so this uses the prices saved on {day(info['checked'])}."]
-        return build(ticker, old, info, now)
-    frame, said = finished(frame, facts["timezone"], now), []
-    if saved:
-        frame, said = compare(frame, saved[0])
-    if frame.empty:
-        raise unknown(ticker)
-    info = facts | {"checked": now, "said": said}
-    got = build(ticker, frame, info, now)      # a refused ticker raises here, before anything is written
-    save(ticker, frame, info)
-    return got
+        why = ("Yahoo asked Argus to slow down" if isinstance(error, Busy) else
+               "Couldn't reach Yahoo" if isinstance(error, Offline) else "Yahoo sent nothing this time")
+        return fallback(ticker, saved, f"{why}, so this uses the prices saved on {day(saved[1]['checked'])}.", now)
+    try:
+        return at(ticker, keep(ticker, raw, facts, now))        # what's held, which passes over rounding noise, so the version gives this answer again
+    except (store.Late, store.Copy) as error:
+        saved = load(ticker)        # again, as another program may have just saved it
+        if not saved:
+            raise NoData(str(error)) from error
+        return fallback(ticker, saved, str(error), now)
 
 
 def adjust(frame: pd.DataFrame) -> pd.DataFrame:

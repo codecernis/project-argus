@@ -1,15 +1,13 @@
 """Exchange rates from Yahoo, saved so comparing works without the network.
 
 Everything goes through US dollars, because some of Yahoo's direct pairs are badly wrong."""
-import json
 import threading
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
 
-from argus import data
-from argus.files import home, write_json
+from argus import data, store
 
 WHOLE = {"GBp": ("GBP", 100), "ZAc": ("ZAR", 100), "USX": ("USD", 100), "ILA": ("ILS", 100)}      # quoted in hundredths
 NAMES = {"MYR": "ringgit", "USD": "US dollar", "SGD": "Singapore dollar", "EUR": "euro", "GBP": "pound", "JPY": "yen",
@@ -53,57 +51,52 @@ def tidy(series: pd.Series) -> pd.Series:
     return series.iloc[kept]
 
 
-def yahoo(ticker: str) -> pd.Series:
-    """Daily closes, by London's dates."""
-    try:
-        frame = data.quiet_yahoo().Ticker(ticker).history(period="max", interval="1d", auto_adjust=False)
-        close = frame["Close"]
-        close.index = close.index.tz_localize(None).normalize()
-    except Exception as error:
-        raise data.Offline(str(error)) from error
-    return close
-
-
 def clock() -> datetime:
     return datetime.now(timezone.utc)
 
 
 class Rates:
-    """Each currency's rate per US dollar, fetched when old and kept in rates/."""
-    def __init__(self, download=yahoo, clock=clock, limit: float = 10):
+    """Each currency's rate per US dollar, fetched when old and kept in the store with the prices."""
+    def __init__(self, download=data.yahoo, clock=clock, limit: float = 10):
         self.download, self.clock, self.limit = download, clock, limit
-        self.held, self.failed = {}, {}      # currency -> (when fetched, tidied series), and -> when it last failed
+        self.held, self.failed, self.full = {}, {}, set()      # currency -> (when fetched, tidied series), and -> when it last failed, and those that failed as the disk was full
 
     def unreached(self, currency: str) -> bool:
         """Whether the newest try failed, so what's given is the saved copy."""
         return currency in self.failed
 
+    def why(self, currency: str) -> str:
+        return "The disk is full" if currency in self.full else "Couldn't reach Yahoo"
+
     def per_dollar(self, currency: str, now: datetime) -> pd.Series:
         """Units of the currency per dollar. Empty when none can be had."""
-        if currency not in self.held:
-            self.held[currency] = load(currency)
-        checked, series, raw = self.held[currency]
-        if (checked is None or not timedelta(0) <= now - checked < OLD) and not (
-                currency in self.failed and now - self.failed[currency] < AGAIN):
+        def old():
+            checked = self.held.get(currency, (None,))[0]
+            return checked is None or not timedelta(0) <= now - checked < OLD
+        if old() and not (currency in self.failed and now - self.failed[currency] < AGAIN):
+            self.full.discard(currency)
             try:
-                new = self.fetch(currency, now)
+                self.held[currency] = load(currency)        # a test may have fetched it since
+                if old():
+                    save(currency, *self.fetch(currency, now), now)
+                    self.held[currency] = now, load(currency)[1]
+                self.failed.pop(currency, None)
             except data.Offline:
                 self.failed[currency] = now
-            else:
-                self.failed.pop(currency, None)
-                raw = new.combine_first(raw)      # a short answer from Yahoo loses no history
-                write_json(path(currency), {"checked": now.isoformat(), "dates": [str(d.date()) for d in raw.index], "close": raw.tolist()})
-                series = tidy(raw)
-                self.held[currency] = now, series, raw
-        return series
+            except data.NoData as error:
+                if str(error) != store.FULL:
+                    raise
+                self.failed[currency] = now
+                self.full.add(currency)
+        return self.held[currency][1] if currency in self.held else pd.Series(dtype=float)
 
-    def fetch(self, currency: str, now: datetime) -> pd.Series:
-        """The finished days, or Offline after `limit` seconds."""
+    def fetch(self, currency: str, now: datetime) -> tuple[pd.Series, pd.DataFrame, dict]:
+        """The finished days' rates and the whole download, or Offline after `limit` seconds."""
         got = []
 
         def ask():
             try:
-                got.append(self.download(f"{currency}=X"))
+                got.append(self.download(pair(currency)))
             except Exception as error:
                 got.append(error)
         thread = threading.Thread(target=ask, daemon=True)
@@ -111,11 +104,11 @@ class Rates:
         thread.join(self.limit)
         if not got or isinstance(got[0], Exception):
             raise data.Offline("no rates")
-        series = got[0].astype(float)
-        series = series[(series > 0) & (series.index < pd.Timestamp(data.today("Europe/London", now)))]
-        if series.empty:
+        frame, facts = got[0]
+        close = data.closed(frame, "Europe/London", now)
+        if close.empty:
             raise data.Offline("no rates")
-        return series[~series.index.duplicated(keep="last")].sort_index()
+        return close, frame, facts
 
     def between(self, a: str, b: str) -> pd.Series:
         """Units of b per one a, on the days of either leg that both have a rate from the last 7 days."""
@@ -128,16 +121,38 @@ class Rates:
         return (at.get(b, 1.0) / at.get(a, 1.0)).dropna()
 
 
-def path(currency: str):
-    return home() / "rates" / f"{currency}.json"
+def pair(currency: str) -> str:
+    """The ticker Yahoo has its rate per dollar under."""
+    return f"{currency}=X"
 
 
-def load(currency: str) -> tuple[datetime | None, pd.Series, pd.Series]:
-    """The saved copy: when fetched, tidied and as sent. A damaged one is as good as none."""
-    try:
-        saved = json.loads(path(currency).read_text(encoding="utf-8"))
-        raw = pd.Series(saved["close"], index=pd.to_datetime(saved["dates"], format="%Y-%m-%d"), dtype=float)
-        return datetime.fromisoformat(saved["checked"]), tidy(raw), raw
-    except (OSError, ValueError, KeyError, TypeError):
-        none = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
-        return None, none, none
+@data.plainly()
+def load(currency: str) -> tuple[datetime | None, pd.Series]:
+    """The rates held: when fetched, and tidied. Each day has the newest one sent, so a short answer from Yahoo loses no history."""
+    ticker = pair(currency)
+    fetches = [store.latest(ticker, what) for what in ("prices", "closes")]
+    return max((fetch.at for fetch in fetches if fetch), default=None), tidy(store.closes(ticker))
+
+
+@data.plainly()
+def save(currency: str, close: pd.Series, frame: pd.DataFrame, facts: dict, now: datetime) -> None:
+    """Keep a download as the ticker's history if a test would, and as closes if not. Closes leave the history alone."""
+    ticker, sent = pair(currency), data.finished(frame, facts["timezone"], now)
+    for _ in range(data.TRIES):
+        seen, saved = data.newest(ticker), data.load(ticker)
+        try:
+            chosen, info = data.choose(ticker, sent, facts, saved, now)
+        except data.NoData:
+            chosen = None
+        try:
+            if chosen is sent:
+                data.save(ticker, sent, info, seen)
+                close = close[~close.index.isin(sent.index)]        # a newest day still without its open
+            elif saved and saved[1]["checked"] > now:
+                return          # a test has newer ones
+            data.save_closes(ticker, close, facts, now)
+            return
+        except store.Moved:
+            continue
+        except (store.Late, store.Copy):
+            return        # what's held has to do

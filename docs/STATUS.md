@@ -4,15 +4,22 @@ Read this first.
 
 ## Now
 
-**Argus 5.8 is on `main` on this Mac and in `~/Applications`**, installed from `~/developer/project/argus`. It's on GitHub too. Press **Compare** on a ticker to put two to eight side by side in two currencies, save them as a watchlist, or split money between up to four and see what that mix would have done. [Handover](superpowers/specs/2026-12-26-compare-handover.md), [plan](superpowers/plans/2026-12-26-compare.md), [reviews](reviews/2026-12-compare/README.md).
+**Argus 5.9 is in `~/Applications`,** installed on 29 December from `~/developer/project/argus-brainstorm` on the branch `fix/5.9-on-mac`. It runs its engine from that folder, so keep the folder, and that branch in it, until 5.9 is merged and installed from `~/developer/project/argus`. To go back to 5.8: quit Argus, then copy `Argus.app` from `~/Library/Application Support/Argus backup 2026-12-29 (5.8)` over the one in `~/Applications`. The old data files are still in place.
+
+**Argus 5.8 is on `main`,** on this Mac and on GitHub. Press **Compare** on a ticker to put two to eight side by side in two currencies, save them as a watchlist, or split money between up to four and see what that mix would have done. [Handover](superpowers/specs/2026-12-26-compare-handover.md), [plan](superpowers/plans/2026-12-26-compare.md), [reviews](reviews/2026-12-compare/README.md).
 
 **From 5.7:** a ticker is one page of plain questions, and a **Strategies** pill opens a panel that ranks nine strategies this year. Each has sliders with a live dashed line. There are line names on the chart, coloured pills, and a "Buy a bit every month" card. A win has to beat 99% of random timings. Results from 5.6 are tested again when opened, on the saved prices. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md).
 
 Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
+## Installed, not merged
+
+**Argus 5.9 is on `exciting-ritchie-gxtbol`, on GitHub.** All downloads now go into one file that's only added to, with backups, an optional daily run, and a way in for AI agents (`argus agent`). The app looks the same. It was built on a cloud machine with made-up prices. On 29 December it was tried on this Mac on copies of the real data, and gave the same answers as 5.8. Five tests that failed on a Mac and the version number are fixed on `fix/5.9-on-mac`, which is only on this Mac. Collecting five tickers from the real Yahoo worked too. The installed app was clicked through on the real data and worked. Collecting all 200 and the daily run haven't been tried. [Plan](superpowers/plans/2026-12-26-data-store.md), and the evidence and what's left to tick in [PROOF.md](../PROOF.md).
+
 ## Next
 
-1. **5.9, options** (was 5.8)**:** delta, theta and the rest, for US tickers only. [Design](superpowers/specs/2026-12-26-sliders-and-options-design.md), [research](research/2026-12-26-options-and-strategies/README.md). Not started. Waits for his word.
+1. **Finish trying 5.9 on this Mac,** with Kyle's go-ahead for each step: Task 9 of the [plan](superpowers/plans/2026-12-26-data-store.md), from step 5. Before merging, sort out `main`: the one on this Mac has split from GitHub's, whose history was rewritten on 26 December. The files differ only in small wording changes.
+2. **Then let agents test and breed strategies.** The [development strategy](superpowers/specs/2026-12-26-hunter-design.md) comes after a week of good daily runs. Nothing of it is built. Options is parked in [IDEAS.md](../IDEAS.md).
 
 ## Open
 
@@ -87,3 +94,11 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | All four stages of 5.8 built by Sonnets and the main session: two to four tickers, five to eight, watchlists, mixes. Three reviewers after every stage, and a fresh Opus on the sums three times. No "blocks" left, and all 11 checks have evidence |
 | 2026-12-26 | 5.8 merged into `main` and installed, as Kyle approved in the handover. Not pushed: waiting for him to try it |
 | 2026-12-26 | 5.8 pushed, as Kyle asked |
+| 2026-12-26 | Kyle called options nice to have, not very useful, so it's parked. He asked for Argus to be a tool an independent AI agent can hunt with, the same as now for people, with strategies that keep evolving. He picked one engine with two doors. Design written, waiting for his yes |
+| 2026-12-26 | Kyle asked if the design follows best practice, then for agents to research it. Four did. The first design's exam let too many lucky strategies through, so it was replaced. Kyle: this is machine learning, and the data comes first, chosen by the agent. Development strategy written, waiting for his yes |
+| 2026-12-26 | Kyle asked for the data in a single source of truth. A throwaway test of one SQLite file passed, and its design is written, waiting for his yes |
+| 2026-12-26 | Kyle approved the data store. [Plan](superpowers/plans/2026-12-26-data-store.md) written. Nothing built |
+| 2026-12-26 to 29 | On Kyle's word ("Do what you will while I am out"), 5.9 built by several agents, each part reviewed by another, then two reviews of the whole. It stopped three times for usage limits. The history on GitHub had been tidied meanwhile, so the work was moved onto `exciting-ritchie-gxtbol` without credit lines, as he asked. Not merged or installed |
+| 2026-12-29 | Kyle asked for 5.9 to be tested on this Mac, then for its loose ends to be fixed: five tests and the version number, on `fix/5.9-on-mac`. Not installed, merged or pushed |
+| 2026-12-29 | On Kyle's word, five tickers collected from the real Yahoo into a copy: 9 downloads, none failed or repeated |
+| 2026-12-29 | On Kyle's word, the Argus folder and 5.8 were backed up, 5.9 was installed, and the window was clicked through. Not merged or pushed |

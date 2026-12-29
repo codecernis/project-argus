@@ -1,14 +1,18 @@
 import json
+import sqlite3
 import threading
 import unittest
+from datetime import timedelta
+from unittest import mock
 
 import numpy as np
 
-from argus import attempt, data, report, strategy
+from argus import attempt, data, report, store, strategy
+from argus.files import write_json
 from argus.market import Market
 from argus.walk import simulate
 from tests.made_up import prices
-from tests.test_report import NOW, Home, feed
+from tests.test_report import FACTS, NOW, Home, feed
 
 FUND = Market(252, 5)
 
@@ -80,14 +84,73 @@ class Answers(Home):
                 self.assertNotIn("\n", got["trouble"])
         self.assertTrue(attempt.answer({}, attempt.Prices())["trouble"])
 
-    def test_nothing_is_written_and_new_prices_are_noticed(self):
+    def test_nothing_is_written(self):
         before = {p: p.stat().st_mtime_ns for p in self.home.rglob("*")}
         saved = attempt.Prices()
         self.assertIsNone(attempt.answer(self.ask, saved, self.folder)["trouble"])
         self.assertEqual({p: p.stat().st_mtime_ns for p in self.home.rglob("*")}, before)
-        path = self.home / "tickers/AAA/prices.csv"
-        path.write_text("\n".join(path.read_text().splitlines()[:-1]) + "\n")
-        self.assertIn("Test it again", attempt.answer(self.ask, saved, self.folder)["trouble"])
+
+    def newer(self):
+        store.save_prices("AAA", feed(1700)("AAA")[0], FACTS, NOW + timedelta(days=1))
+
+    def test_sliders_use_the_prices_that_were_tested(self):
+        before = self.reply()
+        self.newer()
+        self.assertEqual(self.reply(), before)
+
+    def test_a_result_that_names_no_prices_uses_the_newest(self):
+        before, path = self.reply(), self.home / "tickers/AAA/result.json"
+        del self.result["data"]
+        write_json(path, self.result)
+        self.assertEqual(self.reply(), before)
+        kept = attempt.Prices()
+        with mock.patch.object(store, "prices", wraps=store.prices) as read:
+            for _ in range(2):
+                self.assertEqual(attempt.answer(self.ask, kept, self.folder), before)
+            self.assertEqual(read.call_count, 1)
+        self.newer()
+        self.assertEqual(attempt.answer(self.ask, kept, self.folder)["trouble"], attempt.STALE)       # while the app is open
+
+    def test_prices_are_read_once_until_the_result_names_others(self):
+        saved = attempt.Prices()
+        with mock.patch.object(store, "prices", wraps=store.prices) as read:
+            for values in ([63], [64], [65]):
+                self.assertIsNone(attempt.answer(self.ask | {"values": values}, saved, self.folder)["trouble"])
+            self.assertEqual(read.call_count, 1)
+            again = report.run("AAA", self.folder, feed(1700), NOW + timedelta(days=1), self.said.append)
+            read.reset_mock()
+            self.assertEqual(attempt.answer(self.ask, saved, self.folder)["trouble"], attempt.STALE)
+            self.assertIsNone(attempt.answer(self.ask | {"through": again["through"]}, saved, self.folder)["trouble"])
+            self.assertEqual(read.call_count, 1)
+
+    def test_prices_no_longer_held_are_said(self):
+        (self.home / "argus.db").unlink()
+        self.assertIn("Test it again", self.reply()["trouble"])
+
+    def test_prices_lost_in_a_restore_are_said(self):
+        """Never other prices that came later, even for the same days."""
+        saved = store.backup(NOW.date())
+        later = report.run("AAA", self.folder, feed(1600, seed=2), NOW + timedelta(days=1), self.said.append)
+        self.assertEqual(later["through"], self.result["through"])
+        store.restore(saved, NOW)
+        for _ in range(2):          # with only an older one held, then with another in its place
+            self.assertEqual(self.reply()["trouble"], "Argus doesn't have the prices this needs for AAA. Test it again.")
+            self.assertEqual(self.reply(years=3)["trouble"], "Argus doesn't have the prices this needs for AAA. Test it again.")
+            self.assertGreater(store.save_prices("AAA", feed(1600, seed=3)("AAA")[0], FACTS, NOW + timedelta(days=2)), later["data"])
+
+    def test_damage_to_only_the_prices_tested_says_to_test_again(self):
+        """A backup may have the same damage, and nothing else needs them."""
+        self.newer()
+        con = sqlite3.connect(self.home / "argus.db", autocommit=True)
+        self.addCleanup(con.close)
+        con.execute("drop trigger seal_no_update")
+        con.execute("update seal set body = body + 1 where fetch = ?", (self.result["data"],))
+        for change in ({}, {"years": 3}):
+            self.assertEqual(self.reply(**change)["trouble"], "The prices AAA was tested with are damaged. Test it again.")
+        self.assertRaisesRegex(data.NoData, "^The prices AAA was tested with are damaged. Test it again.$", data.holds, "AAA", self.result["data"])
+        self.assertIsNone(self.reply(through=report.run("AAA", self.folder, feed(1700), NOW + timedelta(days=2), self.said.append)["through"])["trouble"])
+        con.execute("update seal set body = body + 1")          # today's too, which testing again would need
+        self.assertRegex(self.reply()["trouble"], r"^The data file .* is damaged\. ")
 
     def test_a_line_in_and_a_line_out(self):
         said, both = [], threading.Event()

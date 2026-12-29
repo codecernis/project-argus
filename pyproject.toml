@@ -1,6 +1,6 @@
 [project]
 name = "argus"
-version = "5.8.0"
+version = "5.9.0"
 description = "A walk-forward engine that tests simple trading rules on any ticker"
 requires-python = ">=3.14"
 license = "MIT"
@@ -18,4 +18,4 @@ requires = ["uv_build"]
 build-backend = "uv_build"
 
 [tool.uv]
-python-preference = "only-system"
+python-preference = "system"
