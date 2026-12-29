@@ -10,9 +10,14 @@ Read this first.
 
 Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md](../DECISIONS.md), faults found in [CHECKS.md](../CHECKS.md).
 
+## Built, not installed
+
+**Argus 5.9 is on `exciting-ritchie-gxtbol`, on GitHub.** All downloads now go into one file that's only added to, with backups, an optional daily run, and a way in for AI agents (`argus agent`). The app looks the same. It was built and reviewed on a cloud machine with made-up prices, and hasn't run on this Mac or with the real Yahoo. [Plan](superpowers/plans/2026-12-26-data-store.md), and the evidence and what's left to tick in [PROOF.md](../PROOF.md).
+
 ## Next
 
-1. **Agent-native Argus, 5.9 then 6.0:** any AI agent can collect and understand the data, test, and breed strategies, while the app stays as it is. [Development strategy](superpowers/specs/2026-12-26-hunter-design.md), waiting for Kyle's yes. First comes [one source of truth for the data](superpowers/specs/2026-12-26-data-store-design.md). [Research](research/2026-12-26-agent-native/README.md). Nothing built. Options is parked in [IDEAS.md](../IDEAS.md).
+1. **Try 5.9 on this Mac,** with Kyle's go-ahead for each step: Task 9 of the [plan](superpowers/plans/2026-12-26-data-store.md).
+2. **Then let agents test and breed strategies.** The [development strategy](superpowers/specs/2026-12-26-hunter-design.md) comes after a week of good daily runs. Nothing of it is built. Options is parked in [IDEAS.md](../IDEAS.md).
 
 ## Open
 
@@ -91,3 +96,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | Kyle asked if the design follows best practice, then for agents to research it. Four did. The first design's exam let too many lucky strategies through, so it was replaced. Kyle: this is machine learning, and the data comes first, chosen by the agent. Development strategy written, waiting for his yes |
 | 2026-12-26 | Kyle asked for the data in a single source of truth. A throwaway test of one SQLite file passed, and its design is written, waiting for his yes |
 | 2026-12-26 | Kyle approved the data store. [Plan](superpowers/plans/2026-12-26-data-store.md) written. Nothing built |
+| 2026-12-26 to 29 | On Kyle's word ("Do what you will while I am out"), 5.9 built by several agents, each part reviewed by another, then two reviews of the whole. It stopped three times for usage limits. The history on GitHub had been tidied meanwhile, so the work was moved onto `exciting-ritchie-gxtbol` without credit lines, as he asked. Not merged or installed |
