@@ -100,12 +100,16 @@ The first time this version runs, your old prices, exchange rates and company fi
 | Command | Does |
 | --- | --- |
 | `uv run argus data --check-move` | Compares the old files with what was copied in |
-| `uv run argus data --collect` | Collects about 200 varied tickers, slowly. Stop it and it carries on next time |
+| `uv run argus data --collect` | Collects about 200 varied tickers, slowly. Leave it going: the first time could take an hour or two. Stop it and it carries on next time |
 | `uv run argus data --collect NVDA GLD` | Collects just those |
 | `uv run argus data --daily on` | Collects and backs up every day at 13:30. `--at 18:00` picks another time, and `off` stops it |
 | `uv run argus data --copy FILE` | Makes a copy that can be read but not changed, for an agent somewhere else |
 
 **If the data is damaged or lost,** Argus says so and names a backup to use, with the command to put it back. The last seven daily backups are in `backups/`, beside the data. That's the same disk, so keep Time Machine on too.
+
+**Removing a ticker** forgets its test, but keeps its prices, and the daily run goes on collecting it. That way, testing it again uses the same history.
+
+**The daily run needs your Mac on.** If it's asleep at the time, it runs when it wakes. If it's switched off, that day is probably missed, and the next run catches up.
 
 Don't put the Argus folder in iCloud or Dropbox. They can spoil a file that's in use, so Argus refuses.
 

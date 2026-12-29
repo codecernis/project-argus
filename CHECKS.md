@@ -10,7 +10,7 @@ Found on 2026-12-26 and 27 by reviewers who tried to break each part. The worst 
 
 | Fault | Check |
 |---|---|
-| The check that answers hadn't changed passed even with every saved exchange rate doubled | `tests/golden.py` now reads the saved rates. Doubling them fails it |
+| The test that compares today's answers with the old ones didn't notice when every saved exchange rate was doubled | `tests/golden.py` now reads the saved rates too, and fails |
 | A test could write to the real data file | `test_the_tests_leave_the_real_file_alone` |
 | An older download saved late became the newest | `test_an_older_download_is_refused` |
 | A short answer for an exchange rate left a hole in the history strategies are tested on | `test_a_short_answer_leaves_no_hole_in_the_history`, `test_any_order_of_compares_and_tests` |

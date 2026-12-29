@@ -26,7 +26,7 @@
 The task text below is as first written. Where it differs, this holds, with the reasons in [DECISIONS.md](../../../DECISIONS.md):
 
 - `drop=False` and `gone=True` for rates went. Downloads are of two kinds, `prices` for whole histories and `closes` for bare rates.
-- There are two more files beside `argus.db`: its lock file, and a journal while something is being saved.
+- There are a few more things beside `argus.db`: its lock file, a journal while something is being saved, the collector's lock and logs, `backups/`, and `exports/` for the files agents ask for.
 - Every download has a checksum, and its number is never used again.
 - The `job` table has more columns: who asked, and when each was begun.
 

@@ -2,7 +2,7 @@
 
 Argus tests simple trading strategies on anything with a price, without letting them see the future. It keeps daily prices and company figures from Yahoo in one store on this computer.
 
-You can read that data, and add to it, through one command, which answers in JSON:
+You can read that data, and add to it, through one command, run from this folder, which answers in JSON:
 
 ```bash
 uv run argus agent --list
