@@ -43,7 +43,7 @@ class Home(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        patched = mock.patch.dict(os.environ, ARGUS_HOME=folder.name)
+        patched = mock.patch.dict(os.environ, ARGUS_HOME=os.path.realpath(folder.name))      # on a Mac it's given through a link, and Argus names the real place
         patched.start()
         self.addCleanup(patched.stop)
         os.environ.pop("ARGUS_STORE", None)         # it would win, and may be the real file

@@ -280,6 +280,7 @@ class Running(Commands):
         self.assertEqual((self.argus("backup", "--restore", str(good)), self.argus("data")), (0, 0))
         self.assertFalse(any("refused" in line for line in self.said))
 
+    @mock.patch.object(daily.sys, "platform", "linux")      # a Mac also says how its own daily run is
     def test_a_refused_backup_is_not_also_said_to_be_missing(self):
         self.fill()
         truth().write_bytes(truth().read_bytes().replace(b"2030-01-01T", b"2030-91-01T"))

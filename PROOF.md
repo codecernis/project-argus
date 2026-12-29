@@ -2,7 +2,7 @@
 
 ## 5.9: one place for the data, and a way in for agents
 
-Evidence for the [plan](docs/superpowers/plans/2026-12-26-data-store.md), gathered from 26 to 29 December 2026 on a cloud machine running Linux, with made-up prices and a pretend Yahoo. **It hasn't run on a Mac, with the real Yahoo or on Kyle's own files yet.** One agent built each part and another tried to break it, then two more reviewed the whole thing.
+Evidence for the [plan](docs/superpowers/plans/2026-12-26-data-store.md), gathered from 26 to 29 December 2026 on a cloud machine running Linux, with made-up prices and a pretend Yahoo. One agent built each part and another tried to break it, then two more reviewed the whole thing.
 
 | # | Done means | Evidence |
 |---|---|---|
@@ -18,9 +18,19 @@ Evidence for the [plan](docs/superpowers/plans/2026-12-26-data-store.md), gather
 | 10 | Hidden tickers stay hidden | 2,884 tries with every spelling the reviewer could think of. None got through |
 | 11 | Fast enough | One ticker's prices take about 20 ms to read. The first slider after moving over takes 1.5 s, then they're about as quick as before |
 
+**Then on Kyle's Mac,** on 29 December 2026, with copies of his real data and nothing installed:
+
+| Checked | Evidence |
+|---|---|
+| Tests pass | All 741 Python tests and the Swift tests. Five Python tests failed at first, because of the tests and not Argus ([CHECKS.md](CHECKS.md)) |
+| His old data moves over whole | `argus data --check-move`: "Everything matches", in about 2.5 seconds. The old files were untouched |
+| The answers haven't changed | All 20 saved tickers retested by 5.8 and 5.9 with no network: 3,055,776 values, 0 different. 115 comparisons and mixes, and 380 slider and monthly questions, gave the same answers. `tests.golden`: no differences |
+| Damage never gives a wrong price without a word | 24 damaged copies, 120 reads: 111 right, 9 refused, none wrong. `argus data` alone doesn't notice damage. Reading the damaged part or backing up does |
+| Backups | A damaged file was put back from its backup, and everything matched |
+
 What this doesn't show:
 
-- **Anything about a real Mac:** the daily run after sleep or a restart, file locks, and what the window looks like during the move.
+- **The daily run on a real Mac,** or what the window looks like during the move. The window wasn't clicked through.
 - **Anything about the real Yahoo:** whether 2 seconds between downloads is slow enough, how it says "slow down", and how often it changes old prices, which decides how fast the file grows.
 - **That Yahoo is right.** Argus keeps what Yahoo said, and says what looks odd.
 - **That agents can't peek.** The hidden tickers are kept from the tools, not from an agent that opens the file itself.

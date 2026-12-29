@@ -44,6 +44,16 @@ Found on 2026-12-26 and 27 by reviewers who tried to break each part. The worst 
 | The same version could give an agent different company figures later | `test_one_reply_always_gives_the_same_figures` |
 | Hidden tickers could be read as a currency pair | `test_the_pairs_follow_the_basket`, `test_reserved_tickers_are_refused_everywhere` |
 
+### On a Mac
+
+Found on 2026-12-29, the first time it ran on one.
+
+| Fault | Check |
+|---|---|
+| Four backup tests failed, because macOS gives its temporary folder through a link | The tests' shared folder is now the real one. `scripts/test` on a Mac |
+| A test's answer depended on whether this Mac's daily run was on | `test_a_refused_backup_is_not_also_said_to_be_missing` now pretends it isn't on a Mac |
+| 5.9 still called itself 5.8.0 | Read from the built app. No automatic test |
+
 ## Argus 5.8
 
 Found on 2026-12-26 by three role-played reviewers a stage, by a separate check of the sums, by looking at pictures and by driving the window. The reviews are in [docs/reviews/2026-12-compare](docs/reviews/2026-12-compare/README.md).

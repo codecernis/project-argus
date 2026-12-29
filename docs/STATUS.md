@@ -12,11 +12,11 @@ Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md]
 
 ## Built, not installed
 
-**Argus 5.9 is on `exciting-ritchie-gxtbol`, on GitHub.** All downloads now go into one file that's only added to, with backups, an optional daily run, and a way in for AI agents (`argus agent`). The app looks the same. It was built and reviewed on a cloud machine with made-up prices, and hasn't run on this Mac or with the real Yahoo. [Plan](superpowers/plans/2026-12-26-data-store.md), and the evidence and what's left to tick in [PROOF.md](../PROOF.md).
+**Argus 5.9 is on `exciting-ritchie-gxtbol`, on GitHub.** All downloads now go into one file that's only added to, with backups, an optional daily run, and a way in for AI agents (`argus agent`). The app looks the same. It was built on a cloud machine with made-up prices. On 29 December it was tried on this Mac on copies of the real data, and gave the same answers as 5.8. Five tests that failed on a Mac and the version number are fixed on `fix/5.9-on-mac`, which is only on this Mac. Collecting from the real Yahoo, the daily run and the window haven't been tried. [Plan](superpowers/plans/2026-12-26-data-store.md), and the evidence and what's left to tick in [PROOF.md](../PROOF.md).
 
 ## Next
 
-1. **Try 5.9 on this Mac,** with Kyle's go-ahead for each step: Task 9 of the [plan](superpowers/plans/2026-12-26-data-store.md).
+1. **Finish trying 5.9 on this Mac,** with Kyle's go-ahead for each step: Task 9 of the [plan](superpowers/plans/2026-12-26-data-store.md), from step 4. Before merging, sort out `main`: the one on this Mac has split from GitHub's, whose history was rewritten on 26 December. The files differ only in small wording changes.
 2. **Then let agents test and breed strategies.** The [development strategy](superpowers/specs/2026-12-26-hunter-design.md) comes after a week of good daily runs. Nothing of it is built. Options is parked in [IDEAS.md](../IDEAS.md).
 
 ## Open
@@ -97,3 +97,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-26 | Kyle asked for the data in a single source of truth. A throwaway test of one SQLite file passed, and its design is written, waiting for his yes |
 | 2026-12-26 | Kyle approved the data store. [Plan](superpowers/plans/2026-12-26-data-store.md) written. Nothing built |
 | 2026-12-26 to 29 | On Kyle's word ("Do what you will while I am out"), 5.9 built by several agents, each part reviewed by another, then two reviews of the whole. It stopped three times for usage limits. The history on GitHub had been tidied meanwhile, so the work was moved onto `exciting-ritchie-gxtbol` without credit lines, as he asked. Not merged or installed |
+| 2026-12-29 | Kyle asked for 5.9 to be tested on this Mac, then for its loose ends to be fixed: five tests and the version number, on `fix/5.9-on-mac`. Not installed, merged or pushed |
