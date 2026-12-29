@@ -18,7 +18,7 @@ Evidence for the [plan](docs/superpowers/plans/2026-12-26-data-store.md), gather
 | 10 | Hidden tickers stay hidden | 2,884 tries with every spelling the reviewer could think of. None got through |
 | 11 | Fast enough | One ticker's prices take about 20 ms to read. The first slider after moving over takes 1.5 s, then they're about as quick as before |
 
-**Then on Kyle's Mac,** on 29 December 2026, with copies of his real data and nothing installed:
+**Then on Kyle's Mac,** on 29 December 2026, first with copies of his real data, then installed:
 
 | Checked | Evidence |
 |---|---|
@@ -29,10 +29,13 @@ Evidence for the [plan](docs/superpowers/plans/2026-12-26-data-store.md), gather
 | Backups | A damaged file was put back from its backup, and everything matched |
 | It works with the real Yahoo | NVDA, 1155.KL, GLD, 7203.T and BTC-USD: 9 downloads, 0 failed. Stopped after the first and started again, none was fetched twice, and asking again fetched nothing. No impossible prices, and all five could then be tested with no network |
 | An update adds little | NVDA added 1 row and 1155.KL 3, all new days. Yahoo had changed none of their old prices. That's two tickers, once, 3 and 7 days after their last download |
+| The window works | Installed and driven on his real data, 418 and 851 wide: search, a first test of GLD in about 5 seconds, the strategies panel, a slider, comparing in ringgit, a mix both ways, closing the window straight after a drag, opening it again and removing GLD. No engine was left running, and every file from before was unchanged |
 
 What this doesn't show:
 
-- **The daily run on a real Mac,** or what the window looks like during the move. The window wasn't clicked through.
+- **The daily run on a real Mac,** or what the window looks like during the move. The move was started from the command line, just after the window opened.
+- **A watchlist, the full chart and a stopped test** in the installed app.
+- **The label under the pointer in a comparison** can cover the names under the chart, and the two texts run together. Seen at 851 wide with the mix open. The window's code is the same as 5.8's. Not fixed.
 - **The real Yahoo at full size:** whether 2 seconds between downloads is slow enough for 200 tickers, how it says "slow down", and how often it changes old prices, which decides how fast the file grows.
 - **That Yahoo is right.** Argus keeps what Yahoo said, and says what looks odd.
 - **That agents can't peek.** The hidden tickers are kept from the tools, not from an agent that opens the file itself.
