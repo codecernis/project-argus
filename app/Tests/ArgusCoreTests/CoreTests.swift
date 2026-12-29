@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import Testing
@@ -209,6 +210,24 @@ func home(_ files: [String: String]) throws -> Home {
     // A line that crosses every corner: wherever it goes, it stays inside.
     let p = spot(500) { 100 + 95 * sin($0 / 8) }
     #expect(p.x >= 0 && p.x + label.width <= size.width && p.y >= 0 && p.y + label.height <= size.height)
+}
+
+/// Beside the mix the chart is about 383 wide, and in the narrowest window about 314. Its names are underneath, where a label that didn't fit used to land.
+@Test func aComparisonsLabelStaysOnItsChart() {
+    for (names, width, longest) in [(["GLD", "AMZN", "Mix"], 383.0, 5), (["GLD", "4197.KL"], 314, 3), (["HOGS.L", "U11.SI", "ZS=F", "MP", "Mix"], 383, 5), (["BTC-USD", "EURUSD=X", "Mix"], 383, 5)] {
+        let label = CGSize(width: labelWidth(names: names, longest: longest), height: 32 + 18 * Double(names.count)), size = CGSize(width: width, height: 260)
+        for x in stride(from: 50.0, through: width, by: 7) {
+            let p = labelSpot(at: x, label: label, in: size, over: [])
+            #expect(p.x >= 0 && p.x + label.width <= size.width && p.y >= 0 && p.y + label.height <= size.height, "\(names) at \(x)")
+        }
+    }
+    // Nothing cut short: 52 is the padding, the dash of colour and the gaps.
+    func wide(_ text: String) -> Double { NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 12)]).size().width }
+    for name in ["HOGS.L", "4197.KL", "GOOG", "AMZN", "EURUSD=X", "DX-Y.NYB", "^GSPC", "MMM", "WMT", "Mix"] {
+        for figure in ["98", "557", "1,234", "123,456"] { #expect(wide(name) + wide(figure) + 52 <= labelWidth(names: [name], longest: figure.count), "\(name) \(figure)") }
+    }
+    #expect(labelWidth(names: ["F"], longest: 1) >= 110)        // room for the date
+    #expect(labelWidth(names: ["Moving average cross"], longest: 9) == 252)     // never wider than it was
 }
 
 @Test func twoColumnsFit() {

@@ -58,6 +58,9 @@ public func twoColumns(_ content: Double) -> Bool { content >= 760 }
 /// One of two columns, or the whole width where there's room for only one.
 public func columnWidth(_ content: Double) -> Double { twoColumns(content) ? ((content - Space.cards) / 2).rounded(.down) : content }
 
+/// How wide the label by the pointer is, for its longest name and the characters in its longest figure. Room for a date at least, and for a strategy's name at most.
+public func labelWidth(names: [String], longest: Int) -> Double { min(252, max(110, 54 + 9 * Double(names.map(\.count).max() ?? 0) + 7.5 * Double(longest))) }
+
 /// Where the label by the pointer goes: the corner beside it that hides least of the lines. Top right if they tie, then below, then the left.
 public func labelSpot(at x: Double, label: CGSize, in size: CGSize, over points: [CGPoint]) -> CGPoint {
     // Too big to stand beside the pointer everywhere: under the chart and its dates instead.

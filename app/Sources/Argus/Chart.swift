@@ -45,6 +45,8 @@ struct LineChart: View {
     var say: (Double) -> String = short
     /// Lines end in a tag with their name, where there's room.
     var tagged = false
+    /// The label by the pointer is only as wide as its names and figures, for short names on a narrow chart.
+    var snug = false
     /// For screenshots: the pointer is this far across, from 0 to 1, and by this strategy's line.
     var pointed: Double?
     var marked: String?
@@ -180,7 +182,9 @@ struct LineChart: View {
         let i = under.day, lines = lines.filter { !$0.faint || $0.id == under.line }
         // Wide enough for a strategy's name. The price alone needs less.
         let x = plot.x(i), shown = lines.filter { i >= dates.count - $0.values.count }.count
-        let label = CGSize(width: lines.count > 1 ? 252 : 180, height: 32 + 18 * CGFloat(shown))
+        // From the highest figures and not this day's, or it would change width as the pointer moves.
+        let width = snug ? labelWidth(names: lines.map(\.name), longest: lines.map { say($0.values.max() ?? 0).count }.max() ?? 0) : lines.count > 1 ? 252 : 180
+        let label = CGSize(width: width, height: 32 + 18 * CGFloat(shown))
         let spot = labelSpot(at: x, label: label, in: .init(width: size.width, height: plot.height + 8), over: near(x, label.width + 20, plot))
         return ZStack(alignment: .topLeading) {
             Rectangle().fill(Theme.subtext.opacity(0.6)).frame(width: 1, height: plot.height).offset(x: x, y: 4)

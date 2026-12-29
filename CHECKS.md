@@ -53,6 +53,8 @@ Found on 2026-12-29, the first time it ran on one.
 | Four backup tests failed, because macOS gives its temporary folder through a link | The tests' shared folder is now the real one. `scripts/test` on a Mac |
 | A test's answer depended on whether this Mac's daily run was on | `test_a_refused_backup_is_not_also_said_to_be_missing` now pretends it isn't on a Mac |
 | 5.9 still called itself 5.8.0 | Read from the built app. No automatic test |
+| In a comparison, the label under the pointer landed on the names under the chart, and the two texts ran together. It was in 5.8 too. The label was as wide as a strategy's name needs, so it was pushed off a narrow chart | `aComparisonsLabelStaysOnItsChart`, and pictures at five widths, `mix-label-*` |
+| The first fix cut HOGS.L short | The same test now measures the real text |
 
 ## Argus 5.8
 

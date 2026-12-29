@@ -7,6 +7,8 @@ private struct MixQuestion: Equatable { let tickers: [String], currency, range: 
 
 /// Tickers side by side: which ones, in what currency and range, and the engine's answer. Kept apart from `Model`, so opening one and coming back finds it as it was.
 final class Comparing: ObservableObject {
+    /// For screenshots: how far across the chart the pointer is.
+    var pointed: Double?
     static let most = CompareView.most
     /// Yellow and lavender, since the ticker page's fifth and sixth look like others here to some colour-blind eyes. The last two draw no line.
     static let colors = Theme.lines.prefix(4) + [Theme.lines[8], Theme.lavender, Theme.lines[6], Theme.lines[7]]

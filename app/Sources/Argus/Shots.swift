@@ -227,13 +227,15 @@ private func watchShots(_ home: Home, _ add: (String, Double, Double, Home, (Mod
 private func mixShots(_ home: Home, _ add: (String, Double, Double, Home, (Model) -> Void) -> Void) {
     func read<T: Decodable>(_ name: String, _: T.Type) -> T? { (try? Data(contentsOf: home.url.appendingPathComponent("compare-shots/\(name).json"))).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
     for (w, h) in [(1900.0, 1000.0), (1280, 860), (900, 640), (566, 1067), (418, 1067)] {
-        func page(_ name: String, over: String, _ weights: [Int], _ answer: String?, strategy: String = "hold", reset: Bool = true, waiting: Bool = false, trouble: String? = nil, tall: Double? = nil) {
+        func page(_ name: String, over: String, _ weights: [Int], _ answer: String?, strategy: String = "hold", reset: Bool = true, waiting: Bool = false, trouble: String? = nil, tall: Double? = nil, pointed: Double? = nil) {
             let mixed = answer.flatMap { read("mix-\($0)", MixReply.self)?.mix }
             guard let r = read(over, Compared.self), answer == nil || mixed != nil else { return }
             add("mix-\(name)-\(Int(w))", w, tall ?? h, home) { m in
                 m.page = .compare
                 m.comparing.pretend(r.tickers.map { ($0.ticker, $0.name) }, reply: r)
                 m.comparing.pretend(mix: .init(weights: weights, strategy: strategy, reset: reset), answer: mixed, waiting: waiting, trouble: trouble)
+                m.comparing.pointed = pointed
+                if w < 600, pointed != nil { m.comparing.mixing = false }       // there the mix covers the chart
                 if tall != nil { m.open["help/compare-mix"] = true }
             }
         }
@@ -241,6 +243,10 @@ private func mixShots(_ home: Home, _ add: (String, Double, Double, Home, (Model
         page("alone", over: "2", [60, 40], "alone", reset: false)
         page("3", over: "3", [35, 35, 30], "3")
         page("4", over: "4", [40, 30, 20, 10], "4")
+        for (name, at) in [("early", 0.1), ("middle", 0.5), ("late", 0.95)] {
+            page("label-\(name)", over: "2", [60, 40], "2", pointed: at)
+            page("label-4-\(name)", over: "4", [40, 30, 20, 10], "4", pointed: at)
+        }
         page("late", over: "4", [40, 30, 20, 10], "late", strategy: "momentum")
         page("help", over: "3", [35, 35, 30], "3", tall: 1500)      // tall enough for what's behind the "?"
         page("loading", over: "3", [35, 35, 30], nil, waiting: true)

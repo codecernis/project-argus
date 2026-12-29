@@ -345,8 +345,8 @@ private struct CompareChart: View {
             // More than a few days short of the chart's own start.
             if let mix, mix.note != nil || (daysBetween(r.from, mix.from) ?? 0) > 7 { quiet("The mix starts \(day(mix.from)), so every line starts there.") }
             LineChart(lines: shown.map { Line(name: $0.ticker, color: c.color($0.ticker), values: $0.line, width: 1.75) } + (mixLine.map { [Line(name: "Mix", color: ink, values: $0, width: 2, dash: [6, 4])] } ?? []),
-                      dates: dates, fit: shown.map(\.line) + (mixLine.map { [$0] } ?? []), say: index, tagged: true)
-                .frame(height: height)
+                      dates: dates, fit: shown.map(\.line) + (mixLine.map { [$0] } ?? []), say: index, tagged: true, snug: true, pointed: c.pointed)
+                .frame(height: height).zIndex(1)      // or the names underneath are drawn over its label
                 .accessibilityElement().accessibilityLabel("Chart. \(start), from \(day(from)) to \(day(to)). \(ends).")
                 .id(r.range + r.currency).transition(.opacity)
             // Too narrow for a tag at the end of each line, so they're named underneath.
