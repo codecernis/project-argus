@@ -38,7 +38,7 @@ def tried(say, doing: str, use) -> bool:
 
 
 def run(download, figures, now: datetime | None, sleep, say) -> int:
-    """Queue what's out of date, collect it, and back up whatever came of that. The last line says how it went.
+    """Queue what's out of date, collect it, and back up whatever came of that. What an earlier run left is backed up first. The last line says how it went.
 
     It's 1 if there's no backup, or if collecting stopped early or got nothing. A few tickers that fail are only said, as some always will."""
     for log in LOGS:
@@ -52,8 +52,12 @@ def run(download, figures, now: datetime | None, sleep, say) -> int:
         collect.queue_all(sleep, say, now)
         free = collect.work(one)
         waiting = len(store.jobs("waiting")) if free else 0
+
+    def keep():
+        say(f"Backed up to {store.backup((now or collect.clock()).astimezone().date())}.")
+    tried(say, "backing up", lambda: store.unsaved() and keep())        # a run that's stopped, by switching off or a ticker that ends Python, never gets to the one below
     gathered = tried(say, "collecting", gather)
-    kept = tried(say, "backing up", lambda: say(f"Backed up to {store.backup((now or collect.clock()).astimezone().date())}."))
+    kept = tried(say, "backing up", keep)
     done, failed = one.counts["done"], one.counts["failed"]
     if not gathered:
         did = ["couldn't finish collecting"]

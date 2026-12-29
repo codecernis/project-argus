@@ -412,6 +412,49 @@ class Run(Home):
         self.collect(Yahoo(B=data.Busy("slow down")), "B")
         self.assertEqual(collect.slow(), 30)
 
+    def test_others_wait_for_one_that_only_does_a_few(self):
+        """It won't get to theirs, so they can't leave it to it."""
+        collect.queue(["A"])
+        few, slept = collect.alone(few=True), []
+        self.assertTrue(few.__enter__())
+
+        def sleep(seconds):
+            slept.append(seconds)
+            if len(slept) == 3:
+                few.__exit__(None, None, None)
+        yahoo = Yahoo()
+        self.assertEqual(collect.run(yahoo, yahoo.figures, NOW, sleep, self.said.append), self.counts(done=1))
+        self.assertEqual(slept, [collect.PAUSE] * 3)
+        self.assertEqual(self.said, ["Argus is already collecting a few tickers, so this waits for that.", "Getting prices for A"])
+        with collect.alone():           # and once that's over, it's forgotten
+            self.collect(yahoo, "B")
+        self.assertEqual(self.said[-1], "Argus is already collecting, and will get to these too.")
+
+    def test_stopping_it_by_hand_is_not_a_crash(self):
+        stop = mock.Mock(side_effect=KeyboardInterrupt)
+        for download in (stop, Yahoo(A=data.Busy("slow down"))):        # in a download, and in a wait
+            with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, ARGUS_HOME=folder):
+                collect.queue(["A", "B"])
+                with self.assertRaises(KeyboardInterrupt):
+                    collect.run(download, company.nothing, NOW, stop, self.said.append)
+                self.assertEqual((store.noted("doing"), [job.begun for job in store.jobs()]), (None, [None, None]))
+                self.run_all(after := Yahoo())
+                self.assertEqual(after.asked, ["A", "B"])
+
+    def test_a_slow_down_still_in_force_is_waited_out_first(self):
+        store.save_prices("OLD", made(), facts("FUTURE"), NOW)
+        store.note("slow_until", (collect.clock() + timedelta(minutes=4, seconds=30)).isoformat())
+        self.collect(Yahoo(), "OLD")
+        self.assertEqual(self.slept, [])            # it's fresh, so nobody's asked
+        yahoo = Yahoo()
+        self.collect(yahoo, "A", "B")
+        self.assertEqual((yahoo.asked, self.slept), (["A", "B"], [300, collect.PAUSE]))
+        self.assertEqual(self.said[0], "Yahoo asked Argus to slow down earlier, so it's waiting 5 minutes first.")
+        store.note("slow_until", (collect.clock() + timedelta(minutes=1)).isoformat())
+        collect.queue(["C"])
+        collect.run(yahoo, yahoo.figures, NOW, lambda seconds: store.cancel(["C"], NOW), self.said.append)
+        self.assertEqual(yahoo.asked, ["A", "B"])
+
     def test_three_that_always_fail_do_not_stop_the_rest(self):
         for error, left in ((data.Garbled("ValueError: odd"), "failed"), (data.Offline("no network"), "waiting")):
             with self.subTest(left), tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, ARGUS_HOME=folder):
@@ -466,8 +509,8 @@ class Run(Home):
         late = [["A", "C"], ["B"], []]      # one that failed and a new one, then one that's still waiting
 
         @contextmanager
-        def alone():
-            with real() as free:
+        def alone(*few):
+            with real(*few) as free:
                 yield free
                 if late:                    # after the last look, before the lock goes
                     collect.queue(late.pop(0))
@@ -894,6 +937,26 @@ class Command(test_report.Home):
         self.assertEqual(self.argus("data"), 0)
         self.assertRegex(self.said[0], r"^Prices for 1 ticker, in \d+\.\d MB\.$")
         self.assertEqual(self.said[1:], ["Newest download: SPY, 1 January 2040. Oldest: SPY, 1 January 2040.", "1 failed:", f"  {data.unknown('BAD')}", "No backup yet. To make one: argus backup"])
+
+    def test_only_those_named_are_collected_and_counted(self):
+        store.queue(["A", "OLD"], "prices", NOW)
+        collect.queue(["MISSPELT"])
+        store.queue(["GLD", "A"], "reply", NOW)
+        asked = []
+
+        def download(ticker):
+            asked.append(ticker)
+            return test_report.feed()(ticker)
+        self.assertEqual(self.argus("data", "--collect", "spy", "GLD", download=download), 0)
+        self.assertEqual((sorted(asked), self.said[-1]), (["GLD", "SPY"], "4 done, 0 failed, 0 waiting."))
+        self.assertEqual({(job.ticker, job.what) for job in store.jobs("waiting")}, {("A", "prices"), ("OLD", "prices"), ("MISSPELT", "prices"), ("A", "reply")})
+        self.assertEqual({ticker for ticker, _ in store.fetched()}, {"SPY", "GLD"})
+
+    def test_named_ones_are_left_to_a_collector_that_is_running(self):
+        store.queue(["A"], "prices", NOW)
+        with collect.alone():
+            self.assertEqual(self.argus("data", "--collect", "SPY"), 1)
+        self.assertEqual(self.said, ["Argus is already collecting, and will get to these too.", "0 done, 0 failed, 1 waiting."])
 
     def test_no_tickers_means_the_whole_list(self):
         with mock.patch.object(collect, "queue_all", lambda sleep, say, now: collect.queue(["A", "B"])):

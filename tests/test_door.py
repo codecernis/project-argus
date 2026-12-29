@@ -1,7 +1,9 @@
 import io
 import json
+import os
 import re
 import sqlite3
+import tempfile
 import time
 import unittest
 from datetime import timedelta
@@ -12,7 +14,7 @@ import numpy as np
 import pandas as pd
 from pandas.testing import assert_frame_equal
 
-from argus import basket, cli, collect, data, door, stock, store
+from argus import basket, cli, collect, company, data, door, stock, store
 from argus.files import home
 from tests import test_collect, test_company, test_report
 from tests.test_data import LATER, NOW, PRICES, facts, made, put
@@ -155,8 +157,14 @@ class Reserved(Door):
         self.keep(ISIN)
         self.assertIn("ISIN", self.refused("read_data", {"ticker": ISIN.lower()}))
 
+    def test_a_stray_stop_or_hyphen_hides_nothing(self):
+        for ticker in (*basket.RESERVED, "ADA-EUR", "USDCAD=X"):
+            for end in (".", "-", ".-", "-."):
+                self.assertIn("kept for judging", door.call("collect", {"tickers": [ticker + end]})["trouble"], ticker + end)
+        self.assertEqual(store.jobs(), [])
+
     def test_others_that_look_alike_are_let_through(self):
-        for ticker in ("CATY", "5.L", "EURUSD=X", "EURGBP=X", "BTC-EUR", "CADE", "ADA.L", "SGD.AX", "CAD-A", "XLMN"):
+        for ticker in ("CATY", "5.L", "EURUSD=X", "EURGBP=X", "BTC-EUR", "CADE", "ADA.L", "SGD.AX", "CAD-A", "XLMN", "PFE-PA", "CAT-B"):
             self.keep(ticker)
             self.assertEqual(self.ask("read_data", ticker=ticker)["ticker"], ticker)
 
@@ -294,6 +302,18 @@ class Reading(Door):
             for tool in ("read_data", "describe_data"):
                 self.assertIn(f"Argus can't test KO yet. It needs 5 years of daily prices, and has {words}.", self.ask(tool, ticker="KO")["warnings"])
 
+    def test_warnings_speak_of_prices_not_results(self):
+        frame = self.recent()
+        frame.index -= pd.Timedelta(days=60)
+        for ticker, kind, words in (("CL=F", "FUTURE", "CL=F is a future, whose price jumps between contracts, so some of its moves only come from changing contract."),
+                                    ("^GSPC", "INDEX", "^GSPC is an index, which can't be bought, so its prices are only a guide.")):
+            self.keep(ticker, frame, kind=kind)
+            for tool, more in (("read_data", {"adjusted": True}), ("describe_data", {})):
+                said = self.ask(tool, ticker=ticker, **more)["warnings"]
+                self.assertIn(words, said)
+                self.assertIn(f"The newest price is from {data.day(frame.index[-1])}, so nothing after that is here.", said)
+                self.assertNotRegex(" ".join(said), "decision|results")
+
     def test_prices_no_test_could_use(self):
         frame = self.recent(300)
         put(frame, 299, "Low", -1)
@@ -353,6 +373,18 @@ class Companies(Door):
         self.assertEqual(self.ask("read_data", ticker="AAPL", what="company", as_of="2030-01-02")["figures"], first["figures"])
         store.save_reply("AAPL", {"info": {"currency": "USD"}}, NOW + timedelta(days=2))        # can't be read, so the one before is, with its own prices
         self.assertAlmostEqual(self.ask("read_data", ticker="AAPL", what="company")["figures"]["years"][0]["pe"], close * 0.8 / 8, 6)
+
+    def test_prices_from_after_a_reply_are_not_used_for_it(self):
+        """If the clock was put back in between, a later download can have the lower number."""
+        got = []
+        for more in (False, True):
+            with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, ARGUS_HOME=folder):
+                self.keep()
+                if more:
+                    self.keep(frame=self.recent(seed=2), at=NOW + timedelta(hours=1))
+                store.save_reply("AAPL", company.plain(test_company.raw(dividendYield=None)), NOW + timedelta(minutes=1))
+                got.append(self.ask("read_data", ticker="AAPL", what="company")["figures"])
+        self.assertEqual(*got)
 
     def test_a_reply_from_before_any_prices(self):
         self.reply(dividendYield=None)

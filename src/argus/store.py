@@ -958,6 +958,13 @@ def refused() -> str | None:
         return None
 
 
+def unsaved() -> bool:
+    """Whether there are downloads that no daily backup has."""
+    path = place().resolve()
+    held, copied = glance(path) if path.exists() else (0, None)
+    return not copied and (held or 0) > max(sound(path).values(), default=0)
+
+
 def backup(day: date) -> Path:
     """Keep a checked copy of the whole file, named for the day, and the newest seven of them. A damaged file is refused, and every backup stays."""
     try:

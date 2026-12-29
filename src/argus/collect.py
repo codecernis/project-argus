@@ -26,6 +26,7 @@ LOST = 3                    # downloads in a row that couldn't reach Yahoo, befo
 SIZE = 200                  # tickers in the whole list
 LOG = 1_000_000             # bytes, before a new log is begun
 START = "from argus import collect; collect.main()"
+FEW = "few"                 # in the lock of a collector that only does some of what's waiting
 TOLD = "ARGUS_TOLD"         # says which open file a collector writes why it stopped to
 
 
@@ -139,19 +140,30 @@ def locked(file, how: int) -> bool:
 
 
 @contextmanager
-def alone():
-    """Whether this is the only collector. The lock goes when the program does, however it ends."""
+def alone(few=False):
+    """Whether this is the only collector. The lock goes when the program does, however it ends. With few, others can see that it won't do everything."""
     with store.plainly():
         path = store.place().with_name("collect.lock")
         path.parent.mkdir(parents=True, exist_ok=True)
-        file = path.open("w")
+        file = path.open("a")
     with file:
         free = locked(file, fcntl.LOCK_EX)
         for _ in range(5):              # `collecting` holds it for a moment, which isn't a collector
             if not free:
                 time.sleep(0.1)
                 free = locked(file, fcntl.LOCK_EX)
+        if free:
+            with store.plainly():
+                file.truncate(0)        # only by who holds it, as the others read it
+                file.write(FEW * few)
+                file.flush()
         yield free
+
+
+def only_a_few() -> bool:
+    """Whether the collector at work was only asked for some."""
+    with store.plainly():
+        return store.place().with_name("collect.lock").read_text() == FEW
 
 
 def collecting() -> bool:
@@ -202,12 +214,12 @@ def lacking(ticker: str, now: datetime) -> bool:
 
 
 class Collector:
-    """One run. Its waits and pauses carry on if it lets go of the lock and takes it again. With a limit, in hours, it starts nothing after that but what was asked for by name, as whoever asked was told this run would get to it. That has an end too."""
-    def __init__(self, download, figures, now, sleep, say, limit: int | None = None):
+    """One run. Its waits and pauses carry on if it lets go of the lock and takes it again. With a limit, in hours, it starts nothing after that but what was asked for by name, as whoever asked was told this run would get to it. That has an end too. With only, it does those tickers and leaves the rest waiting."""
+    def __init__(self, download, figures, now, sleep, say, limit: int | None = None, only: set[str] | None = None):
         self.limit, self.since, self.late, self.sent = limit, time.monotonic(), False, 0         # the last is how many weren't already up to date
         self.download, self.figures, self.now, self.sleep, self.say = download, figures, now, sleep, say
         self.counts, self.tried, self.waits = {"done": 0, "failed": 0}, set(), iter(WAITS)
-        self.lost, self.pause, self.stopped = 0, 0, False
+        self.lost, self.pause, self.stopped, self.reached, self.only = 0, 0, False, False, only
         self.began, self.crashed = clock(), False          # whether the last run ended partway through a ticker
 
     def clock(self) -> datetime:
@@ -217,9 +229,13 @@ class Collector:
         """When it stopped a collector, if it's to wait behind the others for that, or 0. Right after a crash all such do, or two of them could take every run between them."""
         return job.begun.timestamp() if job.begun and (self.crashed or abs(self.began - job.begun) < STUCK) else 0
 
+    def waiting(self) -> list[store.Job]:
+        """What's waiting that's this run's to do."""
+        return [job for job in store.jobs("waiting") if self.only is None or job.ticker in self.only]
+
     def next(self) -> store.Job | None:
         """Looked up each time, so what's queued meanwhile is done too. A job is tried once each time it's asked for."""
-        left = [] if self.stopped else [job for job in store.jobs("waiting") if (job.ticker, job.what, job.asked) not in self.tried]
+        left = [] if self.stopped else [job for job in self.waiting() if (job.ticker, job.what, job.asked) not in self.tried]
         prices = {job.ticker for job in left if job.what == "prices"}
         if self.limit and (over := (time.monotonic() - self.since) / 60 / 60 - self.limit) > 0:
             kept = [job for job in left if job.named and over < EXTRA]
@@ -242,12 +258,14 @@ class Collector:
         if not store.begin_job(ticker, what, clock(), job.named):       # first, so whatever it does to the collector, it isn't first again
             return
         if not fresh(ticker, what, self.clock()):
-            if self.pause:
+            if left := 0 if self.reached else slow():
+                self.say(f"Yahoo asked Argus to slow down earlier, so it's waiting {left} minute{'s' * (left > 1)} first.")
+            if pause := max(self.pause, left * 60):
                 store.begin_job(ticker, what, None)         # it can be cancelled in the pause
-                self.sleep(self.pause)
+                self.sleep(pause)
                 if not store.begin_job(ticker, what, clock(), job.named):
                     return
-            self.pause = PAUSE
+            self.pause, self.reached = PAUSE, True
             self.say(f"Getting {'prices' if what == 'prices' else 'company figures'} for {ticker}")
             try:
                 state, said = outcome(job, self.download, self.figures, self.clock())
@@ -284,22 +302,32 @@ class Collector:
 
 def work(one: Collector) -> bool:
     """Do what's waiting. False if another collector is already doing it."""
+    told = False
     while one.next():       # again once the lock is let go, as something queued just before that was told this run would get to it
-        with alone() as free:
+        with alone(one.only is not None) as free:
             one.crashed |= free and store.noted("doing") is not None         # only now, as before this it may be another's that's still going
             while free and (job := one.next()):
-                one.do(job)
-        if not free:
+                try:
+                    one.do(job)
+                except KeyboardInterrupt:       # by hand, so the ticker did nothing wrong
+                    store.begin_job(job.ticker, job.what, None)
+                    raise
+        if not free and only_a_few():
+            if not told:
+                told = True
+                one.say("Argus is already collecting a few tickers, so this waits for that.")
+            one.sleep(PAUSE)
+        elif not free:
             one.say("Argus is already collecting, and will get to these too.")
             return False
     return True
 
 
-def run(download, figures, now: datetime | None = None, sleep=time.sleep, say=print) -> dict:
-    """Do what's waiting, unless another collector is. Gives how many are done, failed and still waiting."""
-    one = Collector(download, figures, now, sleep, say)
+def run(download, figures, now: datetime | None = None, sleep=time.sleep, say=print, only: set[str] | None = None) -> dict:
+    """Do what's waiting, or only some of it, unless another collector is. Gives how many of those are done, failed and still waiting."""
+    one = Collector(download, figures, now, sleep, say, only=only)
     work(one)
-    return one.counts | {"waiting": len(store.jobs("waiting"))}
+    return one.counts | {"waiting": len(one.waiting())}
 
 
 def unnamed(text: str) -> str:

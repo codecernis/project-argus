@@ -20,6 +20,9 @@ COLUMNS = store.COLUMNS
 COSTS = {"ETF": 3.0, "MUTUALFUND": 3.0, "EQUITY": 5.0, "CRYPTOCURRENCY": 15.0,
          "FUTURE": 3.0, "CURRENCY": 3.0, "INDEX": 3.0}
 STOPPED = pd.Timedelta(days=15)     # longer than any holiday
+ENDED = "The newest price is from {}, so the latest decision is out of date."
+INDEX = "{} is an index, which can't be bought, so treat these results as a guide."
+FUTURE = "{} is a future, whose price jumps between contracts, so treat these results with care."
 SHAKY = "Only {} years of prices, so these results are shaky."
 SETTLING = 5              # the newest days, which Yahoo may still correct
 TRIES = 5                 # at saving, when another program keeps saving first
@@ -260,11 +263,11 @@ def build(ticker: str, raw: pd.DataFrame, info: dict, now: datetime, least: int 
     if got.short:
         got.notes.append(SHAKY.format(got.years))
     if pd.Timestamp(now.date()) - frame.index[-1] > STOPPED:
-        got.notes.append(f"The newest price is from {day(frame.index[-1])}, so the latest decision is out of date.")
+        got.notes.append(ENDED.format(day(frame.index[-1])))
     if kind == "INDEX":
-        got.notes.append(f"{ticker} is an index, which can't be bought, so treat these results as a guide.")
+        got.notes.append(INDEX.format(ticker))
     if kind == "FUTURE":
-        got.notes.append(f"{ticker} is a future, whose price jumps between contracts, so treat these results with care.")
+        got.notes.append(FUTURE.format(ticker))
     got.notes.extend(info["said"])
     return got
 

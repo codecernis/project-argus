@@ -115,6 +115,30 @@ class Running(Commands):
             self.go(again, LATER)
         self.assertEqual((sorted(again.asked), self.backups()), (["GLD", "SPY"], [2, 4]))
 
+    def test_downloads_a_stopped_run_left_are_backed_up_before_collecting(self):
+        """However many days running it's stopped, and whatever stopped it."""
+        class Dies(Yahoo):
+            def __call__(yahoo, ticker):
+                if yahoo.asked:
+                    raise SystemExit        # as good as switched off, as nothing after it is done
+                return super().__call__(ticker)
+        with mock.patch.object(collect, "SIZE", 2):
+            for day in range(3):
+                with self.assertRaises(SystemExit):
+                    self.go(Dies(), NOW + timedelta(days=day))
+                self.assertEqual(self.backups(), [1, 2][:day])
+            self.go(Yahoo(), NOW + timedelta(days=2))
+            self.assertEqual(self.backups(), [1, store.fetches(truth())])        # the same day's is replaced
+
+    def test_nothing_new_is_not_backed_up_twice(self):
+        with mock.patch.object(collect, "SIZE", 2), mock.patch.object(store, "backup", wraps=store.backup) as backup:
+            self.go(Yahoo())
+            self.go(Yahoo(), LATER)
+            self.assertEqual(backup.call_count, 2)
+            store.save_prices("SPY", made(60), facts(), LATER)
+            self.go(Yahoo(), LATER + timedelta(days=1))
+            self.assertEqual(backup.call_count, 4)
+
     def test_no_network(self):
         self.fill()
         lost = Yahoo(**{ticker: data.Offline("No network") for ticker in ("SPY", "GLD", "A", "B")})
@@ -217,8 +241,8 @@ class Running(Commands):
             real, turns = collect.alone, []
 
             @contextmanager
-            def alone():
-                with real() as free:
+            def alone(*few):
+                with real(*few) as free:
                     clock.monotonic.return_value = 3.5 * 60 * 60
                     yield free
                     if not turns:

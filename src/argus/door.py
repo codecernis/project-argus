@@ -165,7 +165,7 @@ COINS = {side for ticker in basket.RESERVED for side in sides(ticker)} - {"USD"}
 
 def reserved(text: str) -> bool:
     try:
-        ticker = data.clean(text)
+        ticker = data.clean(text).rstrip(".-")          # Yahoo has none that end so
     except data.NoData:
         return False
     return same(ticker) in KEPT or not COINS.isdisjoint(sides(ticker))
@@ -271,9 +271,12 @@ def cleaned(fetch: store.Fetch) -> tuple[data.Prices | None, list[str]]:
         p = data.build(fetch.ticker, *data.held(fetch), fetch.at, least=0)
     except data.NoData:
         return None, [f"Argus's tests can't use any of the prices held for {fetch.ticker}."]
-    notes, short, days = list(p.notes), data.SHAKY.format(p.years), len(p.frame)
-    if short in notes:          # it's about results, and there are none here
-        notes[notes.index(short)] = f"Only {p.years} years of prices, which is short to judge by."
+    days, last = len(p.frame), data.day(p.frame.index[-1])
+    ours = {data.SHAKY.format(p.years): f"Only {p.years} years of prices, which is short to judge by.",        # the app's are about results, and there are none here
+            data.ENDED.format(last): f"The newest price is from {last}, so nothing after that is here.",
+            data.INDEX.format(p.ticker): f"{p.ticker} is an index, which can't be bought, so its prices are only a guide.",
+            data.FUTURE.format(p.ticker): f"{p.ticker} is a future, whose price jumps between contracts, so some of its moves only come from changing contract."}
+    notes = [ours.get(note, note) for note in p.notes]
     if days < 5 * p.market.days:
         notes = [f"Argus can't test {fetch.ticker} yet. It needs 5 years of daily prices, and has {p.years if p.years >= 1 else f'{days} day' + 's' * (days > 1)}.",
                  *(note for note in notes if not note.startswith(f"Only {p.years} years"))]

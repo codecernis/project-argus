@@ -249,11 +249,12 @@ def moved(say) -> int:
 
 
 def collects(args, download, now, say) -> int:
-    if args.collect:
-        collect.queue(args.collect)
+    only = {data.clean(ticker) for ticker in args.collect} or None
+    if only:
+        collect.queue(only)
     else:
         collect.queue_all(time.sleep, say, now)
-    got = collect.run(download, args.figures, now, time.sleep, say)
+    got = collect.run(download, args.figures, now, time.sleep, say, only)
     say(f"{got['done']} done, {got['failed']} failed, {got['waiting']} waiting.")
     return 1 if got["failed"] or got["waiting"] else 0
 
