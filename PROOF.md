@@ -27,11 +27,13 @@ Evidence for the [plan](docs/superpowers/plans/2026-12-26-data-store.md), gather
 | The answers haven't changed | All 20 saved tickers retested by 5.8 and 5.9 with no network: 3,055,776 values, 0 different. 115 comparisons and mixes, and 380 slider and monthly questions, gave the same answers. `tests.golden`: no differences |
 | Damage never gives a wrong price without a word | 24 damaged copies, 120 reads: 111 right, 9 refused, none wrong. `argus data` alone doesn't notice damage. Reading the damaged part or backing up does |
 | Backups | A damaged file was put back from its backup, and everything matched |
+| It works with the real Yahoo | NVDA, 1155.KL, GLD, 7203.T and BTC-USD: 9 downloads, 0 failed. Stopped after the first and started again, none was fetched twice, and asking again fetched nothing. No impossible prices, and all five could then be tested with no network |
+| An update adds little | NVDA added 1 row and 1155.KL 3, all new days. Yahoo had changed none of their old prices. That's two tickers, once, 3 and 7 days after their last download |
 
 What this doesn't show:
 
 - **The daily run on a real Mac,** or what the window looks like during the move. The window wasn't clicked through.
-- **Anything about the real Yahoo:** whether 2 seconds between downloads is slow enough, how it says "slow down", and how often it changes old prices, which decides how fast the file grows.
+- **The real Yahoo at full size:** whether 2 seconds between downloads is slow enough for 200 tickers, how it says "slow down", and how often it changes old prices, which decides how fast the file grows.
 - **That Yahoo is right.** Argus keeps what Yahoo said, and says what looks odd.
 - **That agents can't peek.** The hidden tickers are kept from the tools, not from an agent that opens the file itself.
 
