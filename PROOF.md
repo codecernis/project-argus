@@ -36,7 +36,7 @@ What this doesn't show:
 - **The daily run on a real Mac,** or what the window looks like during the move. The move was started from the command line, just after the window opened.
 - **A watchlist, the full chart and a stopped test** in the installed app.
 - **The label under the pointer in a comparison, with a mix of four in a short window** (640 high). It's too tall for the chart there, so it still hangs below and covers the names while you point. It repeats them, and the texts no longer run together.
-- **The real Yahoo at full size:** whether 2 seconds between downloads is slow enough for 200 tickers, how it says "slow down", and how often it changes old prices, which decides how fast the file grows.
+- **How often Yahoo changes old prices,** which decides how fast the file grows, and how it says "slow down". On 30 December 2026 all 200 tickers were collected into the real data at 2 seconds between downloads, stopped once on purpose and resumed: 17 minutes, 371 downloads started, none saved twice, and Yahoo never asked it to slow down. 199 came in and 189 can be tested. MSFT.SW was refused, and ten are under 5 years. No old row was lost or changed. The file went from 15 to 123 MB.
 - **That Yahoo is right.** Argus keeps what Yahoo said, and says what looks odd.
 - **That agents can't peek.** The hidden tickers are kept from the tools, not from an agent that opens the file itself.
 
