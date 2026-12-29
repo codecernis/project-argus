@@ -4,7 +4,7 @@ Read this first.
 
 ## Now
 
-**Argus 5.9 is on `main` on this Mac and in `~/Applications`**, installed from `~/developer/project/argus`. GitHub's `main` still has 5.8. All downloads now go into one file that's only added to, with backups, an optional daily run, and a way in for AI agents (`argus agent`). The app looks the same. It gave the same answers as 5.8 on copies of the real data, collected five tickers from the real Yahoo, and was clicked through. Collecting all 200 and the daily run haven't been tried. [Plan](superpowers/plans/2026-12-26-data-store.md).
+**Argus 5.9 is on `main` on this Mac and in `~/Applications`**, installed from `~/developer/project/argus`. It's on GitHub too. All downloads now go into one file that's only added to, with backups, an optional daily run, and a way in for AI agents (`argus agent`). The app looks the same. It gave the same answers as 5.8 on copies of the real data, collected five tickers from the real Yahoo, and was clicked through. Collecting all 200 and the daily run haven't been tried. [Plan](superpowers/plans/2026-12-26-data-store.md).
 
 **To go back to 5.8:** quit Argus, check out `977a976` in `~/developer/project/argus`, and run `scripts/build-app --install`. The old data files are still in place, with a copy in `~/Library/Application Support/Argus backup 2026-12-29 (5.8)`. The app in that backup isn't enough by itself, because it uses whatever engine is in the main folder.
 
@@ -101,3 +101,4 @@ Files from the brainstorms are on `brainstorm/next`, not here.
 | 2026-12-29 | On Kyle's word, five tickers collected from the real Yahoo into a copy: 9 downloads, none failed or repeated |
 | 2026-12-29 | On Kyle's word, the Argus folder and 5.8 were backed up, 5.9 was installed, and the window was clicked through. Not merged or pushed |
 | 2026-12-29 | On Kyle's word, `main` on this Mac was pointed at GitHub's rewritten history, credit lines were taken off three new commits, and 5.9 was merged and installed from the main folder. The old history is in `~/developer/project/project-argus-before-main-fix-2026-12-29.bundle`. Not pushed |
+| 2026-12-29 | On Kyle's word: the label that covered the names under a comparison was fixed, 5.9 was installed again, and `main` was pushed |
