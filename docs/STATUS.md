@@ -1,6 +1,6 @@
 # Status
 
-Status: active
+Status: done
 
 Summary: A Mac app that tests trading strategies on real market prices.
 
@@ -24,6 +24,8 @@ Evidence and limits are in [PROOF.md](../PROOF.md), calls made in [DECISIONS.md]
 2. **Then let agents test and breed strategies.** The [development strategy](superpowers/specs/2026-12-26-hunter-design.md) comes after a week of good daily runs. Nothing of it is built. Options is parked in [IDEAS.md](../IDEAS.md).
 
 ## Open
+
+**In good shape, nothing being built** (Kyle, 2026-12-30). Kyle intends to move its screens onto one Rust stack with Hestia later; the Python engine would stay. See `~/developer/project/hestia/docs/DESIGN.md`.
 
 1. **Kyle:** the unticked checks in [PROOF.md](../PROOF.md).
 2. Left alone, for Kyle to keep or delete: the old version's `prices/`, `results/` and `engine.log` in `~/Library/Application Support/Argus`, the throwaway pages in `spike/` in `~/developer/project/argus-brainstorm`, and the branches `feat/redesign`, `feat/sidebar`, `feat/dry-opening`, `rewrite/walk-forward` and `brainstorm/next`. They and `feat/roomier`, `feat/strategies-page`, `feat/sliders-options` and `feat/compare` are from before the history was rewritten to remove credit lines. `main` has all their work, so don't merge or push them.
